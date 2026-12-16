@@ -1,0 +1,96 @@
+.detail-switch,
+.log-search,
+.log-tools {
+  display: flex;
+  align-items: center;
+  font-size: var(--text-xs);
+  color: var(--ds-fg-2);
+}
+
+.detail-switch {
+  gap: 2px;
+  font-weight: 500;
+}
+
+.detail-switch button,
+.log-tools button,
+.log-search button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  border-radius: 6px;
+  padding-inline: 9px;
+  height: 30px;
+  cursor: pointer;
+}
+
+.log-tools button,
+.log-search button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+}
+
+.detail-tabs button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.detail-tabs
+  :is(.detail-switch, .log-tools, .log-search)
+  button:enabled:not([aria-pressed='true']):hover {
+  background: var(--ds-hover);
+  color: var(--ds-fg);
+}
+
+.detail-switch [aria-pressed='true'],
+.log-tools [aria-pressed='true'] {
+  background: var(--ds-accent-soft);
+  color: var(--ds-accent-text);
+}
+
+.detail-switch [data-error='true'] {
+  color: var(--ds-danger-text);
+}
+
+.log-search {
+  min-width: 0;
+  flex: 1;
+  height: 30px;
+  padding-inline: 9px 2px;
+  border-radius: 6px;
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-control-border);
+}
+
+.log-search input {
+  padding-inline: 6px;
+  color: var(--ds-fg);
+}
+
+.log-search:focus-within {
+  border-color: var(--ds-accent);
+}
+
+.log-terminal {
+  margin-inline: clamp(14px, 3cqw, 24px);
+}
+
+.log-terminal [data-match] {
+  background: oklch(0.66 0.16 250 / 22%);
+  outline: 1px solid oklch(0.75 0.14 250 / 60%);
+}
+
+@container detail (width < 550px) {
+  .detail-switch button {
+    padding-inline: 6px;
+  }
+  .log-tools button,
+  .log-search button {
+    width: 24px;
+  }
+  .log-terminal [aria-label='日志输出'] {
+    padding-inline: 6px;
+  }
+}

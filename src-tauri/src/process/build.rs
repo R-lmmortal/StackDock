@@ -1,0 +1,112 @@
+use super::*;
+pub(super) fn build_action_label(kind: &str) -> &'static str {
+    use crate::i18n::tr;
+    match kind {
+        "clean" => tr("Clean 重新编译", "Clean Rebuild"),
+        "refresh_deps" => tr("刷新依赖编译", "Refresh Dependencies & Build"),
+        "package" => tr("打包构建", "Package Build"),
+        _ => tr("预构建编译", "Pre-build"),
+    }
+}
+
+fn extract_tool_prefix<'a>(command: &'a str, fallback: &'a str) -> &'a str {
+    command
+        .split_whitespace()
+        .next()
+        .filter(|s| !s.is_empty())
+        .unwrap_or(fallback)
+}
+
+/// Derives the concrete shell command for multi-module Java / Node build actions.
+pub fn derive_build_command(service: &Service, action: &str) -> Option<String> {
+    if action == "prebuild" && !service.pre_command.trim().is_empty() {
+        return Some(service.pre_command.trim().to_string());
+    }
+
+    let mod_name = service.module_name.trim();
+    match service.kind.as_str() {
+        "java_maven" => {
+            let mvn = extract_tool_prefix(&service.command, "mvn");
+            let pl = if mod_name.is_empty() {
+                String::new()
+            } else {
+                format!(" -pl {mod_name} -am")
+            };
+            match action {
+                "prebuild" => Some(format!("{mvn}{pl} install -DskipTests")),
+                "clean" => Some(format!("{mvn} clean{pl} install -DskipTests")),
+                "refresh_deps" => Some(format!("{mvn} -U{pl} install -DskipTests")),
+                "package" => Some(format!("{mvn}{pl} package -DskipTests")),
+                _ => None,
+            }
+        }
+        "java_gradle" => {
+            let gr = extract_tool_prefix(&service.command, "gradle");
+            let prefix = if mod_name.is_empty() {
+                String::new()
+            } else if mod_name.starts_with(':') {
+                format!("{mod_name}:")
+            } else {
+                format!(":{mod_name}:")
+            };
+            match action {
+                "prebuild" => Some(format!("{gr} {prefix}assemble -x test")),
+                "clean" => Some(format!("{gr} clean {prefix}assemble -x test")),
+                "refresh_deps" => Some(format!(
+                    "{gr} {prefix}assemble -x test --refresh-dependencies"
+                )),
+                "package" => Some(format!("{gr} {prefix}bootJar -x test")),
+                _ => None,
+            }
+        }
+        "node" => {
+            let pm = extract_tool_prefix(&service.command, "npm");
+            match action {
+                "prebuild" | "clean" | "refresh_deps" => Some(format!("{pm} install")),
+                "package" => Some(format!("{pm} run build")),
+                _ => None,
+            }
+        }
+        "python" => {
+            let tool = extract_tool_prefix(&service.command, "python").to_ascii_lowercase();
+            let wd = Path::new(&service.working_dir);
+            let has_uv = tool == "uv" || wd.join("uv.lock").is_file();
+            let has_poetry = tool == "poetry" || wd.join("poetry.lock").is_file();
+            let has_reqs = wd.join("requirements.txt").is_file();
+            if has_uv {
+                match action {
+                    "prebuild" | "refresh_deps" => Some("uv sync".into()),
+                    "clean" => Some("uv sync --reinstall".into()),
+                    "package" => Some("uv build".into()),
+                    _ => None,
+                }
+            } else if has_poetry {
+                match action {
+                    "prebuild" | "refresh_deps" => Some("poetry install".into()),
+                    "clean" => Some("poetry install --no-cache".into()),
+                    "package" => Some("poetry build".into()),
+                    _ => None,
+                }
+            } else {
+                let target = if has_reqs {
+                    "-r requirements.txt"
+                } else {
+                    "-e ."
+                };
+                match action {
+                    "prebuild" | "refresh_deps" => Some(format!("pip install {target}")),
+                    "clean" => Some(format!("pip install --force-reinstall {target}")),
+                    "package" => Some("python -m build".into()),
+                    _ => None,
+                }
+            }
+        }
+        _ => {
+            if !service.pre_command.trim().is_empty() {
+                Some(service.pre_command.trim().to_string())
+            } else {
+                None
+            }
+        }
+    }
+}

@@ -1,0 +1,308 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+use serde_json::json;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::window::Color;
+use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
+use tracing::warn;
+
+use crate::i18n::{is_en, tr};
+use crate::state::AppState;
+
+pub const TRAY_ID: &str = "stackdock-tray";
+static RECREATING_MAIN: AtomicBool = AtomicBool::new(false);
+
+struct RecreateGuard;
+
+impl Drop for RecreateGuard {
+    fn drop(&mut self) {
+        RECREATING_MAIN.store(false, Ordering::Release);
+    }
+}
+
+fn menu(app: &AppHandle, state: &AppState) -> tauri::Result<Menu<tauri::Wry>> {
+    let show_item = MenuItem::with_id(
+        app,
+        "show",
+        tr("打开主窗口", "Show StackDock"),
+        true,
+        None::<&str>,
+    )?;
+    let stop_all_item = MenuItem::with_id(
+        app,
+        "stop_all",
+        tr("停止全部服务", "Stop All Services"),
+        true,
+        None::<&str>,
+    )?;
+    let refresh_item = MenuItem::with_id(
+        app,
+        "refresh",
+        tr("刷新状态", "Refresh Status"),
+        true,
+        None::<&str>,
+    )?;
+    let sep = PredefinedMenuItem::separator(app)?;
+    let quit_item = MenuItem::with_id(
+        app,
+        "quit",
+        tr("退出并停止所有进程", "Quit & Stop All Processes"),
+        true,
+        None::<&str>,
+    )?;
+
+    let menu = Menu::with_items(app, &[&show_item, &stop_all_item, &refresh_item, &sep])?;
+    for project in state.db.list_projects().unwrap_or_default() {
+        let Ok(flow) = crate::workflow::Workflow::load(&state.db, &project.id) else {
+            continue;
+        };
+        for name in flow.sets.keys() {
+            let id = format!("set:{}:{name}", project.id);
+            let prefix = tr("启动", "Start");
+            let text = format!("{prefix} · {} / {name}", project.name).replace('&', "&&");
+            menu.append(&MenuItem::with_id(app, id, text, true, None::<&str>)?)?;
+        }
+    }
+    menu.append(&quit_item)?;
+    Ok(menu)
+}
+
+pub fn refresh_menu(app: &AppHandle, state: &AppState) {
+    if let (Some(tray), Ok(new_menu)) = (app.tray_by_id(TRAY_ID), menu(app, state)) {
+        let _ = tray.set_menu(Some(new_menu));
+    }
+}
+
+pub fn setup_tray(app: &AppHandle, state: Arc<AppState>) -> tauri::Result<()> {
+    let menu = menu(app, &state)?;
+    let mut builder = TrayIconBuilder::with_id(TRAY_ID)
+        .menu(&menu)
+        .tooltip("StackDock")
+        .show_menu_on_left_click(false)
+        .on_menu_event({
+            let st = state.clone();
+            move |app_handle, event| match event.id.as_ref() {
+                "show" => reveal_main_window(app_handle),
+                id if id.starts_with("set:") => {
+                    let Some((project, name)) = id[4..].split_once(':') else {
+                        return;
+                    };
+                    let (project, name, state) = (project.to_owned(), name.to_owned(), st.clone());
+                    tauri::async_runtime::spawn(async move {
+                        if let Err(e) =
+                            crate::workflow_commands::execute(&state, &project, (&name, "start"))
+                                .await
+                        {
+                            state.db.record_activity("error", "tray", &e.to_string());
+                            state.emit("project-start-failed", json!(e.to_string()));
+                        }
+                    });
+                }
+                "stop_all" => {
+                    let st_c = st.clone();
+                    let app_c = app_handle.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let _ = st_c.processes.stop_all(&st_c.db).await;
+                        st_c.db.record_activity(
+                            "warn",
+                            "tray",
+                            tr(
+                                "通过系统托盘停止全部服务",
+                                "Stopped all services from system tray",
+                            ),
+                        );
+                        refresh_tray_tooltip(&app_c, &st_c);
+                        st_c.emit("state-changed", json!({ "kind": "tray_stop_all" }));
+                    });
+                }
+                "refresh" => {
+                    st.db.record_activity(
+                        "info",
+                        "tray",
+                        tr(
+                            "通过系统托盘触发状态刷新",
+                            "Triggered status refresh from system tray",
+                        ),
+                    );
+                    refresh_tray_tooltip(app_handle, &st);
+                    st.emit("state-changed", json!({ "kind": "tray_refresh" }));
+                }
+                "quit" => {
+                    let intercepted = app_handle.get_webview_window("main").is_some_and(|win| {
+                        crate::config_guard::intercept(&win.as_ref().window(), true)
+                    });
+                    if !intercepted {
+                        crate::quit_gracefully(app_handle, &st);
+                    }
+                }
+                _ => {}
+            }
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                reveal_main_window(tray.app_handle());
+            }
+        });
+
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    builder.build(app)?;
+    refresh_tray_tooltip(app, &state);
+    Ok(())
+}
+
+pub(crate) fn create_main_window(
+    app: &AppHandle,
+    apply_saved_bounds: bool,
+) -> tauri::Result<tauri::WebviewWindow> {
+    let is_light = app.state::<Arc<AppState>>().db.get_setting("theme", "dark") == "light";
+    let bg = if is_light {
+        Color(234, 235, 238, 255)
+    } else {
+        Color(9, 10, 12, 255)
+    };
+
+    let builder = if let Some(cfg) = app.config().app.windows.iter().find(|w| w.label == "main") {
+        WebviewWindowBuilder::from_config(app, cfg)?
+    } else {
+        WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+            .title("StackDock")
+            .inner_size(1140.0, 740.0)
+            .min_inner_size(880.0, 580.0)
+            .decorations(false)
+            .resizable(true)
+            .center()
+    };
+
+    let win = builder.visible(false).background_color(bg).build()?;
+    if crate::is_quitting() {
+        let _ = win.hide();
+        return Ok(win);
+    }
+
+    if apply_saved_bounds {
+        if let Some(bounds) = crate::saved_main_bounds() {
+            if !bounds.maximized {
+                let _ = win.set_size(PhysicalSize::new(bounds.width, bounds.height));
+                if is_position_on_any_monitor(&win, bounds.x, bounds.y, bounds.width, bounds.height)
+                {
+                    let _ = win.set_position(PhysicalPosition::new(bounds.x, bounds.y));
+                }
+            }
+            let _ = win.show();
+            if bounds.maximized {
+                let _ = win.maximize();
+            }
+        } else {
+            let _ = win.show();
+        }
+    } else {
+        let _ = win.show();
+    }
+
+    app.state::<Arc<AppState>>().processes.pause_logs(false);
+    let _ = win.set_focus();
+    Ok(win)
+}
+
+pub fn reveal_main_window(app: &AppHandle) {
+    if crate::is_quitting() {
+        return;
+    }
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.show();
+        app.state::<Arc<AppState>>().processes.pause_logs(false);
+        let _ = win.set_focus();
+        return;
+    }
+
+    if RECREATING_MAIN.swap(true, Ordering::AcqRel) {
+        return;
+    }
+
+    // Spawn off the Win32 event loop thread: calling WebviewWindowBuilder::build synchronously
+    // inside a tray or single-instance callback can deadlock WebView2 initialization on Windows.
+    let app_handle = app.clone();
+    std::thread::spawn(move || {
+        let _guard = RecreateGuard;
+        if crate::is_quitting() {
+            return;
+        }
+        if let Some(win) = app_handle.get_webview_window("main") {
+            let _ = win.unminimize();
+            let _ = win.show();
+            app_handle
+                .state::<Arc<AppState>>()
+                .processes
+                .pause_logs(false);
+            let _ = win.set_focus();
+            return;
+        }
+
+        if let Err(err) = create_main_window(&app_handle, true) {
+            warn!("failed to recreate main window from tray: {err}");
+        }
+    });
+}
+
+fn is_position_on_any_monitor(
+    win: &tauri::WebviewWindow,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+) -> bool {
+    let Ok(monitors) = win.available_monitors() else {
+        return true;
+    };
+    if monitors.is_empty() {
+        return true;
+    }
+    let right = x.saturating_add(width as i32);
+    let bottom = y.saturating_add(height as i32);
+    monitors.into_iter().any(|m| {
+        let mp = m.position();
+        let ms = m.size();
+        let m_right = mp.x.saturating_add(ms.width as i32);
+        let m_bottom = mp.y.saturating_add(ms.height as i32);
+        // Require at least 100px horizontal and 60px vertical overlap so titlebar stays reachable.
+        (right.min(m_right) - x.max(mp.x)) >= 100 && (bottom.min(m_bottom) - y.max(mp.y)) >= 60
+    })
+}
+
+pub fn refresh_tray_tooltip(app: &AppHandle, state: &AppState) {
+    let (total_projects, total_services, total_jdks, _, _) =
+        state.db.count_summary().unwrap_or((0, 0, 0, 0, 0));
+    let (running, crashed) = state.processes.running_and_crashed_counts();
+    let text = if is_en() {
+        if crashed > 0 {
+            format!(
+                "StackDock\nRunning: {running} / {total_services} ({crashed} crashed) | Projects: {total_projects} | JDKs: {total_jdks}"
+            )
+        } else {
+            format!(
+                "StackDock\nRunning: {running} / {total_services} | Projects: {total_projects} | JDKs: {total_jdks}"
+            )
+        }
+    } else if crashed > 0 {
+        format!(
+            "StackDock\n运行中：{running} / {total_services}（异常 {crashed}） | 项目：{total_projects} | JDK：{total_jdks}"
+        )
+    } else {
+        format!(
+            "StackDock\n运行中：{running} / {total_services} | 项目：{total_projects} | JDK：{total_jdks}"
+        )
+    };
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let _ = tray.set_tooltip(Some(text));
+    }
+}

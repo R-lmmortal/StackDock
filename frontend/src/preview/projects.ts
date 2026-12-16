@@ -1,0 +1,198 @@
+import type {
+  Project,
+  ProjectCreateIn,
+  ProjectUpdateIn,
+  Service,
+  ServiceCreateIn,
+  ServiceUpdateIn,
+  ScanResult,
+  Workflow,
+} from '../api';
+import { previewState, emitPreview, pushPreviewActivity, workflows } from './state';
+import type { PreviewHandlers } from './state';
+import { previewBi } from './fixture';
+import { t } from '../i18n';
+export const projects: PreviewHandlers = {
+  get_workflow({ args }) {
+    return (
+      workflows.get(String(args?.project)) ?? {
+        sets: {},
+        requires: {},
+        external: [],
+        environments: {},
+        active: '',
+        retries: {},
+      }
+    );
+  },
+  save_workflow({ args }) {
+    workflows.set(String(args?.project), args?.workflow as Workflow);
+    return undefined;
+  },
+  async run_set({ args, previewCall }) {
+    const ids = workflows.get(String(args?.project))?.sets[String(args?.name)] ?? [];
+    for (const id of ids) await previewCall(args?.action + '_service', { id });
+    return undefined;
+  },
+  diagnose_service() {
+    return [];
+  },
+  get_overview() {
+    let running = 0;
+    let crashed = 0;
+    let totalMem = 0;
+    for (const snap of previewState.snapshots.values()) {
+      if (snap.status === 'running' || snap.status === 'starting') {
+        running++;
+        totalMem += snap.memory_mb ?? 0;
+      }
+      if (snap.status === 'crashed') crashed++;
+    }
+    return {
+      total_projects: previewState.projects.length,
+      total_services: previewState.services.length,
+      running_services: running,
+      crashed_services: crashed,
+      total_memory_mb: Math.round(totalMem * 10) / 10,
+      total_jdks: previewState.toolchains.filter((t) => t.kind === 'jdk').length,
+      total_toolchains: previewState.toolchains.length,
+      total_secrets: previewState.secrets.size,
+      app_version: '0.1.0',
+      data_dir: 'C:\\Users\\dev\\AppData\\Local\\venustar\\stackdock\\data',
+      recent_logs: [...previewState.activity],
+    };
+  },
+  list_projects() {
+    return [...previewState.projects];
+  },
+  create_project({ args, now }) {
+    const input = args?.input as ProjectCreateIn;
+    const proj: Project = {
+      id: crypto.randomUUID(),
+      name: input.name.trim(),
+      root_dir: input.root_dir ?? '',
+      default_jdk_id: input.default_jdk_id ?? null,
+      default_maven_id: input.default_maven_id ?? null,
+      default_gradle_id: input.default_gradle_id ?? null,
+      wait_for_port_ready: input.wait_for_port_ready ?? false,
+      notes: input.notes ?? '',
+      sort_order: input.sort_order ?? previewState.projects.length,
+      created_at: now,
+      updated_at: now,
+    };
+    previewState.projects.push(proj);
+    pushPreviewActivity('info', 'project', t('preview.createdProject', { name: proj.name }));
+    emitPreview('state-changed');
+    return proj;
+  },
+  update_project({ args, now }) {
+    const id = args?.id as string;
+    const input = args?.input as ProjectUpdateIn;
+    const p = previewState.projects.find((x) => x.id === id);
+    if (!p) throw new Error(t('preview.projectNotFound'));
+    Object.assign(p, input, { updated_at: now });
+    emitPreview('state-changed');
+    return { ...p };
+  },
+  delete_project({ args }) {
+    const id = args?.id as string;
+    previewState.projects = previewState.projects.filter((p) => p.id !== id);
+    previewState.services = previewState.services.filter((s) => s.project_id !== id);
+    emitPreview('state-changed');
+    return undefined;
+  },
+  list_services({ args }) {
+    const pid = args?.projectId as string | undefined;
+    return pid
+      ? previewState.services.filter((s) => s.project_id === pid)
+      : [...previewState.services];
+  },
+  create_service({ args, now }) {
+    const input = args?.input as ServiceCreateIn;
+    const svc: Service = {
+      id: crypto.randomUUID(),
+      project_id: input.project_id,
+      name: input.name.trim(),
+      kind: input.kind,
+      root_dir: input.root_dir,
+      working_dir: input.working_dir || input.root_dir,
+      module_name: input.module_name ?? '',
+      command: input.command,
+      pre_command: input.pre_command ?? '',
+      jdk_id: input.jdk_id ?? null,
+      jvm_args: input.jvm_args ?? '',
+      spring_profile: input.spring_profile ?? '',
+      env_json: input.env_json ?? '{}',
+      expected_port: input.expected_port ?? null,
+      auto_start_order: input.auto_start_order ?? 0,
+      auto_build_before_start: input.auto_build_before_start ?? false,
+      sort_order: input.sort_order ?? previewState.services.length,
+      created_at: now,
+      updated_at: now,
+    };
+    previewState.services.push(svc);
+    emitPreview('state-changed');
+    return svc;
+  },
+  async batch_create_services({ args, previewCall }) {
+    const inputs = (args?.inputs as ServiceCreateIn[]) ?? [];
+    const created: Service[] = [];
+    for (const inp of inputs) {
+      created.push(await previewCall<Service>('create_service', { input: inp }));
+    }
+    return created;
+  },
+  update_service({ args, now }) {
+    const id = args?.id as string;
+    const input = args?.input as ServiceUpdateIn;
+    const s = previewState.services.find((x) => x.id === id);
+    if (!s) throw new Error(t('preview.serviceNotFound'));
+    Object.assign(s, input, { updated_at: now });
+    emitPreview('state-changed');
+    return { ...s };
+  },
+  delete_service({ args }) {
+    const id = args?.id as string;
+    previewState.services = previewState.services.filter((s) => s.id !== id);
+    previewState.snapshots.delete(id);
+    emitPreview('state-changed');
+    return undefined;
+  },
+  scan_directory({ args }) {
+    const path = (args?.path as string) || 'E:\\work\\demo';
+    return {
+      suggested_project_name: path.split(/[\\/]/).filter(Boolean).pop() || 'demo',
+      root_dir: path,
+      candidates: [
+        {
+          name: 'demo-web',
+          kind: 'node',
+          root_dir: `${path}\\frontend`,
+          working_dir: `${path}\\frontend`,
+          module_name: 'frontend',
+          command: 'pnpm run dev',
+          pre_command: 'pnpm install',
+          expected_port: 5173,
+          description: 'Node.js (pnpm · script: dev)',
+          recommended: true,
+        },
+        {
+          name: 'demo-gateway',
+          kind: 'java_maven',
+          root_dir: `${path}\\backend`,
+          working_dir: `${path}\\backend`,
+          module_name: 'gateway',
+          command: 'mvnw.cmd -pl gateway spring-boot:run',
+          pre_command: 'mvnw.cmd -pl gateway -am install -DskipTests',
+          expected_port: 8080,
+          description: previewBi(
+            'Maven 多模块 · Spring Boot (gateway)',
+            'Maven multi-module · Spring Boot (gateway)',
+          ),
+          recommended: true,
+        },
+      ],
+      warnings: [],
+    } satisfies ScanResult;
+  },
+};

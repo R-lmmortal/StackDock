@@ -1,0 +1,49 @@
+name: Bug 反馈
+description: 反馈程序崩溃、进程残留、日志异常或界面显示问题
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        安全问题请按 [SECURITY.md](https://github.com/Venustar-ZL/StackDock/blob/main/SECURITY.md) 私下反馈。请勿上传数据目录、凭据、完整环境变量或未经脱敏的日志。
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 清晰描述你遇到了什么问题，以及预期行为是什么。
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 导入/选择某个项目（如 Gradle 多模块 / Node / Python）
+        2. 点击启动 / 停止 / 切换 JDK
+        3. 观察到的现象...
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: StackDock 版本
+      placeholder: 例如 v0.1.0 或源码 commit hash
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: 系统与工具链环境
+      placeholder: 例如 Windows 11 23H2 / JDK 21 + Gradle 8.10 / Node 22 / Python 3.12
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 补充日志或截图
+      description: 如有报错日志、系统日志或截图请粘贴在此（注意隐去敏感信息）。

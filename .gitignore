@@ -1,0 +1,51 @@
+# Local development notes
+/AGENTS.md
+/docs/internal/
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/
+/*.exe
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/public/THIRD_PARTY_NOTICES.txt
+/.release/
+/SHA256SUMS.txt
+/THIRD_PARTY_NOTICES.txt
+frontend/.vite/
+*.tsbuildinfo
+
+# Local SQLite & runtime artifacts
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite*-wal
+*.sqlite*-shm
+.stackdock-data/
+.vault.key
+.vault.key.tmp
+vault.enc
+vault.enc.tmp
+
+# Secrets & logs
+.env
+.env.*
+!.env.example
+*.pem
+*.pfx
+*.p12
+*.key
+*.jks
+*.keystore
+logs/
+*.log
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

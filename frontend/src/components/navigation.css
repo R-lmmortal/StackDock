@@ -1,0 +1,57 @@
+.navigation-rail {
+  width: 188px;
+  background: var(--ds-shell);
+}
+
+.rail-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 32px;
+  margin: 0 10px 10px;
+  border-radius: 6px;
+  color: var(--ds-fg-2);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.rail-toggle:hover {
+  background: var(--ds-hover);
+}
+
+.navigation-rail[data-compact='true'] {
+  width: 66px;
+
+  > div:first-child {
+    justify-content: center;
+    padding: 0;
+  }
+
+  > div:first-child > div:last-child,
+  > div:last-of-type,
+  nav button > span + span {
+    display: none;
+  }
+
+  nav {
+    padding-inline: 6px;
+  }
+
+  nav button {
+    justify-content: center;
+    height: 54px;
+    padding: 0;
+    font-size: var(--text-2xs);
+  }
+
+  nav button > span:first-child {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  nav svg {
+    width: 17px;
+    height: 17px;
+  }
+}

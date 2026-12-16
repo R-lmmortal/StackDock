@@ -1,0 +1,322 @@
+@import "tailwindcss";
+
+/*
+ * The only type and radius steps in the app. The Tailwind defaults are cleared
+ * so an off-scale class (text-3xl, rounded-2xl) produces no style at all.
+ *
+ * Sizes are for the default 13px interface size; the user setting scales them all
+ * through --ds-ui-scale (see utils/appearance.ts).
+ *
+ *   text-2xs 11  meta, badges        rounded-sm  6  badges, controls up to 28px
+ *   text-xs  12  secondary text      rounded-md  8  buttons, inputs
+ *   text-sm  13  body, card titles   rounded-lg 10  cards, popovers, terminal
+ *   text-base 14 section titles      rounded-xl 12  workspace, drawers
+ *   text-lg  17  service name, stats
+ *   text-xl  24  page-level numbers
+ */
+@theme {
+  --text-*: initial;
+  --text-2xs: calc(11px * var(--ds-ui-scale));
+  --text-xs: calc(12px * var(--ds-ui-scale));
+  --text-sm: calc(13px * var(--ds-ui-scale));
+  --text-base: calc(14px * var(--ds-ui-scale));
+  --text-lg: calc(17px * var(--ds-ui-scale));
+  --text-xl: calc(24px * var(--ds-ui-scale));
+
+  --font-sans: var(--ds-font-ui);
+  --font-mono: var(--ds-font-code);
+
+  --radius-*: initial;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+}
+
+/* One keyboard focus style for everything; outlines survive custom box-shadows. */
+@layer base {
+  :where(button, a, [role="button"], [tabindex]):focus-visible {
+    outline: 2px solid var(--ds-accent);
+    outline-offset: 2px;
+  }
+}
+
+@font-face {
+  font-family: "Geist";
+  src: url("geist/fonts/geist-sans/Geist-Variable.woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("geist/fonts/geist-mono/GeistMono-Variable.woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --ds-font-ui-default: "Geist", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", sans-serif;
+  /* Chinese fonts come before the generic monospace, which is SimSun on Chinese Windows. */
+  --ds-font-code-default: "Geist Mono", "SF Mono", "Cascadia Code", Menlo, "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", monospace;
+
+  /* Overridden at runtime by the appearance settings. */
+  --ds-font-ui: var(--ds-font-ui-default);
+  --ds-font-code: var(--ds-font-code-default);
+  --ds-ui-scale: 1;
+  --ds-log-size: 12px;
+}
+
+:root,
+html.dark {
+  color-scheme: dark;
+
+  /* Obsidian Carbon luminance hierarchy (shell -> recessed rail -> main canvas -> surface -> raised) */
+  --ds-shell: oklch(0.158 0.004 260);
+  --ds-rail: oklch(0.177 0.004 260);
+  --ds-canvas: oklch(0.196 0.004 260);
+  --ds-surface: oklch(0.224 0.005 260);
+  --ds-surface-raised: oklch(0.259 0.006 260);
+  --ds-input: oklch(0.144 0.004 260);
+
+  --ds-hover: rgba(255, 255, 255, 0.05);
+  --ds-active: rgba(255, 255, 255, 0.09);
+  --ds-nav-active: rgba(255, 255, 255, 0.085);
+  --ds-hairline: rgba(255, 255, 255, 0.08);
+  --ds-hairline-strong: rgba(255, 255, 255, 0.135);
+  --ds-control-border: rgba(255, 255, 255, 0.13);
+  --ds-workspace-border: rgba(255, 255, 255, 0.09);
+
+  /* Calm high-legibility typography (never harsh #fff) */
+  --ds-fg: oklch(0.942 0.003 260);
+  --ds-fg-2: oklch(0.735 0.006 260);
+  /* fg-3 keeps at least 4.5:1 on every surface, including raised rows */
+  --ds-fg-3: oklch(0.65 0.006 260);
+
+  /* High-contrast monochrome CTA + surgical Apple System Blue accent */
+  --ds-cta-bg: oklch(0.952 0.002 260);
+  --ds-cta-hover: oklch(0.99 0.001 260);
+  --ds-cta-fg: oklch(0.14 0.005 260);
+
+  --ds-accent: oklch(0.655 0.165 253);
+  --ds-accent-hover: oklch(0.70 0.165 253);
+  --ds-accent-soft: rgba(59, 130, 246, 0.15);
+  --ds-accent-text: oklch(0.79 0.125 252);
+
+  /* Semantic Apple telemetry palette */
+  --ds-ok: oklch(0.73 0.16 152);
+  --ds-ok-soft: rgba(48, 209, 88, 0.14);
+  --ds-ok-text: oklch(0.82 0.13 152);
+  --ds-chart-cpu: oklch(0.76 0.125 174);
+  --ds-warn: oklch(0.78 0.15 72);
+  --ds-warn-soft: rgba(255, 159, 10, 0.14);
+  --ds-warn-text: oklch(0.85 0.125 74);
+  --ds-danger: oklch(0.66 0.20 25);
+  --ds-danger-soft: rgba(255, 69, 58, 0.15);
+  --ds-danger-text: oklch(0.81 0.145 24);
+
+  /* Layered Apple depth & specular highlights */
+  --ds-inset-top: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --ds-workspace-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 10px 30px rgba(0, 0, 0, 0.34);
+  --ds-nav-active-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 1px 2px rgba(0, 0, 0, 0.24);
+  --ds-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 1px 4px rgba(0, 0, 0, 0.16);
+  --ds-seg-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 1px 2px rgba(0, 0, 0, 0.28);
+  --ds-drawer-shadow: -20px 0 48px rgba(0, 0, 0, 0.62);
+
+  /* Dedicated OLED-inspired calm terminal surface */
+  --ds-term-bg: oklch(0.135 0.005 260);
+  --ds-term-header: oklch(0.165 0.005 260);
+  --ds-term-fg: oklch(0.875 0.005 260);
+}
+
+html.light {
+  color-scheme: light;
+
+  /* Apple Sequoia Alabaster Stone hierarchy (distinct steps: nav shell -> service rail -> soft sheet -> crisp white cards) */
+  --ds-shell: oklch(0.930 0.005 260);
+  --ds-rail: oklch(0.962 0.004 260);
+  --ds-canvas: oklch(0.985 0.002 260);
+  --ds-surface: oklch(0.952 0.004 260);
+  --ds-surface-raised: oklch(1 0 0);
+  --ds-input: oklch(1 0 0);
+
+  --ds-hover: rgba(15, 23, 42, 0.048);
+  --ds-active: rgba(15, 23, 42, 0.08);
+  --ds-nav-active: oklch(1 0 0);
+  --ds-hairline: rgba(15, 23, 42, 0.088);
+  --ds-hairline-strong: rgba(15, 23, 42, 0.145);
+  --ds-control-border: rgba(15, 23, 42, 0.18);
+  --ds-workspace-border: rgba(15, 23, 42, 0.095);
+
+  --ds-fg: oklch(0.175 0.007 260);
+  --ds-fg-2: oklch(0.425 0.008 260);
+  --ds-fg-3: oklch(0.515 0.007 260);
+
+  --ds-cta-bg: oklch(0.185 0.007 260);
+  --ds-cta-hover: oklch(0.265 0.007 260);
+  --ds-cta-fg: oklch(0.99 0.001 260);
+
+  --ds-accent: oklch(0.55 0.195 256);
+  --ds-accent-hover: oklch(0.50 0.20 256);
+  --ds-accent-soft: rgba(0, 122, 255, 0.10);
+  --ds-accent-text: oklch(0.46 0.185 256);
+
+  --ds-ok: oklch(0.55 0.155 152);
+  --ds-ok-soft: rgba(52, 199, 89, 0.12);
+  --ds-ok-text: oklch(0.41 0.135 152);
+  --ds-chart-cpu: oklch(0.54 0.125 174);
+  --ds-warn: oklch(0.62 0.155 66);
+  --ds-warn-soft: rgba(255, 149, 0, 0.12);
+  --ds-warn-text: oklch(0.47 0.14 60);
+  --ds-danger: oklch(0.55 0.20 25);
+  --ds-danger-soft: rgba(255, 59, 48, 0.10);
+  --ds-danger-text: oklch(0.46 0.185 24);
+
+  --ds-inset-top: inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  --ds-workspace-shadow: 0 2px 8px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --ds-nav-active-shadow: 0 1px 3px rgba(15, 23, 42, 0.09), 0 0 0 0.5px rgba(15, 23, 42, 0.06);
+  --ds-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.045);
+  --ds-seg-shadow: 0 1px 2px rgba(15, 23, 42, 0.09), 0 0 0 0.5px rgba(15, 23, 42, 0.05);
+  --ds-drawer-shadow: -16px 0 40px rgba(15, 23, 42, 0.16);
+
+  --ds-term-bg: oklch(0.182 0.007 258);
+  --ds-term-header: oklch(0.214 0.007 258);
+  --ds-term-fg: oklch(0.915 0.005 260);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--ds-font-ui);
+  background-color: var(--ds-shell);
+  color: var(--ds-fg);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+h1,
+h2,
+h3 {
+  /* Not the text-wrap shorthand: it would also reset the nowrap of truncated text. */
+  text-wrap-style: balance;
+}
+
+p {
+  text-wrap-style: pretty;
+}
+
+input,
+textarea,
+code,
+pre,
+.selectable {
+  user-select: text;
+}
+
+.font-mono-code {
+  font-family: var(--ds-font-code);
+}
+
+/* Hairlines between stat cells: a 2x2 cross when narrow, column rules from lg up. */
+.stat-grid > * {
+  border: 0 solid var(--ds-hairline);
+}
+.stat-grid > :nth-child(odd) {
+  border-right-width: 1px;
+}
+.stat-grid > :nth-child(-n + 2) {
+  border-bottom-width: 1px;
+}
+@media (width >= 64rem) {
+  .stat-grid > * {
+    border-width: 0 1px 0 0;
+  }
+  .stat-grid > :last-child {
+    border-right-width: 0;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-corner,
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--ds-hairline-strong);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ds-fg-3);
+}
+
+@keyframes pulse-live {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.32;
+    transform: scale(0.82);
+  }
+}
+
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-live-dot {
+  animation: pulse-live 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-view-in {
+  animation: view-enter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-toast-in {
+  animation: toast-enter 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-live-dot,
+  .animate-view-in,
+  .animate-toast-in {
+    animation: none !important;
+  }
+  .motion-drawer,
+  .motion-backdrop {
+    transition: none !important;
+  }
+}

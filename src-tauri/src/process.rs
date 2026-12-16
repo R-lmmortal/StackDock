@@ -1,0 +1,293 @@
+use std::collections::{HashMap, VecDeque};
+use std::env;
+use std::fs;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
+
+use regex::Regex;
+use serde_json::{json, Value};
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::net::TcpStream;
+use tokio::sync::oneshot;
+use tracing::{info, warn};
+
+use crate::db::{utc_now_iso, Database};
+use crate::error::{AppError, AppResult};
+use crate::models::{
+    LogBatchEvent, LogEntry, PortEntry, Project, Service, ServiceLogStats, ServiceMetricPoint,
+    ServiceMonitorData, ServiceProcessDetail, ServiceRuntimeSnapshot, ServiceTelemetryPoint,
+    Toolchain,
+};
+use crate::secrets::SecretStore;
+use crate::toolchain::{resolve_build_toolchain, resolve_effective_jdk};
+
+pub type SharedEmitter = Arc<dyn Fn(&str, Value) + Send + Sync>;
+
+const MAX_LINE_BYTES: usize = 64 * 1024;
+const GRACEFUL_STOP_TIMEOUT_MS: u64 = 3000;
+const LOG_FLUSH_INTERVAL_MS: u64 = 50;
+const PORT_READY_TIMEOUT_SECS: u64 = 60;
+
+// =============================================================================
+// Platform Process Tree Handle (Win32 Job Object / Unix Process Group)
+// =============================================================================
+
+#[cfg(windows)]
+#[path = "process/windows.rs"]
+mod platform;
+
+#[cfg(unix)]
+#[path = "process/unix.rs"]
+mod platform;
+
+use platform::ProcessTreeHandle;
+
+mod actions;
+mod build;
+mod changes;
+mod control;
+mod exit;
+mod gradle;
+mod launcher;
+mod logs;
+mod metrics;
+mod monitor;
+mod orchestration;
+mod output;
+mod parse;
+pub(crate) mod probe;
+mod runtime;
+mod spawn;
+mod staleness;
+
+use build::build_action_label;
+pub use build::derive_build_command;
+use gradle::*;
+pub use launcher::*;
+pub use logs::RingLogBuffer;
+use logs::{read_stream_lines, LogInterest};
+pub use orchestration::Batch;
+pub use parse::*;
+pub use staleness::detect_service_staleness;
+
+struct RunningProcess {
+    run_id: u64,
+    handle: Arc<ProcessTreeHandle>,
+    exit_rx: Mutex<Option<oneshot::Receiver<Option<i32>>>>,
+    started_at_sys: SystemTime,
+    is_prebuild: bool,
+    /// Set for Gradle services. Until this file exists, the tree is run by Gradle's daemon, which
+    /// ignores Ctrl+C (and so does an app it forks): after the client exits there is nothing left
+    /// worth waiting for.
+    gradle_launch_script: Option<PathBuf>,
+}
+
+const MAX_TELEMETRY_POINTS: usize = 60;
+
+struct ServiceRuntimeEntry {
+    snapshot: ServiceRuntimeSnapshot,
+    logs: RingLogBuffer,
+    active: Option<RunningProcess>,
+    handoff: Option<u64>,
+    last_run: u64,
+    retries_left: u8,
+    telemetry: VecDeque<ServiceTelemetryPoint>,
+    last_cpu_sample: Option<(Instant, u64)>,
+    last_processes: Vec<ServiceProcessDetail>,
+    /// Local ports mentioned in the output, with the first URL seen for each. A service also logs
+    /// addresses it only talks to (a proxy target, say), so these are candidates, not its own ports.
+    logged_endpoints: Vec<(u16, String)>,
+}
+
+impl ServiceRuntimeEntry {
+    fn empty(id: &str, capacity: usize) -> Self {
+        Self {
+            snapshot: ServiceRuntimeSnapshot::stopped(id),
+            logs: RingLogBuffer::new(capacity),
+            active: None,
+            handoff: None,
+            last_run: 0,
+            retries_left: 0,
+            telemetry: VecDeque::with_capacity(MAX_TELEMETRY_POINTS),
+            last_cpu_sample: None,
+            last_processes: Vec::new(),
+            logged_endpoints: Vec::new(),
+        }
+    }
+}
+pub struct ProcessManager {
+    entries: Mutex<HashMap<String, ServiceRuntimeEntry>>,
+    interest: Mutex<LogInterest>,
+    emitter: Mutex<Option<SharedEmitter>>,
+    changes: Mutex<changes::ChangeCache>,
+    launch_gate: Mutex<()>,
+    next_run_id: AtomicU64,
+    flusher_started: AtomicBool,
+    paused: AtomicBool,
+    default_buffer_lines: Mutex<usize>,
+    project_batch_gen: Mutex<HashMap<String, u64>>,
+    /// StackDock's own data directory, for generated helper files.
+    support_dir: PathBuf,
+}
+
+impl ProcessManager {
+    pub fn new(buffer_lines: usize, support_dir: PathBuf) -> Arc<Self> {
+        Arc::new(Self {
+            entries: Mutex::new(HashMap::new()),
+            interest: Mutex::default(),
+            emitter: Mutex::new(None),
+            changes: Mutex::default(),
+            launch_gate: Mutex::new(()),
+            next_run_id: AtomicU64::new(1),
+            flusher_started: AtomicBool::new(false),
+            paused: AtomicBool::new(false),
+            default_buffer_lines: Mutex::new(buffer_lines.clamp(200, 20000)),
+            project_batch_gen: Mutex::new(HashMap::new()),
+            support_dir,
+        })
+    }
+
+    fn check_launch(&self, service: &Service, handoff: Option<u64>) -> AppResult<()> {
+        let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        let current = entries.get(&service.id);
+        if current.and_then(|e| e.handoff) != handoff || current.is_some_and(|e| e.active.is_some())
+        {
+            return Err(AppError::BadRequest(crate::tf!(
+                "服务「{}」正在运行或启动已取消",
+                "Service \"{}\" is already running or launch was cancelled",
+                service.name
+            )));
+        }
+        Ok(())
+    }
+
+    pub fn pause_logs(&self, paused: bool) {
+        self.paused.store(paused, Ordering::Release);
+    }
+
+    pub fn set_emitter(&self, emitter: SharedEmitter) {
+        let mut g = self.emitter.lock().unwrap_or_else(|p| p.into_inner());
+        *g = Some(emitter);
+    }
+
+    pub fn set_buffer_lines(&self, lines: usize) {
+        let clamped = lines.clamp(200, 20000);
+        *self
+            .default_buffer_lines
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()) = clamped;
+        let mut entries = self.entries.lock().unwrap_or_else(|p| p.into_inner());
+        for entry in entries.values_mut() {
+            entry.logs.set_capacity(clamped);
+        }
+    }
+
+    fn current_buffer_lines(&self) -> usize {
+        *self
+            .default_buffer_lines
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn emit(&self, event: &str, payload: Value) {
+        let cb = self
+            .emitter
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
+        if let Some(f) = cb {
+            f(event, payload);
+        }
+    }
+
+    fn emit_status(&self, snapshot: &ServiceRuntimeSnapshot) {
+        if let Ok(v) = serde_json::to_value(snapshot) {
+            self.emit("service-status", v);
+        }
+    }
+
+    pub(crate) fn bump_project_batch_gen(&self, project_id: &str) -> u64 {
+        let mut gens = self
+            .project_batch_gen
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        let entry = gens.entry(project_id.to_string()).or_insert(0);
+        *entry = entry.wrapping_add(1);
+        *entry
+    }
+
+    fn is_project_batch_current(&self, project_id: &str, expected_gen: u64) -> bool {
+        let gens = self
+            .project_batch_gen
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        gens.get(project_id).copied() == Some(expected_gen)
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum TierWaitOutcome {
+    Ready,
+    TimedOut,
+    Conflict(String),
+    Cancelled,
+    /// Name of a service in the tier that crashed
+    Failed(String),
+}
+
+enum LaunchStep {
+    Run,
+    Build(String, &'static str, bool),
+    Resume(u64),
+}
+#[derive(Clone)]
+struct ChainStartContext {
+    service: Service,
+    project: Option<Project>,
+    toolchains: Vec<Toolchain>,
+    secrets: Arc<dyn SecretStore>,
+    java_utf8: bool,
+}
+
+async fn is_local_tcp_port_open(port: u16) -> bool {
+    let addrs = [
+        SocketAddr::from(([127, 0, 0, 1], port)),
+        SocketAddr::from(([0, 0, 0, 0, 0, 0, 0, 1], port)),
+    ];
+    for addr in addrs {
+        if tokio::time::timeout(Duration::from_millis(200), TcpStream::connect(addr))
+            .await
+            .map(|r| r.is_ok())
+            .unwrap_or(false)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+impl Drop for ProcessManager {
+    fn drop(&mut self) {
+        self.stop_all_blocking();
+    }
+}
+
+/// After Ctrl+C, cmd.exe asks whether to abort a batch file such as `gradlew.bat`. With no input to
+/// read it aborts at once, so the question means nothing to the user.
+fn is_batch_abort_prompt(line: &str) -> bool {
+    let rest = ["终止批处理操作吗(Y/N)?", "Terminate batch job (Y/N)?"]
+        .iter()
+        .fold(line.to_string(), |text, prompt| text.replace(prompt, ""));
+    rest.len() < line.len() && rest.trim().is_empty()
+}
+
+// =============================================================================
+// Unit & Integration Tests
+// =============================================================================
+
+#[cfg(test)]
+mod tests;
