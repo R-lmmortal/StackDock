@@ -9,12 +9,14 @@ $version = (Get-Content "$PSScriptRoot\..\src-tauri\tauri.conf.json" -Raw | Conv
 $setupName = "StackDock_$($version)_x64-setup.exe"
 
 function Test-ReleaseFiles {
-    $lines = @(Get-Content -LiteralPath (Join-Path $dest "SHA256SUMS.txt"))
+    $sumPath = Join-Path $dest "SHA256SUMS.txt"
+    if ([IO.File]::ReadAllBytes($sumPath) -contains 13) { throw "SHA256SUMS.txt must use LF line endings" }
+    $lines = @(Get-Content -LiteralPath $sumPath)
     $names = @("stackdock.exe", $setupName, "THIRD_PARTY_NOTICES.txt")
     if ($lines.Count -ne $names.Count) { throw "Unexpected checksum count" }
     foreach ($name in $names) {
-        $hash = (Get-FileHash -LiteralPath (Join-Path $dest $name) -Algorithm SHA256).Hash
-        if ("$hash  $name" -notin $lines) { throw "Checksum mismatch for $name" }
+        $hash = (Get-FileHash -LiteralPath (Join-Path $dest $name) -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ("$hash  $name" -cnotin $lines) { throw "Checksum mismatch for $name" }
     }
     $text = Get-Content -LiteralPath (Join-Path $dest "THIRD_PARTY_NOTICES.txt") -Raw -Encoding utf8
     foreach ($required in @("SIL OPEN FONT LICENSE", "npm react@", "Cargo tauri@", "npm geist@", "Mozilla Public License")) {

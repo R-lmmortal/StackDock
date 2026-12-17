@@ -38,7 +38,8 @@ try {
         $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         "$hash  $($file.Name)"
     }
-    $hashes | Set-Content -LiteralPath (Join-Path $dest "SHA256SUMS.txt") -Encoding ascii
+    $sumPath = Join-Path $dest "SHA256SUMS.txt"
+    [IO.File]::WriteAllText($sumPath, (($hashes -join "`n") + "`n"), [Text.UTF8Encoding]::new($false))
     Write-Host "Release files in $dest"
     $hashes
 } finally {
