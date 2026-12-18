@@ -39,6 +39,18 @@
 
 > 这组数据来自同一轮空项目测试。运行服务后，日志缓冲会额外占用内存。详见[性能数据和复测方法](docs/PERFORMANCE.md)及[应用架构](docs/ARCHITECTURE.md)。
 
+### 与常见方式的差异
+
+StackDock 不替代代码编辑器，也不替代 Docker 运行数据库与中间件，只负责把本机源码服务稳稳跑起来。
+
+| 维度 | StackDock | 重型 IDE Services 面板 | 命令行脚本 / 终端复用 | Docker Compose |
+| --- | --- | --- | --- | --- |
+| 常驻内存 | 托盘 4.51 MiB，开窗约 132 MiB | 同时跑多模块常占数 GB | 极低，但缺少图形化视图 | 需常驻容器引擎与虚拟机 |
+| 多模块与多 JDK | 自动扫描 Maven / Gradle，按服务隔离 JDK 8/17/21 | 支持完整，但绑定重型工程索引 | 需手动维护环境变量脚本 | 需为各服务维护镜像与卷挂载 |
+| Windows 进程清理 | Win32 Job Object 绑定，整棵进程树清理 | 偶发残留子进程或守护进程 | 强制关闭终端常残留孤儿进程 | 随容器生命周期统一回收 |
+| 业务仓库侵入 | 零侵入，配置只存本机 SQLite | 依赖 `.idea/` 等工程目录 | 常需在仓库放启动脚本或配置 | 需维护 `compose.yml` 与 `Dockerfile` |
+| 日志与排错 | 实时过滤、聚合、TraceId 检索、GBK 防乱码 | 能力完整 | 依赖终端滚屏与手动 grep | 需 `docker compose logs` 组合过滤 |
+
 ---
 
 ## 界面预览
@@ -105,7 +117,7 @@ Get-FileHash .\StackDock_0.1.0_x64-setup.exe -Algorithm SHA256
 
 ## 平台支持与项目边界
 
-- **平台状态**：首版面向 Windows x64。性能实测环境为 Windows 11，自动化测试覆盖进程树清理、日志和服务编排。macOS / Linux 的条件编译与进程组隔离代码尚待实机验证。
+- **平台状态**：首版面向 Windows x64。性能实测环境为 Windows 11，自动化测试覆盖进程树清理、日志和服务编排。macOS / Linux 的条件编译与进程组隔离代码尚待实机验证。如果你需要 macOS 或 Linux 版本，欢迎在 [#1](https://github.com/Venustar-ZL/StackDock/issues/1) 中投票或留言补充使用环境。
 - **明确非目标**：不做代码编辑器、Git 客户端、JVM 断点调试器，不做容器/K8s 编排，也不向业务仓库注入配置文件。
 - **已知限制**：
   - 带自定义 `doFirst` / `doLast` / `finalizedBy`、使用 Java 8 运行、声明 `mainModule` 或单命令启动多应用的 Gradle 任务仍回退由 Gradle 直接启动，停止时直接结束进程树。

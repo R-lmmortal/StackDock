@@ -39,6 +39,18 @@ Built with **Rust + Tauri v2 + React 19 + SQLite WAL**, **StackDock** focuses st
 
 > Both measurements come from one run with no projects or services. Active services add memory for log buffers. See the [measurement procedure](docs/PERFORMANCE.md) and [architecture guide](docs/ARCHITECTURE.md).
 
+### Where StackDock Fits
+
+StackDock does not replace your code editor or Docker for databases and middleware. It focuses strictly on running local source-based services reliably.
+
+| Aspect | StackDock | IDE Services Panel | Shell Scripts / Terminal Multiplexers | Docker Compose |
+| --- | --- | --- | --- | --- |
+| Idle overhead | 4.51 MiB in tray (~132 MiB with window open) | Often several GB across multi-module workspaces | Minimal, with no dedicated GUI | Requires container daemon and VM |
+| Multi-module & JDKs | Auto-scans Maven/Gradle; per-service JDK 8/17/21 | Full support, tied to heavy IDE indexing | Manual env scripts per service | Requires images and volume mounts |
+| Windows teardown | Win32 Job Object cleans up the full process tree | Occasional lingering daemons or child processes | Closing terminals often leaves orphan processes | Managed cleanly by container lifecycle |
+| Repo intrusion | None; config stays in local SQLite | Uses `.idea/` or workspace files | Often adds scripts or Procfiles to repos | Requires `compose.yml` and Dockerfiles |
+| Log inspection | Live filters, aggregation, TraceId search, UTF-8/GBK decoding | Full built-in console | Terminal scrollback and manual grep | `docker compose logs` filtering |
+
 ---
 
 ## Screenshots
@@ -105,7 +117,7 @@ Get-FileHash .\StackDock_0.1.0_x64-setup.exe -Algorithm SHA256
 
 ## Platform Support & Scope
 
-- **Platform status**: The first release targets Windows x64. Benchmarks used Windows 11. Automated tests cover process cleanup, logging and orchestration. macOS and Linux support still needs hardware testing.
+- **Platform status**: The first release targets Windows x64. Benchmarks used Windows 11. Automated tests cover process cleanup, logging and orchestration. macOS and Linux support still needs hardware testing. If you want macOS or Linux builds, vote or share your setup in [#1](https://github.com/Venustar-ZL/StackDock/issues/1).
 - **Explicit Non-Goals**: StackDock is not a code editor, Git client, JVM debugger, or container/Kubernetes orchestrator, and never writes config files into user repos.
 - **Known Limitations**:
   - Gradle tasks with custom `doFirst` / `doLast` / `finalizedBy` hooks, Java 8 runtimes, `mainModule`, or multi-app commands fall back to running directly through Gradle and terminate via the Job Object on stop.
