@@ -42,11 +42,29 @@ async fn ordered_start_stops_when_an_earlier_service_crashes() {
         )
         .unwrap();
 
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let record = events.clone();
+    let weak = Arc::downgrade(&pm);
+    pm.set_emitter(Arc::new(move |event, _| {
+        if event == "launch-progress" {
+            record
+                .lock()
+                .unwrap()
+                .push(weak.upgrade().unwrap().launch_progress());
+        }
+    }));
     let started = Instant::now();
     let result = pm
         .start_project(&db, &secrets, &backend.project_id, Some(true))
         .await;
     let frontend_status = pm.get_snapshot(&frontend.id).status;
+    assert!(pm.launch_progress().is_empty());
+    let events = events.lock().unwrap();
+    assert!(events.iter().flatten().any(|p| p.total == 2
+        && p.tier == 1
+        && p.waiting
+            .as_ref()
+            .is_some_and(|s| s.contains(&port.to_string()))));
     pm.stop_all_blocking();
     assert!(result.is_err());
     assert_eq!(frontend_status, "stopped");
@@ -243,6 +261,34 @@ async fn http_readiness_probe_waits_for_2xx_and_rejects_503() {
     });
 
     let svc = test_service(&db, tmp.path(), "custom", sleep_cmd(), "");
+    db.update_service(
+        &svc.id,
+        serde_json::from_value(json!({"expected_port":port})).unwrap(),
+    )
+    .unwrap();
+    let mut flow = crate::workflow::Workflow::default();
+    flow.external.push(svc.id.clone());
+    flow.probes.insert(
+        svc.id.clone(),
+        crate::workflow::ReadinessProbe {
+            http_path: "/actuator/health".into(),
+            log_pattern: String::new(),
+        },
+    );
+    flow.save(&db, &svc.project_id).unwrap();
+    let config = HealthConfig {
+        enabled: true,
+        threshold: 2,
+        ..Default::default()
+    };
+    pm.configure_health(config);
+    let alerts = Arc::new(AtomicU64::new(0));
+    let count = alerts.clone();
+    pm.set_emitter(Arc::new(move |event, _| {
+        if event == "service-unhealthy" {
+            count.fetch_add(1, Ordering::Relaxed);
+        }
+    }));
     pm.start_service(&db, &secrets, &svc.id).await.unwrap();
     let gen = pm.bump_project_batch_gen(&svc.project_id);
 
@@ -271,6 +317,14 @@ async fn http_readiness_probe_waits_for_2xx_and_rejects_503() {
         other => panic!("expected TimedOut with 503 detail, got {other:?}"),
     }
 
+    for failures in 1..=3 {
+        pm.health_round(config).await;
+        let sample = pm.get_snapshot(&svc.id).health.unwrap();
+        assert_eq!(sample.failures, failures);
+        assert_eq!(sample.code, Some(503));
+        assert_eq!(sample.unhealthy, failures >= 2);
+    }
+    assert_eq!(alerts.load(Ordering::Relaxed), 1);
     // Flip server to 200 OK -> probe must succeed immediately.
     healthy.store(true, AtomicOrdering::Release);
     let ready = pm
@@ -281,8 +335,14 @@ async fn http_readiness_probe_waits_for_2xx_and_rejects_503() {
             Duration::from_secs(3),
         )
         .await;
+    pm.health_round(config).await;
+    let sample = pm.get_snapshot(&svc.id).health.unwrap();
+    assert_eq!(sample.code, Some(200));
+    assert_eq!(sample.failures, 0);
+    assert!(!sample.unhealthy);
     server.abort();
     pm.stop_all_blocking();
+    assert!(pm.get_snapshot(&svc.id).health.is_none());
     assert_eq!(ready, TierWaitOutcome::Ready);
 }
 

@@ -118,6 +118,7 @@ impl ProcessManager {
             entry.last_processes.clear();
             entry.logged_endpoints.clear();
             entry.snapshot = ServiceRuntimeSnapshot {
+                health: None,
                 service_id: service.id.clone(),
                 status: "starting".into(),
                 pid,
@@ -135,6 +136,7 @@ impl ProcessManager {
             };
             let start_seq = entry.logs.next_seq();
             entry.active = Some(RunningProcess {
+                probe: health::Probe::new(service, &workflow),
                 run_id,
                 start_seq,
                 handle: Arc::clone(&tree_handle),

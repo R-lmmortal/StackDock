@@ -1,6 +1,7 @@
 import React from 'react';
 import { FolderOpen } from 'lucide-react';
 import { api, isTauriRuntime, type Settings, type SystemFont } from '../api';
+import { UpdateCheck } from '../components/UpdateCheck';
 import { FontPicker } from '../components/FontPicker';
 import { LicenseNotices } from '../components/LicenseNotices';
 import {
@@ -10,6 +11,7 @@ import {
   inputClass,
   Kbd,
   SegmentedControl,
+  selectClass,
 } from '../components/UiPrimitives';
 import {
   DEFAULT_APPEARANCE,
@@ -236,6 +238,10 @@ export function SettingsPage({
   const [javaDefaultUtf8, setJavaDefaultUtf8] = React.useState(
     settings?.java_default_utf8 ?? true,
   );
+  const [healthEdits, setHealthEdits] = React.useState<Partial<Settings['health']>>({});
+  const [notifyEdit, setNotifyEdit] = React.useState<boolean>();
+  const health = settings && { ...settings.health, ...healthEdits };
+  const notifications = notifyEdit ?? settings?.notifications ?? false;
   const [saving, setSaving] = React.useState(false);
 
   // Keyed on the saved values, so changing the theme or a font keeps unsaved edits below.
@@ -265,16 +271,22 @@ export function SettingsPage({
   const isDirty = React.useMemo(() => {
     if (!settings) return false;
     return (
+      notifications !== settings.notifications ||
+      (Object.keys(healthEdits) as (keyof Settings['health'])[]).some(
+        (key) => healthEdits[key] !== settings.health[key],
+      ) ||
       closeToTray !== settings.close_to_tray ||
       autoStart !== settings.auto_start ||
       startMinimized !== settings.start_minimized ||
       parsedLines !== settings.log_buffer_lines ||
       javaDefaultUtf8 !== settings.java_default_utf8
     );
-  }, [closeToTray, autoStart, startMinimized, parsedLines, javaDefaultUtf8, settings]);
+  }, [healthEdits, notifications, closeToTray, autoStart, startMinimized, parsedLines, javaDefaultUtf8, settings]);
 
   function handleReset() {
     if (!settings) return;
+    setHealthEdits({});
+    setNotifyEdit(undefined);
     setCloseToTray(settings.close_to_tray);
     setAutoStart(settings.auto_start);
     setStartMinimized(settings.start_minimized);
@@ -292,6 +304,8 @@ export function SettingsPage({
       await api.updateSettings({
         theme,
         locale: localeSetting,
+        health: health ?? undefined,
+        notifications,
         close_to_tray: closeToTray,
         auto_start: autoStart,
         start_minimized: startMinimized,
@@ -477,6 +491,43 @@ export function SettingsPage({
             </div>
           </div>
         </section>
+
+        {health && (
+          <section className="space-y-2.5">
+            <h2 className="px-1 text-xs font-semibold text-[var(--ds-fg-2)]">{t('health.title')}</h2>
+            <div className="divide-y divide-[var(--ds-hairline)] rounded-xl bg-[var(--ds-surface)]/55 shadow-[var(--ds-card-shadow)] ring-1 ring-inset ring-[var(--ds-hairline)]">
+              <SettingRow title={t('health.enable')} hint={t('health.hint')}>
+                <AppleSwitch checked={health.enabled} label={t('health.enable')}
+                  onChange={(enabled) => setHealthEdits((old) => ({ ...old, enabled }))} />
+              </SettingRow>
+              {health.enabled && (
+                <div className="grid grid-cols-1 gap-3 px-5 py-3 sm:grid-cols-3">
+                  {([
+                    ['interval_secs', 'health.interval', [5, 10, 15, 30, 60, 120, 300]],
+                    ['timeout_ms', 'health.timeoutMs', [200, 500, 1000, 2000, 3000, 5000]],
+                    ['threshold', 'health.threshold', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]],
+                  ] as const).map(([key, label, values]) => (
+                    <label key={key} className="space-y-1 text-xs text-[var(--ds-fg-2)]">
+                      <span>{t(label)}</span>
+                      <select className={selectClass} value={health[key]}
+                        onChange={(event) => {
+                          const value = Number(event.target.value);
+                          setHealthEdits((old) => ({ ...old, [key]: value }));
+                        }}>
+                        {values.map((value) => <option key={value} value={value}>{value}</option>)}
+                      </select>
+                    </label>
+                  ))}
+                </div>
+              )}
+              <SettingRow title={t('health.notify')} hint={t('health.notifyHint')}>
+                <AppleSwitch checked={notifications} onChange={setNotifyEdit} label={t('health.notify')} />
+              </SettingRow>
+            </div>
+          </section>
+        )}
+
+        {settings && isTauriRuntime() && <UpdateCheck current={settings.app_version} />}
 
         {/* Group 3: Storage */}
         <section className="space-y-2.5">

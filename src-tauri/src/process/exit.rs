@@ -57,6 +57,7 @@ impl ExitMonitor {
                 }
                 let continues = chain_after.is_some() && !was_stopping;
                 entry.active = None;
+                entry.snapshot.health = None;
                 entry.last_cpu_sample = None;
                 entry.last_processes.clear();
                 entry.snapshot.pid = None;

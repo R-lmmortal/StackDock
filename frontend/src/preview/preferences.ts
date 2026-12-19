@@ -83,8 +83,13 @@ export const preferences: PreviewHandlers = {
     emitPreview('state-changed');
     return undefined;
   },
+  get_launch_progress() {
+    return [];
+  },
   get_settings() {
     return {
+      health: previewState.health,
+      notifications: previewState.notifications,
       theme: previewState.theme,
       locale: previewState.locale,
       close_to_tray: previewState.close_to_tray,
@@ -99,6 +104,8 @@ export const preferences: PreviewHandlers = {
   },
   update_settings({ args, previewCall }) {
     const input = args?.input as SettingsUpdateIn;
+    if (input?.health) previewState.health = input.health;
+    if (input?.notifications !== undefined) previewState.notifications = input.notifications;
     if (input?.theme) previewState.theme = input.theme;
     if (input?.locale) {
       previewState.locale = input.locale;

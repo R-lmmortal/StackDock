@@ -9,6 +9,7 @@ pub mod fonts;
 pub mod i18n;
 pub mod inspector;
 pub mod models;
+mod notifications;
 pub mod ports;
 pub mod process;
 pub mod rescan;
@@ -17,6 +18,7 @@ pub mod secrets;
 pub mod state;
 pub mod toolchain;
 pub mod tray;
+mod updates;
 pub mod workflow;
 mod workflow_commands;
 
@@ -182,6 +184,7 @@ pub fn run() {
         ))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(move |app| {
             let data_dir = default_data_dir();
             let st =
@@ -198,12 +201,14 @@ pub fn run() {
                     if event == "state-changed" || event == "service-status" {
                         tray::refresh_tray_tooltip(&h, &st_emit);
                     }
+                    notifications::handle(&h, &st_emit, event, &payload);
                     if !h.webview_windows().is_empty() {
                         let _ = h.emit(event, payload);
                     }
                 }));
             }
 
+            tauri::async_runtime::spawn(st.processes.clone().monitor_health());
             config_guard::install(&handle);
             #[cfg(target_os = "macos")]
             tray::refresh_macos_app_menu(&handle);
@@ -331,6 +336,8 @@ pub fn run() {
             commands::stop_project,
             commands::stop_all_services,
             commands::get_runtime_snapshots,
+            commands::get_launch_progress,
+            updates::check_update,
             commands::get_service_logs,
             commands::clear_service_logs,
             commands::watch_logs,

@@ -9,6 +9,7 @@ import {
   shortJdkBadge,
   resolveJdkForDisplay,
 } from './labels';
+import { HealthLabel } from './ServiceFeedback';
 import { useI18n } from '../../i18n';
 
 export function ServiceRow({
@@ -64,6 +65,7 @@ export function ServiceRow({
           >
             {svc.name}
           </button>
+          {snap?.health && <span className="shrink-0 text-2xs"><HealthLabel sample={snap.health} compact /></span>}
           {!!snap?.log_stats?.error_count && (
             <span title={t('row.errorCountTitle')} className="shrink-0 text-2xs text-[var(--ds-danger-text)]">
               E {snap.log_stats.error_count}

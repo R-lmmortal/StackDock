@@ -4,16 +4,17 @@
   <p><strong>Lightweight Desktop Service Dock for Local Full-Stack Development</strong></p>
   <p>
     Manage <strong>Node.js frontends</strong> · <strong>Java multi-module backends (Maven / Gradle / JAR)</strong> · <strong>Python services</strong> in one place<br />
-    Local configuration · Multiple JDKs and Python runtimes · Windows process trees · ~4.5 MiB idle in the Windows 11 tray
+    Local configuration · Multiple JDKs and Python runtimes · Windows x64 and macOS on Apple Silicon
   </p>
   <p>
     <a href="README.md">简体中文</a> · <strong>English</strong>
   </p>
+  <p><a href="#download--install">Download &amp; install</a> · <a href="docs/MACOS_en.md">First launch on Mac</a> · <a href="CHANGELOG.md">Changelog</a></p>
   <p>
-    <a href="https://github.com/Venustar-ZL/StackDock/actions/workflows/ci.yml"><img src="https://github.com/Venustar-ZL/StackDock/actions/workflows/ci.yml/badge.svg?branch=main" alt="Windows CI" /></a>
-    <a href="https://github.com/Venustar-ZL/StackDock/actions/workflows/release.yml"><img src="https://github.com/Venustar-ZL/StackDock/actions/workflows/release.yml/badge.svg?branch=main&amp;event=workflow_dispatch" alt="Windows release validation" /></a>
+    <a href="https://github.com/Venustar-ZL/StackDock/actions/workflows/ci.yml"><img src="https://github.com/Venustar-ZL/StackDock/actions/workflows/ci.yml/badge.svg?branch=main" alt="Windows and macOS CI" /></a>
+    <a href="https://github.com/Venustar-ZL/StackDock/actions/workflows/release.yml"><img src="https://github.com/Venustar-ZL/StackDock/actions/workflows/release.yml/badge.svg?branch=main&amp;event=workflow_dispatch" alt="Windows and macOS release validation" /></a>
     <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg" alt="License: MIT OR Apache-2.0" /></a>
-    <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20macOS%2011%2B-0078D4.svg" alt="Platform: Windows 10/11 | macOS 11+" />
+    <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20macOS%2011%2B%20arm64-0078D4.svg" alt="Platform: Windows 10/11 | macOS 11+ arm64" />
     <img src="https://img.shields.io/badge/Tauri-v2-24C8DB.svg" alt="Tauri v2" />
     <img src="https://img.shields.io/badge/Rust-2021-DEA584.svg" alt="Rust" />
     <img src="https://img.shields.io/badge/React-19-61DAFB.svg" alt="React 19" />
@@ -29,15 +30,17 @@ Running multiple microservices alongside frontend apps inside a heavyweight IDE 
 Built with **Rust + Tauri v2 + React 19 + SQLite WAL**, **StackDock** focuses strictly on doing local service lifecycle, logging, and observability exceptionally well:
 
 - **Local configuration**: Project, service and toolchain metadata stays in local SQLite, outside your repositories. Secrets use the OS credential manager when available. See the [security policy](SECURITY.md) for fallback behavior.
-- **Tray mode** keeps the Rust core and managed services running while releasing WebView2. Click the tray icon to rebuild the window and view buffered logs.
+- **Background operation** keeps the Rust host running after the window closes. Reopen it from the Windows tray, macOS menu bar or Dock to inspect buffered logs.
 - **Pure local IPC**: No embedded HTTP server and no extra listening port — frontend and backend communicate exclusively over Tauri IPC.
 
-| Idle on Windows 11 (Release build, 200% scaling) | Total private working set | Host and WebView2 processes |
-| :--- | ---: | ---: |
-| Main window open for 30 seconds | 132.22 MiB | 7 |
-| Window closed to the tray for 60 seconds | **4.51 MiB** | 1 |
+### Idle memory
 
-> Both measurements come from one run with no projects or services. Active services add memory for log buffers. See the [measurement procedure](docs/PERFORMANCE.md) and [architecture guide](docs/ARCHITECTURE.md).
+| Test environment | 30 s after launch | About 60 s after closing the window | Metric |
+| --- | ---: | ---: | --- |
+| Apple M4 · macOS 27.2.1 · v0.2.0 | 92.91 MiB | **36.36 MiB** | Host and WebKit physical footprint, median of three runs |
+| Windows 11 x64 · 200% scaling · Earlier release build | 132.22 MiB | **4.51 MiB** | Host and WebView2 private working set, one run |
+
+Both tests used an empty project list with no running services. The counters differ across systems, so compare the two states within each platform. [Measurements and methodology](docs/PERFORMANCE.md) · [Architecture](docs/ARCHITECTURE.md)
 
 ### Where StackDock Fits
 
@@ -45,9 +48,9 @@ StackDock does not replace your code editor or Docker for databases and middlewa
 
 | Aspect | StackDock | IDE Services Panel | Shell Scripts / Terminal Multiplexers | Docker Compose |
 | --- | --- | --- | --- | --- |
-| Idle overhead | 4.51 MiB in tray (~132 MiB with window open) | Often several GB across multi-module workspaces | Minimal, with no dedicated GUI | Requires container daemon and VM |
+| Windows 11 idle memory | 4.51 MiB in tray (~132 MiB with window open) | Often several GB across multi-module workspaces | Minimal, with no dedicated GUI | Requires container daemon and VM |
 | Multi-module & JDKs | Auto-scans Maven/Gradle; per-service JDK 8/17/21 | Full support, tied to heavy IDE indexing | Manual env scripts per service | Requires images and volume mounts |
-| Windows teardown | Win32 Job Object cleans up the full process tree | Occasional lingering daemons or child processes | Closing terminals often leaves orphan processes | Managed cleanly by container lifecycle |
+| Process cleanup | Job Objects on Windows and process groups on macOS | Occasional lingering daemons or child processes | Closing terminals often leaves orphan processes | Managed cleanly by container lifecycle |
 | Repo intrusion | None; config stays in local SQLite | Uses `.idea/` or workspace files | Often adds scripts or Procfiles to repos | Requires `compose.yml` and Dockerfiles |
 | Log inspection | Live filters, aggregation, TraceId search, UTF-8/GBK decoding | Full built-in console | Terminal scrollback and manual grep | `docker compose logs` filtering |
 
@@ -55,11 +58,28 @@ StackDock does not replace your code editor or Docker for databases and middlewa
 
 ## Screenshots
 
-### Dark Theme · Live Resource Monitor & Process Tree
-![StackDock Dark Monitor View](docs/assets/monitor-dark.png)
+### macOS · Running services
 
-### Light Theme · Module Dependency Topology & Architecture Overview
-![StackDock Light Architecture Overview](docs/assets/overview-light.png)
+This v0.2.0 session on Apple Silicon runs two Node.js services, one Python service and one Java JAR. The memory total in Overview belongs to those four sample services. See [idle measurements](docs/PERFORMANCE.md) for StackDock itself.
+
+![Dark macOS overview with four running services and their activity history](docs/assets/macos-overview-en.jpg)
+
+<details>
+<summary>See the macOS service monitor, Windows process tree and module topology</summary>
+
+#### macOS · Java service monitor
+
+![Light macOS monitor showing the Java process, memory and CPU trends, and port 8080](docs/assets/macos-monitor-light-en.jpg)
+
+#### Windows v0.1.0 · Resource monitor and process tree
+
+![Dark service monitor](docs/assets/monitor-dark.png)
+
+#### Windows v0.1.0 · Module topology and architecture
+
+![Light architecture overview](docs/assets/overview-light.png)
+
+</details>
 
 ---
 
@@ -77,40 +97,45 @@ StackDock does not replace your code editor or Docker for databases and middlewa
 
 ### 3. Reliable Process-Tree Teardown & Workflow Orchestration
 - **Windows process trees**: StackDock attaches services to individual **Win32 Job Objects** (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) before execution to clean up managed descendants on Stop, Stop All or Exit.
-- **Graceful Shutdown**: Sends `Ctrl+C` to a hidden console first, giving shutdown hooks a 3-second grace window before force-terminating the Job Object.
+- **macOS process management** uses a separate process group per service and tracks memory, CPU and listening ports.
+- **Graceful shutdown** sends `Ctrl+C` on Windows or `SIGTERM` on macOS for supported services. StackDock waits up to three seconds before stopping remaining processes.
 - **Daemonless Gradle Runs**: Standard `bootRun` / `run` tasks compile via Gradle while StackDock hosts the application JVM directly — eliminating lingering Gradle daemon memory and restoring clean `Ctrl+C` shutdown.
 - **Workflows & Ordered Startup**: Save reusable **Launch Sets**, declare explicit inter-service dependencies, launch in topological waves waiting for upstream TCP ports (prebuild time excluded from the 60s readiness timeout), configure auto-retry on crash, and run pre-launch configuration diagnostics.
 - **Environments & Secret Vault**: Switch project-level environment variable profiles; store sensitive tokens in the OS keyring (with automatic AES-256-GCM encrypted file fallback) and inject them safely via `{{secret:KEY}}`.
 
 ### 4. High-Throughput Logs, Architecture Insights & Desktop Craft
-- **Virtualized Log Terminal**: Bounded per-service ring buffer (default 3,000 lines, configurable up to 20,000; 4 MiB text cap, 64 KiB single-line truncation), 50ms batched push, UTF-8 with GBK fallback to prevent garbled CJK output on Windows, full ANSI colors, `Ctrl+F` search & level filters, aggregated multi-service logs with TraceId search, clickable `localhost:PORT` links, and `.log` export.
+- **Virtualized Log Terminal**: Bounded per-service ring buffer (default 3,000 lines, configurable up to 20,000; 4 MiB text cap, 64 KiB single-line truncation), 50ms batched push, UTF-8 with GBK fallback to prevent garbled CJK output on Windows, full ANSI colors, `Ctrl+F` (`⌘F` on macOS) search & level filters, aggregated multi-service logs with TraceId search, clickable `localhost:PORT` links, and `.log` export.
 - **Architecture Overview & Staleness Detection**: Visualizes multi-module dependency graphs, detected middleware (MySQL / Redis / Nacos / Kafka / LLM, etc.), and a concise directory tree; flags running services when source files, build scripts, or JAR artifacts change across transitive dependencies.
 - **Port Radar**: Scans local TCP listening sockets, highlights port conflicts blocking configured services, and lets you terminate conflicting processes safely.
-- **Desktop Polish**: Single-instance activation, launch at login & silent tray startup, `Ctrl+K` quick service search, unsaved config guard, bundled offline Geist / Geist Mono fonts with customizable font family & sizing, and built-in **English / 简体中文 / Follow System** instant switching across UI, system tray, and backend diagnostics.
+- **Desktop Polish**: Single-instance activation, launch at login & silent tray startup, `Ctrl+K` (`⌘K` on macOS) quick service search, unsaved config guard, bundled offline Geist / Geist Mono fonts with customizable font family & sizing, and built-in **English / 简体中文 / Follow System** instant switching across UI, system tray, and backend diagnostics.
 
 ---
 
 ## Download & Install
 
-- Download the file for your operating system from [GitHub Releases](https://github.com/Venustar-ZL/StackDock/releases).
-  - **macOS 11+ (Apple Silicon)** Open `StackDock_<version>_aarch64.dmg` and drag StackDock into Applications. The app uses an ad hoc signature and has no Apple notarization. Gatekeeper may block it. Compare the output of `shasum -a 256 StackDock_0.2.0_aarch64.dmg` with the same release's `SHA256SUMS.txt`.
-  - **Portable Executable**: `stackdock.exe` (no installation needed)
-  - **Windows Installer**: `StackDock_<version>_x64-setup.exe` (English / Simplified Chinese NSIS wizard)
-- Windows 10 / 11 x64 requires the [WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution). Install any JDK, Node.js or Python runtime your own project needs.
-- Windows builds are unsigned and may trigger SmartScreen. Download from the official release page and compare the SHA256 hash with the matching entry in the same release's `SHA256SUMS.txt`. Do not run a file from an unknown source or with a mismatched hash.
+Download the app and checksums from the same [GitHub release](https://github.com/Venustar-ZL/StackDock/releases). For the v0.2.0 files below, use [SHA256SUMS.txt](https://github.com/Venustar-ZL/StackDock/releases/download/v0.2.0/SHA256SUMS.txt).
+
+| Platform | File | Installation |
+| --- | --- | --- |
+| macOS 11+ · Apple Silicon | [StackDock_0.2.0_aarch64.dmg](https://github.com/Venustar-ZL/StackDock/releases/download/v0.2.0/StackDock_0.2.0_aarch64.dmg) | [Verify the download](docs/MACOS_en.md), open the image and drag StackDock into Applications |
+| Windows 10/11 x64 · Portable | [stackdock.exe](https://github.com/Venustar-ZL/StackDock/releases/download/v0.2.0/stackdock.exe) | Double-click to launch |
+| Windows 10/11 x64 · Installer | [StackDock_0.2.0_x64-setup.exe](https://github.com/Venustar-ZL/StackDock/releases/download/v0.2.0/StackDock_0.2.0_x64-setup.exe) | Follow the English or Simplified Chinese installation wizard |
+
+The **macOS** build of StackDock v0.2.0 is available for Apple Silicon only. It uses ad hoc signing and has no Apple notarization. Gatekeeper may block the [first launch](docs/MACOS_en.md).
+
+**Windows** requires the [WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution). Both Windows builds are unsigned and may trigger SmartScreen. Run the matching PowerShell command and compare the output with the same release's checksum list. Stop if the source is uncertain or the hash differs.
 
 ```powershell
 Get-FileHash .\stackdock.exe -Algorithm SHA256
-# For the installer, substitute the version you downloaded.
 Get-FileHash .\StackDock_0.2.0_x64-setup.exe -Algorithm SHA256
 ```
 
 ## First run
 
 1. Choose **Toolchains → Auto-Detect**. Add missing runtimes or build tools manually.
-2. Press `Ctrl+O` or click **Import Project**, choose a trusted repository and import the services you want.
+2. Press `Ctrl+O` (`⌘O` on macOS) or click **Import Project**, choose a trusted repository and import the services you want.
 3. Review working directories, pre-build and startup commands in the service configuration. Ordinary environment values are stored in SQLite as plain text. Use `{{secret:KEY}}` for credentials.
-4. Start the service and check its logs and ports. Use **Stop All** when finished. Closing the window keeps services running in the tray by default.
+4. Start the service and check its logs and ports. Use **Stop All** when finished. Services keep running in the background when you close the window by default. On macOS, press `⌘Q` to quit.
 
 [Changelog](CHANGELOG.md) · [Security](SECURITY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [Contributing](CONTRIBUTING.md)
 
@@ -118,10 +143,11 @@ Get-FileHash .\StackDock_0.2.0_x64-setup.exe -Algorithm SHA256
 
 ## Platform Support & Scope
 
-- **Platform status**: Supports **Windows 10 / 11 x64** and **macOS 11+ (Apple Silicon / Intel)**. Windows manages process trees and ports via Win32 Job Objects and `GetExtendedTcpTable`; macOS uses process groups, native `libproc` telemetry/port scanning, CoreText system fonts, CoreFoundation locale detection, Keychain credentials, and native Overlay titlebar / Dock / menu bar integration. Linux packaging and hardware verification are still pending — share feedback in [#1](https://github.com/Venustar-ZL/StackDock/issues/1).
+- v0.2.0 ships Windows x64 builds for Windows 10/11 and a macOS build for Apple Silicon. The macOS deployment target is 11.0. See the [test environment](docs/PERFORMANCE.md).
+- Intel Macs and Linux remain unverified and have no installers in this release. Share feedback in [#1](https://github.com/Venustar-ZL/StackDock/issues/1).
 - **Explicit Non-Goals**: StackDock is not a code editor, Git client, JVM debugger, or container/Kubernetes orchestrator, and never writes config files into user repos.
 - **Known Limitations**:
-  - Gradle tasks with custom `doFirst` / `doLast` / `finalizedBy` hooks, Java 8 runtimes, `mainModule`, or multi-app commands fall back to running directly through Gradle and terminate via the Job Object on stop.
+  - Gradle tasks with custom `doFirst` / `doLast` / `finalizedBy` hooks, Java 8 runtimes, `mainModule`, or multi-app commands fall back to running directly through Gradle and use the platform’s process cleanup mechanism on stop.
   - On Windows OS shutdown/logoff, managed child processes terminate immediately with the Job Object rather than waiting for graceful hooks.
 
 ---
@@ -155,6 +181,8 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D w
 
 ### Commands (macOS zsh / bash)
 
+The [integration test](src-tauri/tests/macos_live_verify.rs) uses JDK 11+ with `javac` and `jar`, Maven, Node.js with npm, and Python 3. It starts local services and tests credential storage.
+
 ```bash
 # 1. Install frontend dependencies and build embedded assets (required before Rust builds)
 pnpm --dir frontend install --frozen-lockfile
@@ -184,11 +212,12 @@ StackDock/
 ├── LICENSE-MIT / LICENSE-APACHE    # Dual license (MIT OR Apache-2.0)
 ├── docs/
 │   ├── ARCHITECTURE.md             # App architecture, service lifecycle and log delivery
-│   ├── PERFORMANCE.md              # Windows memory results and measurement procedure
+│   ├── MACOS.md / MACOS_en.md      # Installing and opening StackDock on macOS
+│   ├── PERFORMANCE.md              # Windows and macOS idle memory measurements
 │   └── assets/                     # README screenshots
 ├── src-tauri/                      # Rust desktop backend (pure Tauri IPC, no HTTP server)
 │   ├── Cargo.toml                  # Release size optimization (LTO + strip + opt-level="s")
-│   ├── tauri.conf.json             # Frameless window & Windows NSIS packaging config
+│   ├── tauri.conf.json             # Window settings, version and platform packaging
 │   ├── capabilities/default.json   # Tauri v2 minimal capability permissions
 │   └── src/
 │       ├── main.rs                 # Entrypoint (doubles as Windows Ctrl+C helper)

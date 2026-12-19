@@ -1,5 +1,17 @@
 # 版本记录 · Changelog
 
+## 未发布 · Unreleased
+
+- 在设置中启用持续健康检查，查看本机 HTTP 或 TCP 检查的延迟、连续失败次数和恢复状态。可单独开启后台系统通知。
+- 批量启动时显示阶段与等待原因。服务异常退出后，可在服务详情查看本地诊断建议，定位匹配日志并核对已保存配置。
+- 在设置中手动检查 GitHub 正式版，查看发布说明并打开对应发布页。
+
+### English
+
+- Enable recurring local HTTP or TCP checks in Settings to track latency, consecutive failures and recovery. Background notifications have their own switch.
+- Follow batch startup stages and see which readiness check is pending. After a crash, review local suggestions, jump to the matching log line and check the saved configuration.
+- Check GitHub for stable updates on demand, read the notes and open the release page.
+
 ## 0.2.0 · 2026-12-19
 
 本次首次提供 Apple Silicon 版 macOS 安装镜像，继续提供 Windows x64 便携版和安装包。

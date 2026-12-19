@@ -52,6 +52,8 @@ mod changes;
 mod control;
 mod exit;
 mod gradle;
+mod health;
+pub use health::HealthConfig;
 mod launcher;
 mod logs;
 mod metrics;
@@ -70,11 +72,12 @@ use gradle::*;
 pub use launcher::*;
 pub use logs::RingLogBuffer;
 use logs::{read_stream_lines, LogInterest};
-pub use orchestration::Batch;
+pub use orchestration::{Batch, LaunchProgress};
 pub use parse::*;
 pub use staleness::detect_service_staleness;
 
 struct RunningProcess {
+    probe: health::Probe,
     run_id: u64,
     start_seq: u64,
     handle: Arc<ProcessTreeHandle>,
@@ -121,6 +124,7 @@ impl ServiceRuntimeEntry {
     }
 }
 pub struct ProcessManager {
+    health: tokio::sync::watch::Sender<HealthConfig>,
     entries: Mutex<HashMap<String, ServiceRuntimeEntry>>,
     interest: Mutex<LogInterest>,
     emitter: Mutex<Option<SharedEmitter>>,
@@ -130,7 +134,7 @@ pub struct ProcessManager {
     flusher_started: AtomicBool,
     paused: AtomicBool,
     default_buffer_lines: Mutex<usize>,
-    project_batch_gen: Mutex<HashMap<String, u64>>,
+    project_batch_gen: Mutex<HashMap<String, orchestration::ProjectBatch>>,
     /// StackDock's own data directory, for generated helper files.
     support_dir: PathBuf,
 }
@@ -138,6 +142,7 @@ pub struct ProcessManager {
 impl ProcessManager {
     pub fn new(buffer_lines: usize, support_dir: PathBuf) -> Arc<Self> {
         Arc::new(Self {
+            health: tokio::sync::watch::channel(HealthConfig::default()).0,
             entries: Mutex::new(HashMap::new()),
             interest: Mutex::default(),
             emitter: Mutex::new(None),
@@ -216,9 +221,15 @@ impl ProcessManager {
             .project_batch_gen
             .lock()
             .unwrap_or_else(|p| p.into_inner());
-        let entry = gens.entry(project_id.to_string()).or_insert(0);
-        *entry = entry.wrapping_add(1);
-        *entry
+        let entry = gens.entry(project_id.to_string()).or_default();
+        entry.generation = entry.generation.wrapping_add(1);
+        let generation = entry.generation;
+        let cancelled = entry.progress.take().is_some();
+        drop(gens);
+        if cancelled {
+            self.emit("launch-progress", Value::Null);
+        }
+        generation
     }
 
     fn is_project_batch_current(&self, project_id: &str, expected_gen: u64) -> bool {
@@ -226,7 +237,7 @@ impl ProcessManager {
             .project_batch_gen
             .lock()
             .unwrap_or_else(|p| p.into_inner());
-        gens.get(project_id).copied() == Some(expected_gen)
+        gens.get(project_id).map(|b| b.generation) == Some(expected_gen)
     }
 }
 
@@ -255,12 +266,16 @@ struct ChainStartContext {
 }
 
 async fn is_local_tcp_port_open(port: u16) -> bool {
+    local_tcp_with_timeout(port, Duration::from_millis(200)).await
+}
+
+async fn local_tcp_with_timeout(port: u16, timeout: Duration) -> bool {
     let addrs = [
         SocketAddr::from(([127, 0, 0, 1], port)),
         SocketAddr::from(([0, 0, 0, 0, 0, 0, 0, 1], port)),
     ];
     for addr in addrs {
-        if tokio::time::timeout(Duration::from_millis(200), TcpStream::connect(addr))
+        if tokio::time::timeout(timeout, TcpStream::connect(addr))
             .await
             .map(|r| r.is_ok())
             .unwrap_or(false)
@@ -272,6 +287,10 @@ async fn is_local_tcp_port_open(port: u16) -> bool {
 }
 
 async fn probe_local_http(port: u16, path: &str) -> Result<u16, String> {
+    probe_http_with_timeout(port, path, Duration::from_secs(2)).await
+}
+
+async fn probe_http_with_timeout(port: u16, path: &str, timeout: Duration) -> Result<u16, String> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let addrs = [
         SocketAddr::from(([127, 0, 0, 1], port)),
@@ -279,7 +298,7 @@ async fn probe_local_http(port: u16, path: &str) -> Result<u16, String> {
     ];
     let mut last_err = String::from("connection refused");
     for addr in addrs {
-        let attempt = tokio::time::timeout(Duration::from_secs(2), async {
+        let attempt = tokio::time::timeout(timeout, async {
             let mut stream = TcpStream::connect(addr).await.map_err(|e| e.to_string())?;
             let host = if addr.is_ipv6() {
                 format!("[::1]:{port}")
@@ -310,6 +329,9 @@ async fn probe_local_http(port: u16, path: &str) -> Result<u16, String> {
             }
             let head = String::from_utf8_lossy(&buf[..read]);
             let status_line = head.lines().next().unwrap_or("");
+            if !status_line.starts_with("HTTP/") {
+                return Err("invalid HTTP response".into());
+            }
             status_line
                 .split_whitespace()
                 .nth(1)

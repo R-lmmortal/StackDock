@@ -1,6 +1,21 @@
 use super::*;
 use crate::workflow::Workflow;
 
+#[derive(Default)]
+pub(super) struct ProjectBatch {
+    pub generation: u64,
+    pub progress: Option<LaunchProgress>,
+}
+
+#[derive(Clone, serde::Serialize, PartialEq, Eq)]
+pub struct LaunchProgress {
+    pub project_id: String,
+    pub tier: usize,
+    pub total: usize,
+    pub services: Vec<String>,
+    pub waiting: Option<String>,
+}
+
 pub struct Batch<'a> {
     pub db: &'a Arc<Database>,
     pub secrets: &'a Arc<dyn SecretStore>,
@@ -32,6 +47,36 @@ struct TargetProbeState {
 }
 
 impl ProcessManager {
+    pub fn launch_progress(&self) -> Vec<LaunchProgress> {
+        self.project_batch_gen
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .values()
+            .filter_map(|b| b.progress.clone())
+            .collect()
+    }
+
+    fn update_progress(
+        &self,
+        project: &str,
+        gen: u64,
+        update: impl FnOnce(&mut Option<LaunchProgress>),
+    ) {
+        let mut batches = self
+            .project_batch_gen
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        let Some(batch) = batches.get_mut(project).filter(|b| b.generation == gen) else {
+            return;
+        };
+        let old = batch.progress.clone();
+        update(&mut batch.progress);
+        if old != batch.progress {
+            drop(batches);
+            self.emit("launch-progress", Value::Null);
+        }
+    }
+
     pub async fn start_project(
         self: &Arc<Self>,
         db: &Arc<Database>,
@@ -62,6 +107,18 @@ impl ProcessManager {
         if !self.is_project_batch_current(batch.project, gen) {
             return Ok(vec![]);
         }
+        let project_id = batch.project;
+        let result = self.run_reserved(batch, gen).await;
+        self.update_progress(project_id, gen, |p| *p = None);
+        if let Err(err) = &result {
+            if self.is_project_batch_current(project_id, gen) {
+                self.emit("project-start-failed", json!(err.to_string()));
+            }
+        }
+        result
+    }
+
+    async fn run_reserved(self: &Arc<Self>, batch: Batch<'_>, gen: u64) -> AppResult<Snapshots> {
         let project = batch.db.get_project(batch.project)?.ok_or_else(|| {
             AppError::NotFound(crate::i18n::tr("项目已删除", "Project was deleted").into())
         })?;
@@ -75,6 +132,15 @@ impl ProcessManager {
             if !self.is_project_batch_current(batch.project, gen) {
                 break;
             }
+            self.update_progress(batch.project, gen, |p| {
+                *p = Some(LaunchProgress {
+                    project_id: batch.project.into(),
+                    tier: index + 1,
+                    total: tiers.len(),
+                    services: tier.iter().map(|svc| svc.name.clone()).collect(),
+                    waiting: None,
+                })
+            });
             let step = self.launch_tier(&batch, tier, gen).await;
             let outcome = match step {
                 Err(err) => TierWaitOutcome::Failed(err.to_string()),
@@ -101,7 +167,6 @@ impl ProcessManager {
                     self.append_log_line(&svc.id, "system", format!("✖ {msg}"));
                 }
                 batch.db.record_activity("error", "project", &msg);
-                self.emit("project-start-failed", json!(msg));
                 return Err(AppError::BadRequest(msg));
             }
         }
@@ -400,14 +465,29 @@ impl ProcessManager {
             {
                 return TierWaitOutcome::Failed(target.service_name.clone());
             }
-            if snaps.iter().any(|s| s.is_prebuilding) {
+            if let Some((target, _)) = targets.iter().zip(&snaps).find(|(_, s)| s.is_prebuilding) {
+                self.update_progress(project, gen, |p| {
+                    if let Some(p) = p {
+                        p.waiting = Some(crate::tf!(
+                            "正在构建 {}",
+                            "Building {}",
+                            target.service_name
+                        ));
+                    }
+                });
+                last_pending = None;
                 deadline = Instant::now() + timeout;
             } else {
                 match self.check_tier_ready(targets, &snaps, &mut states).await {
                     Ok(Some(result)) => return result,
                     Ok(None) => {}
                     Err(reason) => {
-                        if !reason.is_empty() {
+                        if !reason.is_empty() && last_pending.as_ref() != Some(&reason) {
+                            self.update_progress(project, gen, |p| {
+                                if let Some(p) = p {
+                                    p.waiting = Some(reason.clone());
+                                }
+                            });
                             last_pending = Some(reason);
                         }
                     }

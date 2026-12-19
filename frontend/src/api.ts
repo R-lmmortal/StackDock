@@ -263,7 +263,41 @@ export interface LogBatchEvent {
   entries: LogEntry[];
 }
 
+export interface HealthConfig {
+  enabled: boolean;
+  interval_secs: number;
+  timeout_ms: number;
+  threshold: number;
+}
+
+export interface HealthSample {
+  port: number;
+  http: boolean;
+  code: number | null;
+  latency_ms: number;
+  failures: number;
+  unhealthy: boolean;
+  reason: 'http' | 'listener' | 'timeout' | 'connection' | null;
+  checked_at: string;
+}
+
+export interface LaunchProgress {
+  project_id: string;
+  tier: number;
+  total: number;
+  services: string[];
+  waiting: string | null;
+}
+
+export interface Update {
+  version: string;
+  available: boolean;
+  notes: string;
+  url: string;
+}
+
 export interface ServiceRuntimeSnapshot {
+  health?: HealthSample | null;
   log_stats?: ServiceLogStats;
   service_id: string;
   status: ServiceStatus;
@@ -442,6 +476,8 @@ export interface Overview {
 }
 
 export interface Settings {
+  health: HealthConfig;
+  notifications: boolean;
   theme: 'dark' | 'light' | string;
   locale: LocaleSetting | string;
   close_to_tray: boolean;
@@ -459,6 +495,8 @@ export interface Settings {
 }
 
 export interface SettingsUpdateIn {
+  health?: HealthConfig;
+  notifications?: boolean;
   theme?: 'dark' | 'light';
   locale?: LocaleSetting;
   close_to_tray?: boolean;
@@ -512,6 +550,8 @@ export interface Workflow {
 }
 
 export const api = {
+  checkUpdate: () => call<Update>('check_update'),
+  getLaunchProgress: () => call<LaunchProgress[]>('get_launch_progress'),
   getWorkflow: (project: string) => call<Workflow>('get_workflow', { project }),
   saveWorkflow: (project: string, workflow: Workflow) =>
     call<void>('save_workflow', { project, workflow }),
@@ -690,6 +730,11 @@ export async function subscribeProjectStartFailed(
 ): Promise<() => void> {
   if (!isTauriRuntime()) return () => {};
   return listen<string>('project-start-failed', (e) => onFailed(e.payload));
+}
+
+export async function subscribeLaunchProgress(onChange: () => void): Promise<() => void> {
+  if (!isTauriRuntime()) return () => {};
+  return listen('launch-progress', onChange);
 }
 
 export async function subscribeServiceStatus(

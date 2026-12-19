@@ -4,16 +4,17 @@
   <p><strong>面向本地全栈开发的轻量桌面服务控制台</strong></p>
   <p>
     一站式托管 <strong>Node.js 前端</strong> · <strong>Java 多模块后端（Maven / Gradle / JAR）</strong> · <strong>Python 服务</strong><br />
-    零侵入配置 · 多版本 JDK / Python 切换 · Windows 进程树管理 · Windows 11 空载托盘实测约 4.5 MiB
+    零侵入配置 · 多版本 JDK / Python 切换 · Windows x64 与 macOS Apple Silicon
   </p>
   <p>
     <strong>简体中文</strong> · <a href="README_en.md">English</a>
   </p>
+  <p><a href="#下载与安装">下载与安装</a> · <a href="docs/MACOS.md">Mac 首次打开</a> · <a href="CHANGELOG.md">版本记录</a></p>
   <p>
-    <a href="https://github.com/Venustar-ZL/StackDock/actions/workflows/ci.yml"><img src="https://github.com/Venustar-ZL/StackDock/actions/workflows/ci.yml/badge.svg?branch=main" alt="Windows CI" /></a>
-    <a href="https://github.com/Venustar-ZL/StackDock/actions/workflows/release.yml"><img src="https://github.com/Venustar-ZL/StackDock/actions/workflows/release.yml/badge.svg?branch=main&amp;event=workflow_dispatch" alt="Windows release validation" /></a>
+    <a href="https://github.com/Venustar-ZL/StackDock/actions/workflows/ci.yml"><img src="https://github.com/Venustar-ZL/StackDock/actions/workflows/ci.yml/badge.svg?branch=main" alt="Windows and macOS CI" /></a>
+    <a href="https://github.com/Venustar-ZL/StackDock/actions/workflows/release.yml"><img src="https://github.com/Venustar-ZL/StackDock/actions/workflows/release.yml/badge.svg?branch=main&amp;event=workflow_dispatch" alt="Windows and macOS release validation" /></a>
     <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg" alt="License: MIT OR Apache-2.0" /></a>
-    <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20macOS%2011%2B-0078D4.svg" alt="Platform: Windows 10/11 | macOS 11+" />
+    <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20macOS%2011%2B%20arm64-0078D4.svg" alt="Platform: Windows 10/11 | macOS 11+ arm64" />
     <img src="https://img.shields.io/badge/Tauri-v2-24C8DB.svg" alt="Tauri v2" />
     <img src="https://img.shields.io/badge/Rust-2021-DEA584.svg" alt="Rust" />
     <img src="https://img.shields.io/badge/React-19-61DAFB.svg" alt="React 19" />
@@ -29,15 +30,17 @@
 **StackDock** 基于 **Rust + Tauri v2 + React 19 + SQLite WAL** 构建，专注做好「本地服务运行、日志与监控」这一件事：
 
 - **零侵入业务仓库**：项目、服务与工具链配置保存在本机 SQLite，业务目录中不会写入 `.stackdock*` 配置。密钥优先使用系统凭据管理器，降级机制见[安全说明](SECURITY.md)。
-- **托盘运行**：启用关闭到托盘后，关闭窗口会释放 WebView2。Rust 核心继续管理服务和日志，点击托盘图标即可重建窗口。
+- **后台运行**　默认关闭窗口后，Rust 宿主继续管理服务并缓存日志。通过 Windows 托盘、macOS 菜单栏或 Dock 可重新打开窗口。
 - **纯本地架构**：不启动内嵌 HTTP 服务，不占用任何额外端口，前后端全部通过 Tauri IPC 通信。
 
-| Windows 11 空载实测（Release，200% 缩放） | 私有工作集合计 | 宿主与 WebView2 进程数 |
-| :--- | ---: | ---: |
-| 主窗口打开 30 秒 | 132.22 MiB | 7 |
-| 关闭窗口并驻留托盘 60 秒 | **4.51 MiB** | 1 |
+### 空载内存
 
-> 这组数据来自同一轮空项目测试。运行服务后，日志缓冲会额外占用内存。详见[性能数据和复测方法](docs/PERFORMANCE.md)及[应用架构](docs/ARCHITECTURE.md)。
+| 测试环境 | 正常启动 30 秒后 | 关窗驻留约 60 秒后 | 统计口径 |
+| --- | ---: | ---: | --- |
+| Apple M4 · macOS 27.2.1 · v0.2.0 | 92.91 MiB | **36.36 MiB** | 宿主与 WebKit 物理内存占用，三轮中位数 |
+| Windows 11 x64 · 200% 缩放 · 早期发布构建 | 132.22 MiB | **4.51 MiB** | 宿主与 WebView2 私有工作集，单轮采样 |
+
+两组测试均为空项目，未启动服务。系统计数器不同，请在同一平台内比较两种状态。[实测数据与复测方法](docs/PERFORMANCE.md) · [应用架构](docs/ARCHITECTURE.md)
 
 ### 与常见方式的差异
 
@@ -45,9 +48,9 @@ StackDock 不替代代码编辑器，也不替代 Docker 运行数据库与中�
 
 | 维度 | StackDock | 重型 IDE Services 面板 | 命令行脚本 / 终端复用 | Docker Compose |
 | --- | --- | --- | --- | --- |
-| 常驻内存 | 托盘 4.51 MiB，开窗约 132 MiB | 同时跑多模块常占数 GB | 极低，但缺少图形化视图 | 需常驻容器引擎与虚拟机 |
+| Windows 11 空载内存 | 托盘 4.51 MiB，开窗约 132 MiB | 同时跑多模块常占数 GB | 极低，但缺少图形化视图 | 需常驻容器引擎与虚拟机 |
 | 多模块与多 JDK | 自动扫描 Maven / Gradle，按服务隔离 JDK 8/17/21 | 支持完整，但绑定重型工程索引 | 需手动维护环境变量脚本 | 需为各服务维护镜像与卷挂载 |
-| Windows 进程清理 | Win32 Job Object 绑定，整棵进程树清理 | 偶发残留子进程或守护进程 | 强制关闭终端常残留孤儿进程 | 随容器生命周期统一回收 |
+| 进程清理 | Windows 使用 Job Object，macOS 使用进程组 | 偶发残留子进程或守护进程 | 强制关闭终端常残留孤儿进程 | 随容器生命周期统一回收 |
 | 业务仓库侵入 | 零侵入，配置只存本机 SQLite | 依赖 `.idea/` 等工程目录 | 常需在仓库放启动脚本或配置 | 需维护 `compose.yml` 与 `Dockerfile` |
 | 日志与排错 | 实时过滤、聚合、TraceId 检索、GBK 防乱码 | 能力完整 | 依赖终端滚屏与手动 grep | 需 `docker compose logs` 组合过滤 |
 
@@ -55,11 +58,28 @@ StackDock 不替代代码编辑器，也不替代 Docker 运行数据库与中�
 
 ## 界面预览
 
-### 深色主题 · 实时监控与进程树明细
-![StackDock 深色监控视图](docs/assets/monitor-dark.png)
+### macOS · 运行总览
 
-### 浅色主题 · 模块依赖拓扑与架构概览
-![StackDock 浅色架构概览视图](docs/assets/overview-light.png)
+在 Apple Silicon Mac 上使用 v0.2.0 启动两个 Node.js 服务、一个 Python 服务和一个 Java JAR。总览中的内存数值来自这四个示例服务，应用自身的空载数据见[性能测量](docs/PERFORMANCE.md)。
+
+![macOS 深色运行总览，四个示例服务全部运行，右侧为活动记录](docs/assets/macos-overview.jpg)
+
+<details>
+<summary>查看 macOS 浅色监控、Windows 进程树与模块拓扑</summary>
+
+#### macOS · Java 服务监控
+
+![macOS 浅色监控页，显示 Java 服务内存、CPU 趋势、进程和 8080 监听端口](docs/assets/macos-monitor-light.jpg)
+
+#### Windows v0.1.0 · 实时监控与进程树
+
+![深色监控视图](docs/assets/monitor-dark.png)
+
+#### Windows v0.1.0 · 模块拓扑与架构概览
+
+![浅色架构概览](docs/assets/overview-light.png)
+
+</details>
 
 ---
 
@@ -77,40 +97,45 @@ StackDock 不替代代码编辑器，也不替代 Docker 运行数据库与中�
 
 ### 3. 可靠的进程树与构建编排
 - **Windows 进程树清理**：服务在开始执行前绑定独立的 **Win32 Job Object**（`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`），停止服务、停止全部或退出软件时一并清理受管子进程。
-- **优雅停止**：停止时先向隐藏控制台发送 `Ctrl+C`，给予应用关闭钩子 3 秒优雅退出窗口，超时后再强制结束。
+- **macOS 进程管理**　每个服务使用独立进程组。通过系统接口采集内存、CPU 和监听端口。
+- **优雅停止**　对支持优雅停止的服务，Windows 发送 `Ctrl+C`，macOS 发送 `SIGTERM`。最多等待 3 秒，再清理剩余进程。
 - **Gradle 去常驻**：常规 `bootRun` / `run` 仅用 Gradle 完成编译，应用主进程由 StackDock 直接托管运行，省去常驻 Gradle 守护开销并支持优雅停止。
 - **项目编排与顺序启动**：支持保存「启动集合」、配置显式服务依赖、按依赖拓扑分批并行启动，并等待前一批服务真实端口就绪后再启动下一批（构建耗时不计入 60 秒等待上限）；支持异常退出自动重试与启动前一键诊断。
 - **环境切换与安全凭据**：支持项目级运行环境覆盖；敏感密钥存入系统凭据库（不可用时自动降级为 AES-256-GCM 加密文件），在环境变量中通过 `{{secret:KEY}}` 安全注入。
 
 ### 4. 高吞吐日志终端、架构洞察与桌面体验
-- **虚拟化日志终端**：每服务独立有界环形缓冲（默认 3,000 行，可调至 20,000 行；正文上限 4 MiB，单行 64 KiB 截断）、50ms 批处理按需推流、UTF-8 优先 + GBK 回退自动解码防中文乱码、ANSI 色彩、`Ctrl+F` 关键词/级别检索、聚合日志与 TraceId 筛选、`localhost:PORT` 一键打开浏览器、日志导出。
+- **虚拟化日志终端**：每服务独立有界环形缓冲（默认 3,000 行，可调至 20,000 行；正文上限 4 MiB，单行 64 KiB 截断）、50ms 批处理按需推流、UTF-8 优先 + GBK 回退自动解码防中文乱码、ANSI 色彩、`Ctrl+F`（macOS 用 `⌘F`）关键词/级别检索、聚合日志与 TraceId 筛选、`localhost:PORT` 一键打开浏览器、日志导出。
 - **架构概览与变更检测**：可视化展示多模块依赖拓扑、中间件（MySQL / Redis / Nacos / Kafka / LLM 等）与精简目录树；自动检测本模块及传递依赖模块的源码、构建文件或产物 JAR 变更并提示重启。
 - **端口雷达**：扫描本机 TCP 监听端口，高亮端口冲突并支持一键终止占用进程。
-- **桌面级细节**：单实例防重复打开并自动唤起主窗口、支持开机自启与静默启动至托盘、`Ctrl+K` 全局命令搜索、未保存配置防丢保护、内置离线 Geist / Geist Mono 字体与自定义字体字号，并原生支持 **简体中文 / English / 跟随系统** 即时切换（覆盖界面、托盘菜单与后端诊断提示）。
+- **桌面级细节**：单实例防重复打开并自动唤起主窗口、支持开机自启与静默启动至托盘、`Ctrl+K`（macOS 用 `⌘K`）全局命令搜索、未保存配置防丢保护、内置离线 Geist / Geist Mono 字体与自定义字体字号，并原生支持 **简体中文 / English / 跟随系统** 即时切换（覆盖界面、托盘菜单与后端诊断提示）。
 
 ---
 
 ## 下载与安装
 
-- 前往 [GitHub Releases](https://github.com/Venustar-ZL/StackDock/releases) 下载对应系统的文件。
-  - **macOS 11+（Apple Silicon）** 下载 `StackDock_<version>_aarch64.dmg`，打开镜像并将 StackDock 拖入「应用程序」。该版本使用 ad hoc 签名，未经 Apple 公证，Gatekeeper 可能阻止首次打开。可用 `shasum -a 256 StackDock_0.2.0_aarch64.dmg` 核对同版 `SHA256SUMS.txt`。
-  - **免安装便携版**：`stackdock.exe`（双击即用）
-  - **安装向导版**：`StackDock_<version>_x64-setup.exe`（简体中文 / 英文 NSIS 安装器）
-- 支持 Windows 10 / 11 x64。启动 StackDock 需要 [WebView2 Runtime](https://learn.microsoft.com/zh-cn/microsoft-edge/webview2/concepts/distribution)，无需安装 Rust。项目本身需要的 JDK、Node.js 或 Python 请另行准备。
-- Windows 构建未签名，SmartScreen 可能提示风险。请从上方官方发布页下载，并在同一版本中下载 `SHA256SUMS.txt`。在下载目录用 PowerShell 计算所选文件的校验和，将结果与清单中同名文件逐字核对。来源不明或校验不符时请勿运行。
+从 [GitHub Releases](https://github.com/Venustar-ZL/StackDock/releases) 下载程序和同版校验清单。下表对应 v0.2.0，可直接下载 [SHA256SUMS.txt](https://github.com/Venustar-ZL/StackDock/releases/download/v0.2.0/SHA256SUMS.txt)。
+
+| 平台 | 文件 | 操作 |
+| --- | --- | --- |
+| macOS 11+ · Apple Silicon | [StackDock_0.2.0_aarch64.dmg](https://github.com/Venustar-ZL/StackDock/releases/download/v0.2.0/StackDock_0.2.0_aarch64.dmg) | 打开镜像，拖入「应用程序」。请先读[校验和首次打开指南](docs/MACOS.md) |
+| Windows 10/11 x64 · 便携版 | [stackdock.exe](https://github.com/Venustar-ZL/StackDock/releases/download/v0.2.0/stackdock.exe) | 双击启动 |
+| Windows 10/11 x64 · 安装版 | [StackDock_0.2.0_x64-setup.exe](https://github.com/Venustar-ZL/StackDock/releases/download/v0.2.0/StackDock_0.2.0_x64-setup.exe) | 按简体中文或英文向导安装 |
+
+**macOS** 使用 ad hoc 签名，未经 Apple 公证，首次打开可能受 Gatekeeper 限制。v0.2.0 仅提供 Apple Silicon 镜像。
+
+**Windows** 需要 [WebView2 Runtime](https://learn.microsoft.com/zh-cn/microsoft-edge/webview2/concepts/distribution)。便携版和安装版均未签名，SmartScreen 可能提示风险。在 PowerShell 中按下载的文件选择一条命令，将结果与同版清单核对。来源不明或校验不符时请勿运行。
 
 ```powershell
 Get-FileHash .\stackdock.exe -Algorithm SHA256
-# 使用安装版时，将文件名替换成下载的版本
 Get-FileHash .\StackDock_0.2.0_x64-setup.exe -Algorithm SHA256
 ```
 
 ## 首次运行
 
 1. 打开 **工具链 → 自动探测本机**，检查项目需要的运行时和构建工具。未识别的工具链可手动添加。
-2. 按 `Ctrl+O` 或点击 **导入项目**，选择你信任的项目根目录，勾选需要运行的服务，点击 **导入选中服务**。
+2. 按 `Ctrl+O`（macOS 用 `⌘O`）或点击 **导入项目**，选择你信任的项目根目录，勾选需要运行的服务，点击 **导入选中服务**。
 3. 在 **服务台 → 配置与环境** 检查工作目录、预构建和启动命令。普通环境变量以明文保存在 SQLite，敏感值请使用 `{{secret:KEY}}` 引用。
-4. 启动服务，在 **实时日志** 检查启动结果和端口。结束开发时点击 **停止全部**，关闭窗口默认会保留服务在托盘运行。
+4. 启动服务，在 **实时日志** 检查启动结果和端口。结束开发时点击 **停止全部**，默认关闭窗口后服务仍在后台运行。macOS 上按 `⌘Q` 可完全退出。
 
 [版本记录](CHANGELOG.md) · [安全说明](SECURITY.md) · [第三方许可](THIRD_PARTY_NOTICES.md) · [贡献指南](CONTRIBUTING.md)
 
@@ -118,7 +143,8 @@ Get-FileHash .\StackDock_0.2.0_x64-setup.exe -Algorithm SHA256
 
 ## 平台支持与项目边界
 
-- **平台状态**：支持 **Windows 10 / 11 x64** 与 **macOS 11+（Apple Silicon / Intel）**。Windows 通过 Win32 Job Object 与 `GetExtendedTcpTable` 管理进程树和端口，macOS 通过进程组、`libproc`、CoreText 字体枚举、CoreFoundation 系统语言、Keychain 凭据库与原生 Overlay 标题栏 / Dock / 菜单栏深度适配。Linux 的进程组隔离与打包尚待实机验证，欢迎在 [#1](https://github.com/Venustar-ZL/StackDock/issues/1) 中反馈。
+- v0.2.0 提供 Windows 10/11 x64 和 macOS Apple Silicon 安装包。macOS 最低系统版本设为 11.0，实机测试环境见[性能记录](docs/PERFORMANCE.md)。
+- Intel Mac 和 Linux 尚未实机验证，本版未提供安装包。可在 [#1](https://github.com/Venustar-ZL/StackDock/issues/1) 反馈需求。
 - **明确非目标**：不做代码编辑器、Git 客户端、JVM 断点调试器，不做容器/K8s 编排，也不向业务仓库注入配置文件。
 - **已知限制**：
   - 带自定义 `doFirst` / `doLast` / `finalizedBy`、使用 Java 8 运行、声明 `mainModule` 或单命令启动多应用的 Gradle 任务仍回退由 Gradle 直接启动，停止时直接结束进程树。
@@ -155,6 +181,8 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D w
 
 ### 常用命令（macOS zsh / bash）
 
+完整测试会启动 Java、Node.js 和 Python 示例服务。请先核对[集成测试环境要求](CONTRIBUTING.md#本地开发与校验)。
+
 ```bash
 # 1. 安装前端依赖并构建静态资源（首次编译 Rust 前必须执行一次）
 pnpm --dir frontend install --frozen-lockfile
@@ -184,11 +212,12 @@ StackDock/
 ├── LICENSE-MIT / LICENSE-APACHE    # MIT OR Apache-2.0 双许可
 ├── docs/
 │   ├── ARCHITECTURE.md             # 应用架构、服务生命周期与日志流
-│   ├── PERFORMANCE.md              # Windows 内存数据与复测方法
+│   ├── MACOS.md / MACOS_en.md      # macOS 安装与首次运行
+│   ├── PERFORMANCE.md              # Windows 与 macOS 空载内存实测
 │   └── assets/                     # README 展示截图
 ├── src-tauri/                      # Rust 桌面后端（纯 Tauri IPC，无 HTTP 服务）
 │   ├── Cargo.toml                  # Release 瘦身配置 (LTO + strip + opt-level="s")
-│   ├── tauri.conf.json             # 无边框窗口 & Windows NSIS 打包配置
+│   ├── tauri.conf.json             # 窗口、版本与双平台打包配置
 │   ├── capabilities/default.json   # Tauri v2 最小权限声明
 │   └── src/
 │       ├── main.rs                 # 入口（兼作 Windows Ctrl+C 辅助进程）

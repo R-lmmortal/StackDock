@@ -32,7 +32,9 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D w
 .\frontend\node_modules\.bin\tauri.cmd dev
 ```
 
-请先在本地完成检查。针对 `main` 的 Pull Request 和推送会触发 Windows 与 macOS CI。依赖变更需复核[第三方许可](THIRD_PARTY_NOTICES.md)，安全问题请按[安全说明](SECURITY.md)私下反馈。
+macOS 上的 `cargo test` 包含[本机集成测试](src-tauri/tests/macos_live_verify.rs)。请准备 JDK 11+（含 `javac` 和 `jar`）、Maven、Node.js、npm 和 Python 3。测试会在临时目录创建本地服务，在回环地址监听随机端口，并测试凭据存取和退出清理。可通过 `cargo test --manifest-path src-tauri/Cargo.toml --locked --test macos_live_verify` 单独复测。
+
+针对 `main` 的 Pull Request 和推送会触发 Windows 与 macOS CI。依赖变更需复核[第三方许可](THIRD_PARTY_NOTICES.md)，安全问题请按[安全说明](SECURITY.md)私下反馈。
 
 ## 发布验证
 

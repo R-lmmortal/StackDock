@@ -25,6 +25,7 @@ impl ProcessManager {
                 }
                 return Ok(snap);
             };
+            entry.snapshot.health = None;
             entry.snapshot.status = "stopping".into();
             let handle = Arc::clone(&active.handle);
             let rx = active

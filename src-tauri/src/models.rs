@@ -212,7 +212,21 @@ pub struct LogBatchEvent {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HealthSample {
+    pub port: u16,
+    pub http: bool,
+    pub code: Option<u16>,
+    pub latency_ms: u64,
+    pub failures: u32,
+    pub unhealthy: bool,
+    pub reason: Option<String>,
+    pub checked_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ServiceRuntimeSnapshot {
+    #[serde(default)]
+    pub health: Option<HealthSample>,
     pub service_id: String,
     pub status: String,
     pub pid: Option<u32>,
@@ -232,6 +246,7 @@ pub struct ServiceRuntimeSnapshot {
 impl ServiceRuntimeSnapshot {
     pub fn stopped(service_id: impl Into<String>) -> Self {
         Self {
+            health: None,
             service_id: service_id.into(),
             status: "stopped".to_string(),
             pid: None,
@@ -437,6 +452,8 @@ pub struct Overview {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
+    pub health: crate::process::HealthConfig,
+    pub notifications: bool,
     pub theme: String,
     pub locale: String,
     pub close_to_tray: bool,
@@ -456,6 +473,8 @@ pub struct Settings {
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct SettingsUpdateIn {
+    pub health: Option<crate::process::HealthConfig>,
+    pub notifications: Option<bool>,
     pub theme: Option<String>,
     pub locale: Option<String>,
     pub close_to_tray: Option<bool>,

@@ -84,6 +84,8 @@ fn read_settings_snapshot(state: &AppState, os_auto_start: Option<bool>) -> Sett
         .unwrap_or("auto")
         .to_string();
     Settings {
+        health: state.processes.health_config(),
+        notifications: state.db.get_setting("notifications", "false") == "true",
         theme: state.db.get_setting("theme", "dark"),
         locale,
         close_to_tray: state.db.get_setting("close_to_tray", "true") != "false",
@@ -158,6 +160,11 @@ pub async fn update_settings(
         validate_font_size(tr("日志字号", "Log font size"), size, LOG_FONT_SIZES)?;
     }
 
+    if input.health.is_some_and(|cfg| !cfg.valid()) {
+        return Err(AppError::BadRequest(
+            tr("健康检查参数无效", "Invalid health check settings").into(),
+        ));
+    }
     if let Some(theme) = input.theme {
         state.db.set_setting("theme", &theme)?;
     }
@@ -225,6 +232,17 @@ pub async fn update_settings(
         state.db.set_setting("log_font_size", &size.to_string())?;
     }
 
+    if let Some(enabled) = input.notifications {
+        state
+            .db
+            .set_setting("notifications", if enabled { "true" } else { "false" })?;
+    }
+    if let Some(config) = input.health {
+        state
+            .db
+            .set_setting("health", &serde_json::to_string(&config)?)?;
+        state.processes.configure_health(config);
+    }
     state.emit("state-changed", json!({ "kind": "settings" }));
     let os_auto_start = app.autolaunch().is_enabled().ok();
     Ok(read_settings_snapshot(&state, os_auto_start))
@@ -719,6 +737,11 @@ pub async fn stop_all_services(state: State<'_, Arc<AppState>>) -> AppResult<()>
     );
     state.emit("state-changed", json!({ "kind": "process_stopped_all" }));
     Ok(())
+}
+
+#[tauri::command]
+pub fn get_launch_progress(state: State<'_, Arc<AppState>>) -> Vec<crate::process::LaunchProgress> {
+    state.processes.launch_progress()
 }
 
 #[tauri::command]

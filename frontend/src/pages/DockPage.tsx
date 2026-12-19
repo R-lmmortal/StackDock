@@ -3,6 +3,7 @@ import { DockSplit } from './dock/DockSplit';
 import './dock/dock.css';
 import { Welcome } from './dock/Welcome';
 import { ServiceTree } from './dock/ServiceTree';
+import { ServiceFeedback } from './dock/ServiceFeedback';
 import { Header } from './dock/Header';
 import { LogControls } from './dock/LogControls';
 import { Detail } from './dock/Detail';
@@ -25,6 +26,7 @@ export function DockPage(props: Parameters<typeof useDockState>[0]) {
         ) : (
           <>
             <Header {...state} />
+            <ServiceFeedback key={state.selectedService.id + ':' + state.selectedSnap?.started_at} {...state} />
             <LogControls {...state} />
             <Detail {...state} />
           </>

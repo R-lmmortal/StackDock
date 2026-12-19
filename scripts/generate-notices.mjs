@@ -81,6 +81,10 @@ function addRust() {
     }
     if (!docs.length && pkg.name.startsWith('webview2-com')) docs.push(extra('webview2-rs'));
     if (!docs.length && (pkg.repository || '').includes('madsmtm/objc2')) docs.push(extra('objc2'));
+    // mac-notification-sys declares MIT/Apache-2.0 but omits the texts from its crate.
+    if (!docs.length && pkg.name === "mac-notification-sys" && pkg.license === "MIT/Apache-2.0") {
+      docs.push(read(join(root, "LICENSE-APACHE")));
+    }
     const id = pkg.name + '@' + pkg.version;
     add('Cargo ' + id + ' (' + pkg.license + ')',
       'https://crates.io/crates/' + pkg.name + '/' + pkg.version + '/download', docs);

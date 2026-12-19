@@ -77,9 +77,11 @@ impl ProcessManager {
                 .lock()
                 .unwrap_or_else(|p| p.into_inner());
             for v in gens.values_mut() {
-                *v = v.wrapping_add(1);
+                v.generation = v.generation.wrapping_add(1);
+                v.progress = None;
             }
         }
+        self.emit("launch-progress", Value::Null);
         let active_ids: Vec<String> = {
             let _launch = self.launch_gate.lock().unwrap_or_else(|p| p.into_inner());
             let entries = self.entries.lock().unwrap_or_else(|p| p.into_inner());
@@ -121,6 +123,7 @@ impl ProcessManager {
                 }
                 entry.last_cpu_sample = None;
                 entry.last_processes.clear();
+                entry.snapshot.health = None;
                 entry.snapshot.status = "stopped".into();
                 entry.snapshot.pid = None;
                 entry.snapshot.is_prebuilding = false;

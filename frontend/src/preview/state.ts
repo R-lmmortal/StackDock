@@ -16,6 +16,8 @@ export const workflows = new Map<string, Workflow>();
 export const nowIso = () => new Date().toISOString();
 
 export const previewState: {
+  health: Settings['health'];
+  notifications: boolean;
   theme: 'dark' | 'light';
   locale: LocaleSetting;
   close_to_tray: boolean;
@@ -34,6 +36,8 @@ export const previewState: {
   nextLogId: number;
   nextSeq: number;
 } = {
+  health: { enabled: false, interval_secs: 15, timeout_ms: 2000, threshold: 3 },
+  notifications: false,
   theme: 'dark',
   locale: getLocaleSetting(),
   close_to_tray: true,

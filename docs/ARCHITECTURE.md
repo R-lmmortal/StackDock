@@ -28,6 +28,15 @@ StackDock 在本机启动和管理开发服务。React 界面通过 Tauri IPC �
 
 Windows 通过 [Job Object](../src-tauri/src/process/windows.rs) 管理子进程树；服务进程先以挂起状态创建，绑定 Job Object 后才恢复执行。macOS / Unix 通过独立[进程组](../src-tauri/src/process/unix.rs)隔离（`process_group(0)`），在 macOS 上结合 `libproc` 与 `mach_timebase_info` 原生采集进程树 PID、RSS 与 CPU 时间，并通过 POSIX 启动脚本实现 Gradle 去常驻。[停止流程](../src-tauri/src/process/control.rs)对支持优雅停止的进程发送 Ctrl+C（Windows）或 `SIGTERM`（Unix），最多等待 3 秒，超时后清理整棵进程树。完全退出应用时会停止受管服务。
 
+## 启动进度与运行时检查（未发布）
+
+- 批量启动按项目和批次编号保存当前阶段。收到 `launch-progress` 后，窗口通过 `get_launch_progress` 获取活动批次，重新打开窗口也会主动读取。等待信息来自实际构建和就绪检查。最后一批进程发出启动命令后，进度提示结束，后续健康状态单独显示。
+- [持续检查](../src-tauri/src/process/health.rs)默认关闭。启用后，每轮共用监听进程表，最多并发检查 8 个服务。优先使用启动时的预期端口，缺省时使用探测到的端口。HTTP 路径沿用启动配置，2xx 和 3xx 视为成功，不跟随重定向。没有路径时测试 TCP。修改端口、允许外部监听或 HTTP 路径后，重启服务生效。
+- 默认每 15 秒检查一次，超时 2 秒，连续 3 次失败进入异常状态。成功即清零。检查不会重启服务。停止进程或关闭检查会清除读数，迟到的结果按运行编号丢弃。退回托盘后，已启用的健康检查继续运行。
+- [失败诊断](../frontend/src/utils/diagnostics.ts)在本机匹配本轮最近 200 行相关输出，每行最多读取前 2048 个字符。定位操作使用日志序号。用户可以另外调用配置诊断核对工具链、工作目录、凭据和监听进程。
+- [原生通知](../src-tauri/src/notifications.rs)默认关闭。开启后，主窗口未聚焦时会通知最终崩溃、批量启动中止和进入异常状态。通知仅包含事件类型和可选的服务名称。
+- [检查更新](../src-tauri/src/updates.rs)由用户手动触发，Rust 通过 HTTPS 读取本仓库 GitHub Releases 的最新正式版。只展示纯文本和固定仓库的发布链接，不下载可执行文件。
+
 ## 工具链与数据
 
 - [JDK 选择](../src-tauri/src/toolchain.rs)依次检查服务覆盖、项目默认、全局默认和系统环境。启动器只为子进程配置 `JAVA_HOME` 和 `PATH`。Python 服务优先查找工作目录或项目根目录下的本地虚拟环境。macOS 作为 `.app` 从 Finder / Dock 启动时会自动补充登录 Shell 与 Homebrew / nvm / pyenv / uv / mise 等常用路径。
@@ -61,4 +70,5 @@ Rust 先尝试 UTF-8 解码，遇到非法字节回退 GBK。每个服务使用�
 | 进程创建、退出 | [Job Object 绑定与嵌套进程清理](../src-tauri/src/process/tests/jobs.rs)、[优雅停止](../src-tauri/src/process/tests/graceful.rs) |
 | 依赖与端口 | [监听归属与启动顺序](../src-tauri/src/process/tests/ordering.rs)、[超时与取消](../src-tauri/src/process/tests/limits.rs) |
 | 日志与服务重启 | [并发推流与延迟输出](../src-tauri/src/process/tests/throughput.rs)、[前端日志合并](../frontend/tests/logs.test.mjs) |
-| 发布资源 | [默认嵌入前端资源](../src-tauri/src/lib.rs)、[第三方许可](../frontend/tests/notices.test.mjs)、[Windows 安装与卸载](../scripts/test-release.ps1) |
+| macOS 集成 | [本机工具链、钥匙串、服务监控与退出清理](../src-tauri/tests/macos_live_verify.rs)、[平台快捷键](../frontend/tests/platform.test.mjs) |
+| 发布资源 | [默认嵌入前端资源](../src-tauri/src/lib.rs)、[第三方许可](../frontend/tests/notices.test.mjs)、[Windows 安装与卸载](../scripts/test-release.ps1)、[macOS 镜像、签名与冷启动](../scripts/test-release-macos.sh) |

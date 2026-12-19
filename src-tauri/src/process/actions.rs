@@ -29,7 +29,15 @@ impl ProcessManager {
             .await?;
             return Ok(self.get_snapshot(service_id));
         }
-        self.start_single(db, secrets, service_id).await
+        let result = self.start_single(db, secrets, service_id).await;
+        if let Err(err) = &result {
+            self.append_log_line(
+                service_id,
+                "system",
+                crate::tf!("✖ 启动失败：{err}", "✖ Launch failed: {err}"),
+            );
+        }
+        result
     }
 
     pub(super) async fn start_single(

@@ -50,6 +50,7 @@ import {
   SlideDrawer,
   StatusDot,
 } from './components/UiPrimitives';
+import { LaunchStatus } from './components/LaunchStatus';
 import { DockPage } from './pages/DockPage';
 const OverviewPage = React.lazy(() =>
   import('./pages/OverviewPage').then((m) => ({ default: m.OverviewPage })),
@@ -1039,6 +1040,7 @@ export function App() {
         </form>
       </SlideDrawer>
 
+      <LaunchStatus projects={projects} />
       {/* Refined floating toast */}
       {toast && (
         <div

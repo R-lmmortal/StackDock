@@ -35,6 +35,12 @@ impl AppState {
     ) -> Arc<Self> {
         let buffer_lines = db.get_log_buffer_lines();
         let processes = ProcessManager::new(buffer_lines, data_dir.clone());
+        let config =
+            serde_json::from_str::<crate::process::HealthConfig>(&db.get_setting("health", ""))
+                .ok()
+                .filter(|cfg| cfg.valid())
+                .unwrap_or_default();
+        processes.configure_health(config);
         Arc::new(Self {
             db,
             secrets,
