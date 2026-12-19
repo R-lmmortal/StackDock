@@ -86,10 +86,10 @@ This v0.2.0 session on Apple Silicon runs two Node.js services, one Python servi
 ## Key Features
 
 ### 1. Full-Stack Project Discovery & Multi-Module Hosting
-- **Java Multi-Module**: First-class support for **Maven multi-module** (`-pl <module>` / `mvnw.cmd`), **Gradle multi-project** (`:<module>:bootRun` / `gradlew.bat`), and executable JARs. Automatically extracts `spring.application.name`, main entry classes, COLA / DDD layers, and filters out non-runnable library modules.
+- **Java Multi-Module**: First-class support for **Maven multi-module** (`-pl <module>` / `mvnw.cmd` / `./mvnw`), **Gradle multi-project** (`:<module>:bootRun` / `gradlew.bat` / `./gradlew`), and executable JARs. Automatically extracts `spring.application.name`, main entry classes, COLA / DDD layers, and filters out non-runnable library modules.
 - **Node.js Frontends**: Detects `pnpm` / `yarn` / `npm` / `bun` dev scripts and expected ports automatically.
 - **Python Services**: First-class support for **FastAPI / Uvicorn, Django, Flask, Streamlit, and custom Python scripts**. Automatically activates `.venv` / `venv` / `.conda`, injects `PYTHONUNBUFFERED=1`, `PYTHONUTF8=1`, and ANSI color output, and fixes Uvicorn `stderr` `INFO:` log classification.
-- **One-Click Directory Import**: Point StackDock at any repo root to discover runnable services with smart recommendations.
+- **Directory Import, Incremental Rescan & Portable Bundles**: Point StackDock at any repo root to discover runnable services with smart recommendations, diff incremental changes via project rescan, or export/import redacted project bundles.
 
 ### 2. Per-Service Toolchain Isolation (Zero System Env Pollution)
 - Auto-discovers installed **JDKs (8 / 11 / 17 / 21+)**, **Maven**, **Gradle**, **Node.js**, and **Python** (system / `uv` / `pyenv` / Conda, automatically skipping Windows Store stub aliases).
@@ -99,8 +99,8 @@ This v0.2.0 session on Apple Silicon runs two Node.js services, one Python servi
 - **Windows process trees**: StackDock attaches services to individual **Win32 Job Objects** (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) before execution to clean up managed descendants on Stop, Stop All or Exit.
 - **macOS process management** uses a separate process group per service and tracks memory, CPU and listening ports.
 - **Graceful shutdown** sends `Ctrl+C` on Windows or `SIGTERM` on macOS for supported services. StackDock waits up to three seconds before stopping remaining processes.
-- **Daemonless Gradle Runs**: Standard `bootRun` / `run` tasks compile via Gradle while StackDock hosts the application JVM directly — eliminating lingering Gradle daemon memory and restoring clean `Ctrl+C` shutdown.
-- **Workflows & Ordered Startup**: Save reusable **Launch Sets**, declare explicit inter-service dependencies, launch in topological waves waiting for upstream TCP ports (prebuild time excluded from the 60s readiness timeout), configure auto-retry on crash, and run pre-launch configuration diagnostics.
+- **Daemonless Gradle Runs**: Standard `bootRun` / `run` tasks compile via Gradle while StackDock hosts the application JVM directly — eliminating lingering Gradle daemon memory and restoring clean `Ctrl+C` / `SIGTERM` shutdown.
+- **Workflows, Readiness Probes & Health Monitoring**: Save reusable **Launch Sets**, declare explicit inter-service dependencies, preview launch plans with preflight checks, and launch in topological waves waiting on TCP ports, loopback HTTP paths, or log patterns (prebuild time excluded from the 60s readiness timeout); includes auto-retry on crash, failure diagnosis, and optional background health monitoring.
 - **Environments & Secret Vault**: Switch project-level environment variable profiles; store sensitive tokens in the OS keyring (with automatic AES-256-GCM encrypted file fallback) and inject them safely via `{{secret:KEY}}`.
 
 ### 4. High-Throughput Logs, Architecture Insights & Desktop Craft
