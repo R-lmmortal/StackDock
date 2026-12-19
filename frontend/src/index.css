@@ -118,12 +118,18 @@ html.dark {
   --ds-danger-text: oklch(0.81 0.145 24);
 
   /* Layered Apple depth & specular highlights */
-  --ds-inset-top: inset 0 1px 0 rgba(255, 255, 255, 0.07);
-  --ds-workspace-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 10px 30px rgba(0, 0, 0, 0.34);
-  --ds-nav-active-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 1px 2px rgba(0, 0, 0, 0.24);
-  --ds-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 1px 4px rgba(0, 0, 0, 0.16);
-  --ds-seg-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 1px 2px rgba(0, 0, 0, 0.28);
-  --ds-drawer-shadow: -20px 0 48px rgba(0, 0, 0, 0.62);
+  --ds-shell-vibrancy: rgba(18, 20, 26, 0.42);
+  --ds-nav-active-vibrancy: rgba(255, 255, 255, 0.12);
+  --ds-popover-bg: rgba(28, 30, 38, 0.84);
+  --ds-sheet-bg: rgba(24, 26, 32, 0.92);
+  --ds-card-bg: oklch(0.220 0.005 260 / 0.72);
+  --ds-inset-top: inset 0 1px 0 rgba(255, 255, 255, 0.075);
+  --ds-workspace-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 12px 34px rgba(0, 0, 0, 0.38), 0 1px 3px rgba(0, 0, 0, 0.24);
+  --ds-nav-active-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.11), 0 1px 3px rgba(0, 0, 0, 0.28);
+  --ds-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.055), 0 1px 4px rgba(0, 0, 0, 0.18);
+  --ds-seg-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.11), 0 1px 2px rgba(0, 0, 0, 0.28);
+  --ds-drawer-shadow: -20px 0 54px rgba(0, 0, 0, 0.65), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+  --ds-palette-shadow: 0 24px 64px rgba(0, 0, 0, 0.68), 0 0 0 0.5px rgba(255, 255, 255, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.10);
 
   /* Dedicated OLED-inspired calm terminal surface */
   --ds-term-bg: oklch(0.135 0.005 260);
@@ -136,19 +142,19 @@ html.light {
 
   /* Apple Sequoia Alabaster Stone hierarchy (distinct steps: nav shell -> service rail -> soft sheet -> crisp white cards) */
   --ds-shell: oklch(0.930 0.005 260);
-  --ds-rail: oklch(0.962 0.004 260);
-  --ds-canvas: oklch(0.985 0.002 260);
-  --ds-surface: oklch(0.952 0.004 260);
+  --ds-rail: oklch(0.964 0.004 260);
+  --ds-canvas: oklch(0.988 0.002 260);
+  --ds-surface: oklch(0.954 0.004 260);
   --ds-surface-raised: oklch(1 0 0);
   --ds-input: oklch(1 0 0);
 
   --ds-hover: rgba(15, 23, 42, 0.048);
-  --ds-active: rgba(15, 23, 42, 0.08);
+  --ds-active: rgba(15, 23, 42, 0.085);
   --ds-nav-active: oklch(1 0 0);
-  --ds-hairline: rgba(15, 23, 42, 0.088);
-  --ds-hairline-strong: rgba(15, 23, 42, 0.145);
-  --ds-control-border: rgba(15, 23, 42, 0.18);
-  --ds-workspace-border: rgba(15, 23, 42, 0.095);
+  --ds-hairline: rgba(15, 23, 42, 0.082);
+  --ds-hairline-strong: rgba(15, 23, 42, 0.14);
+  --ds-control-border: rgba(15, 23, 42, 0.16);
+  --ds-workspace-border: rgba(15, 23, 42, 0.09);
 
   --ds-fg: oklch(0.175 0.007 260);
   --ds-fg-2: oklch(0.425 0.008 260);
@@ -174,16 +180,59 @@ html.light {
   --ds-danger-soft: rgba(255, 59, 48, 0.10);
   --ds-danger-text: oklch(0.46 0.185 24);
 
+  --ds-shell-vibrancy: rgba(244, 245, 249, 0.34);
+  --ds-nav-active-vibrancy: rgba(255, 255, 255, 0.84);
+  --ds-popover-bg: rgba(252, 253, 255, 0.86);
+  --ds-sheet-bg: rgba(251, 252, 254, 0.94);
+  --ds-card-bg: rgba(255, 255, 255, 0.86);
   --ds-inset-top: inset 0 1px 0 rgba(255, 255, 255, 0.96);
-  --ds-workspace-shadow: 0 2px 8px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
-  --ds-nav-active-shadow: 0 1px 3px rgba(15, 23, 42, 0.09), 0 0 0 0.5px rgba(15, 23, 42, 0.06);
-  --ds-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.045);
-  --ds-seg-shadow: 0 1px 2px rgba(15, 23, 42, 0.09), 0 0 0 0.5px rgba(15, 23, 42, 0.05);
-  --ds-drawer-shadow: -16px 0 40px rgba(15, 23, 42, 0.16);
+  --ds-workspace-shadow: 0 4px 16px rgba(15, 23, 42, 0.07), 0 1px 3px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --ds-nav-active-shadow: 0 1px 3px rgba(15, 23, 42, 0.09), 0 0 0 0.5px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --ds-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.045), 0 0.5px 1px rgba(15, 23, 42, 0.04);
+  --ds-seg-shadow: 0 1px 2px rgba(15, 23, 42, 0.09), 0 0 0 0.5px rgba(15, 23, 42, 0.06);
+  --ds-drawer-shadow: -16px 0 44px rgba(15, 23, 42, 0.18), 0 0 0 0.5px rgba(15, 23, 42, 0.08);
+  --ds-palette-shadow: 0 24px 60px rgba(15, 23, 42, 0.20), 0 0 0 0.5px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.92);
 
   --ds-term-bg: oklch(0.182 0.007 258);
   --ds-term-header: oklch(0.214 0.007 258);
   --ds-term-fg: oklch(0.915 0.005 260);
+}
+
+/* Native macOS vibrancy shell (NSVisualEffectView Sidebar behind translucent rail & titlebar) */
+html[data-macos='true'],
+html[data-macos='true'] body,
+html[data-macos='true'] #root {
+  background-color: transparent;
+}
+
+html[data-macos='true'] .app-shell {
+  background-color: var(--ds-shell-vibrancy);
+  box-shadow: none;
+}
+
+html[data-macos='true'] .navigation-rail,
+html[data-macos='true'] .app-topbar {
+  background: transparent;
+}
+
+html[data-macos='true'] .app-nav-active {
+  background: var(--ds-nav-active-vibrancy);
+}
+
+html[data-macos='true']:has(.dock-split[data-focused='true']) .app-topbar {
+  padding-left: 88px;
+}
+
+.mac-glass {
+  background-color: var(--ds-popover-bg);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+}
+
+.mac-sheet {
+  background-color: var(--ds-sheet-bg);
+  backdrop-filter: blur(24px) saturate(165%);
+  -webkit-backdrop-filter: blur(24px) saturate(165%);
 }
 
 html,
@@ -249,8 +298,8 @@ pre,
 }
 
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 9px;
+  height: 9px;
 }
 ::-webkit-scrollbar-corner,
 ::-webkit-scrollbar-track {
@@ -258,10 +307,14 @@ pre,
 }
 ::-webkit-scrollbar-thumb {
   background: var(--ds-hairline-strong);
+  border: 2px solid transparent;
+  background-clip: content-box;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--ds-fg-3);
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 
 @keyframes pulse-live {
@@ -278,7 +331,7 @@ pre,
 @keyframes view-enter {
   from {
     opacity: 0;
-    transform: translateY(5px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -289,7 +342,18 @@ pre,
 @keyframes toast-enter {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.97);
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes palette-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.975);
   }
   to {
     opacity: 1;
@@ -309,10 +373,15 @@ pre,
   animation: toast-enter 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.animate-palette-in {
+  animation: palette-enter 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-live-dot,
   .animate-view-in,
-  .animate-toast-in {
+  .animate-toast-in,
+  .animate-palette-in {
     animation: none !important;
   }
   .motion-drawer,

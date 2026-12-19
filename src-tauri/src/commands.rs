@@ -167,6 +167,7 @@ pub async fn update_settings(
     }
     if let Some(theme) = input.theme {
         state.db.set_setting("theme", &theme)?;
+        crate::tray::sync_window_theme(&app, &theme);
     }
     if let Some(locale) = validated_locale {
         state.db.set_setting("locale", locale)?;

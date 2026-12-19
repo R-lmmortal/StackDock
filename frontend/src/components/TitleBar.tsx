@@ -1,6 +1,6 @@
 import React from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Minus, Moon, RefreshCw, Square, Sun, X } from 'lucide-react';
+import { Minus, Moon, PanelLeftOpen, RefreshCw, Square, Sun, X } from 'lucide-react';
 import { isTauriRuntime } from '../api';
 import { useI18n } from '../i18n';
 import { formatShortcut, IS_MAC } from '../utils/platform';
@@ -11,6 +11,8 @@ interface TopBarProps {
   actions?: React.ReactNode;
   theme: 'dark' | 'light';
   refreshing: boolean;
+  railCompact?: boolean;
+  onToggleRail?: () => void;
   onToggleTheme: () => void;
   onRefresh: () => void;
 }
@@ -35,6 +37,8 @@ export function TopBar({
   actions,
   theme,
   refreshing,
+  railCompact = false,
+  onToggleRail,
   onToggleTheme,
   onRefresh,
 }: TopBarProps) {
@@ -73,29 +77,43 @@ export function TopBar({
   return (
     <header
       data-tauri-drag-region
-      className={`flex h-11 shrink-0 items-center justify-between gap-3 bg-[var(--ds-shell)] pr-2.5 select-none md:pl-2 ${
-        macDesktop ? 'pl-[82px]' : 'pl-4'
+      className={`app-topbar flex shrink-0 items-center justify-between gap-3 bg-[var(--ds-shell)] select-none ${
+        macDesktop ? 'h-12 pr-3 pl-2 max-md:pl-[88px]' : 'h-11 pr-2.5 pl-4 md:pl-2'
       }`}
     >
-      <div data-tauri-drag-region className="flex min-w-0 items-baseline gap-2.5">
-        <h1
-          data-tauri-drag-region
-          className="truncate text-sm font-semibold text-[var(--ds-fg)]"
-        >
-          {title}
-        </h1>
-        {subtitle && (
-          <span
-            data-tauri-drag-region
-            className="hidden truncate text-xs text-[var(--ds-fg-3)] min-[990px]:inline"
+      <div data-tauri-drag-region className="flex min-w-0 items-center gap-2">
+        {macDesktop && railCompact && onToggleRail && (
+          <button
+            type="button"
+            onClick={onToggleRail}
+            title={t('nav.expand')}
+            aria-label={t('nav.expand')}
+            className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-sm text-[var(--ds-fg-2)] [@media(hover:hover)]:hover:bg-[var(--ds-hover)] [@media(hover:hover)]:hover:text-[var(--ds-fg)] active:scale-95 transition-[transform,background-color,color] duration-150 cursor-pointer md:flex"
           >
-            {subtitle}
-          </span>
+            <PanelLeftOpen className="h-[15px] w-[15px]" />
+          </button>
         )}
+        <div data-tauri-drag-region className="flex min-w-0 items-baseline gap-2.5">
+          <h1
+            data-tauri-drag-region
+            className="truncate text-sm font-semibold tracking-[-0.01em] text-[var(--ds-fg)]"
+          >
+            {title}
+          </h1>
+          {subtitle && (
+            <span
+              data-tauri-drag-region
+              className="hidden truncate text-xs text-[var(--ds-fg-3)] min-[990px]:inline"
+            >
+              {subtitle}
+            </span>
+          )}
+        </div>
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
-        {actions && <div className="flex items-center gap-1.5 pr-1">{actions}</div>}
+        {actions && <div className="flex items-center gap-1.5">{actions}</div>}
+        {actions && <span className="mx-1 h-3.5 w-px bg-[var(--ds-hairline-strong)]" />}
 
         <button
           type="button"

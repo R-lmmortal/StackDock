@@ -481,12 +481,12 @@ export function SlideDrawer({
       <div
         onClick={onClose}
         aria-hidden="true"
-        className={`motion-backdrop fixed inset-0 bg-black/40 transition-opacity duration-180 ease-out ${
+        className={`motion-backdrop fixed inset-0 bg-black/32 backdrop-blur-[2px] transition-opacity duration-180 ease-out ${
           entered ? 'opacity-100' : 'opacity-0'
         }`}
       />
       <aside
-        className={`shadow-[var(--ds-drawer-shadow)] motion-drawer relative z-10 flex h-full w-full ${widthClass} flex-col overflow-hidden rounded-xl border border-[var(--ds-hairline-strong)] bg-[var(--ds-canvas)] overscroll-contain transition-transform duration-220 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] ${
+        className={`mac-sheet shadow-[var(--ds-drawer-shadow)] motion-drawer relative z-10 flex h-full w-full ${widthClass} flex-col overflow-hidden rounded-xl border border-[var(--ds-hairline-strong)] overscroll-contain transition-transform duration-220 [transition-timing-function:cubic-bezier(0.16,1,0.3,1)] ${
           entered ? 'translate-x-0' : 'translate-x-[104%]'
         }`}
       >
@@ -679,7 +679,7 @@ export function SelectField({
       {open && options.length > 0 && (
         <div
           role="listbox"
-          className="shadow-[var(--ds-workspace-shadow)] animate-toast-in absolute left-0 right-0 z-50 mt-1 max-h-[240px] overflow-y-auto rounded-lg border border-[var(--ds-hairline-strong)] bg-[var(--ds-canvas)] p-1"
+          className="mac-glass shadow-[var(--ds-workspace-shadow)] animate-toast-in absolute left-0 right-0 z-50 mt-1 max-h-[240px] overflow-y-auto rounded-lg border border-[var(--ds-hairline-strong)] p-1"
         >
           {options.map((opt) => {
             const active = opt.value === currentVal;

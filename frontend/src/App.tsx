@@ -1,5 +1,5 @@
 import { useServiceLogs } from './hooks/useServiceLogs';
-import { NavigationRail } from './components/NavigationRail';
+import { NavigationRail, useRailCompact } from './components/NavigationRail';
 import { leaveConfig } from './pages/dock/ConfigGuard';
 import React from 'react';
 import {
@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import {
   api,
+  isTauriRuntime,
   subscribeProjectStartFailed,
   subscribeServiceMetrics,
   subscribeServiceStatus,
@@ -46,6 +47,7 @@ import {
   Button,
   FieldLabel,
   inputClass,
+  Kbd,
   PanelErrorBoundary,
   SlideDrawer,
   StatusDot,
@@ -65,7 +67,7 @@ const ToolchainsPage = React.lazy(() =>
   import('./pages/ToolchainsPage').then((m) => ({ default: m.ToolchainsPage })),
 );
 import { applyAppearance, type Appearance } from './utils/appearance';
-import { formatShortcut } from './utils/platform';
+import { formatShortcut, IS_MAC } from './utils/platform';
 import { normalizeLocaleSetting, useI18n, type LocaleSetting, type MessageKey } from './i18n';
 
 const WorkflowDrawer = React.lazy(() =>
@@ -182,6 +184,8 @@ function BrandGlyph() {
 
 export function App() {
   const { localeSetting, setLocaleSetting, t } = useI18n();
+  const macDesktop = IS_MAC && isTauriRuntime();
+  const { compact: railCompact, toggleCompact: toggleRailCompact } = useRailCompact();
   const [tab, changeTab] = React.useState<TabKey>(readCachedTab);
   const setTab = React.useCallback((next: TabKey) => {
     if (next === 'dock') changeTab(next);
@@ -668,15 +672,18 @@ export function App() {
   };
   const topBarActions = (
     <>
-      <Button
-        size="xs"
-        variant="ghost"
+      <button
+        type="button"
         title={t('topbar.searchTitle', { shortcut: formatShortcut('K') })}
         aria-label={t('topbar.searchAria')}
         onClick={() => setPanel('search')}
+        className="inline-flex h-7 items-center gap-1.5 rounded-md bg-[var(--ds-surface)]/75 px-2 text-xs text-[var(--ds-fg-2)] ring-1 ring-inset ring-[var(--ds-hairline)] [@media(hover:hover)]:hover:bg-[var(--ds-surface-raised)] [@media(hover:hover)]:hover:text-[var(--ds-fg)] active:scale-[0.97] transition-[transform,background-color,color] duration-150 cursor-pointer"
       >
         <Search className="h-3.5 w-3.5" />
-      </Button>
+        <Kbd className="hidden bg-transparent px-1 py-0 text-2xs ring-0 min-[920px]:inline-flex">
+          {formatShortcut('K')}
+        </Kbd>
+      </button>
       {projects.length > 0 && tab === 'dock' && (!services.length || aggregateIds.length > 0) && (
         <Button size="xs" onClick={() => setPanel('workflow')}>
           <Layers className="h-3.5 w-3.5" />
@@ -699,7 +706,11 @@ export function App() {
   );
 
   return (
-    <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-[var(--ds-shell)] text-[var(--ds-fg)] ring-1 ring-inset ring-[var(--ds-hairline-strong)] md:flex-row">
+    <div
+      className={`app-shell relative flex h-screen w-screen flex-col overflow-hidden bg-[var(--ds-shell)] text-[var(--ds-fg)] md:flex-row ${
+        macDesktop ? '' : 'ring-1 ring-inset ring-[var(--ds-hairline-strong)]'
+      }`}
+    >
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-md focus:bg-[var(--ds-accent)] focus:px-3 py-1.5 text-xs font-medium text-white"
@@ -708,7 +719,7 @@ export function App() {
       </a>
 
       {/* Left calm Apple-style matte sidebar */}
-      <NavigationRail>
+      <NavigationRail compact={railCompact} onToggleCompact={toggleRailCompact}>
         <div
           data-tauri-drag-region
           className="rail-brand flex h-11 shrink-0 items-center gap-2.5 px-3.5"
@@ -717,14 +728,14 @@ export function App() {
           <div data-tauri-drag-region className="min-w-0">
             <div
               data-tauri-drag-region
-              className="truncate text-sm font-semibold leading-tight text-[var(--ds-fg)]"
+              className="truncate text-sm font-semibold tracking-[-0.01em] leading-tight text-[var(--ds-fg)]"
             >
               StackDock
             </div>
           </div>
         </div>
 
-        <nav aria-label={t('nav.primary')} className="flex-1 space-y-1 px-2.5 pt-2">
+        <nav aria-label={t('nav.primary')} className="flex-1 space-y-1 px-2.5 pt-1.5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = tab === item.key;
@@ -740,7 +751,7 @@ export function App() {
                 style={active ? { boxShadow: 'var(--ds-nav-active-shadow)' } : undefined}
                 className={`group flex h-[34px] w-full items-center justify-between rounded-md px-2.5 text-sm font-medium active:scale-[0.98] transition-[transform,background-color,color] duration-150 cursor-pointer ${
                   active
-                    ? 'bg-[var(--ds-nav-active)] text-[var(--ds-fg)]'
+                    ? 'app-nav-active bg-[var(--ds-nav-active)] text-[var(--ds-fg)]'
                     : 'text-[var(--ds-fg-2)] [@media(hover:hover)]:hover:bg-[var(--ds-hover)] [@media(hover:hover)]:hover:text-[var(--ds-fg)]'
                 }`}
               >
@@ -749,14 +760,14 @@ export function App() {
                     className={`h-[15px] w-[15px] shrink-0 transition-opacity duration-150 ${
                       active
                         ? 'text-[var(--ds-accent-text)] opacity-100'
-                        : 'opacity-70 group-hover:opacity-100'
+                        : 'opacity-72 group-hover:opacity-100'
                     }`}
                   />
                   <span className="truncate">{label}</span>
                 </span>
 
                 {showLivePill && (
-                  <span className="inline-flex h-[18px] min-w-[20px] items-center justify-center rounded-full bg-[var(--ds-ok-soft)] px-1.5 tabular-nums font-mono-code text-2xs font-semibold text-[var(--ds-ok-text)]">
+                  <span className="nav-live-pill inline-flex h-[18px] min-w-[20px] items-center justify-center rounded-full bg-[var(--ds-ok-soft)] px-1.5 tabular-nums font-mono-code text-2xs font-semibold text-[var(--ds-ok-text)]">
                     {runningCount}
                   </span>
                 )}
@@ -766,8 +777,8 @@ export function App() {
         </nav>
 
         {/* Quiet sidebar status footer */}
-        <div className="p-2.5">
-          <div className="shadow-[var(--ds-card-shadow)] rounded-lg bg-[var(--ds-canvas)] px-3 py-2.5">
+        <div className="rail-status-footer p-2.5">
+          <div className="shadow-[var(--ds-card-shadow)] rounded-lg bg-[var(--ds-card-bg)] px-3 py-2.5 ring-1 ring-inset ring-[var(--ds-hairline)]">
             <div className="flex items-center justify-between gap-2">
               <span className="flex items-center gap-2 whitespace-nowrap text-xs font-medium text-[var(--ds-fg)]">
                 <StatusDot tone={runningCount > 0 ? 'ok' : 'muted'} pulse={runningCount > 0} />
@@ -799,6 +810,8 @@ export function App() {
           actions={topBarActions}
           theme={theme}
           refreshing={refreshing}
+          railCompact={railCompact}
+          onToggleRail={toggleRailCompact}
           onToggleTheme={() => handleToggleTheme()}
           onRefresh={fetchAll}
         />
@@ -1045,10 +1058,10 @@ export function App() {
       {toast && (
         <div
           role="status"
-          className={`shadow-[var(--ds-workspace-shadow)] animate-toast-in fixed right-5 bottom-16 z-50 flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm font-medium md:bottom-5 ${
+          className={`mac-glass shadow-[var(--ds-workspace-shadow)] animate-toast-in fixed right-5 bottom-16 z-50 flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm font-medium md:bottom-5 ${
             toast.tone === 'error'
-              ? 'border-[var(--ds-danger)]/35 bg-[var(--ds-canvas)] text-[var(--ds-danger-text)]'
-              : 'border-[var(--ds-hairline-strong)] bg-[var(--ds-surface-raised)] text-[var(--ds-fg)]'
+              ? 'border-[var(--ds-danger)]/35 text-[var(--ds-danger-text)]'
+              : 'border-[var(--ds-hairline-strong)] text-[var(--ds-fg)]'
           }`}
         >
           <StatusDot tone={toast.tone === 'error' ? 'danger' : 'ok'} />

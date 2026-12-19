@@ -78,7 +78,7 @@ export function BuildActionMenu({
       {open && (
         <div
           role="menu"
-          className="shadow-[var(--ds-workspace-shadow)] animate-toast-in absolute right-0 z-40 mt-1.5 w-[248px] overflow-hidden rounded-lg border border-[var(--ds-hairline-strong)] bg-[var(--ds-canvas)] p-1.5 text-xs"
+          className="mac-glass shadow-[var(--ds-workspace-shadow)] animate-toast-in absolute right-0 z-40 mt-1.5 w-[248px] overflow-hidden rounded-lg border border-[var(--ds-hairline-strong)] p-1.5 text-xs"
         >
           <button
             type="button"

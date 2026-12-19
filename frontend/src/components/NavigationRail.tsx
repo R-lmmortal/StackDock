@@ -5,18 +5,67 @@ import { isTauriRuntime } from '../api';
 import { useI18n } from '../i18n';
 import { IS_MAC } from '../utils/platform';
 
-const COMPACT = '(max-width: 1199px)';
+const COMPACT_MEDIA = '(max-width: 980px)';
+const STORAGE_KEY = 'ds-rail-compact';
 
-export function NavigationRail({ children }: { children: React.ReactNode }) {
+export function useRailCompact() {
+  const [compact, setCompactState] = React.useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    if (window.matchMedia(COMPACT_MEDIA).matches) return true;
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEY);
+      if (saved === 'true') return true;
+      if (saved === 'false') return false;
+    } catch {
+      // ignore storage errors
+    }
+    return false;
+  });
+
+  React.useEffect(() => {
+    const media = window.matchMedia(COMPACT_MEDIA);
+    const onChange = () => {
+      if (media.matches) {
+        setCompactState(true);
+      } else {
+        try {
+          const saved = window.localStorage.getItem(STORAGE_KEY);
+          setCompactState(saved === 'true');
+        } catch {
+          setCompactState(false);
+        }
+      }
+    };
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+
+  const toggleCompact = React.useCallback(() => {
+    setCompactState((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(STORAGE_KEY, String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  return { compact, toggleCompact };
+}
+
+export function NavigationRail({
+  compact,
+  onToggleCompact,
+  children,
+}: {
+  compact: boolean;
+  onToggleCompact: () => void;
+  children: React.ReactNode;
+}) {
   const { t } = useI18n();
   const macDesktop = IS_MAC && isTauriRuntime();
-  const [compact, setCompact] = React.useState(() => matchMedia(COMPACT).matches);
-  React.useEffect(() => {
-    const media = matchMedia(COMPACT);
-    const resize = () => setCompact(media.matches);
-    media.addEventListener('change', resize);
-    return () => media.removeEventListener('change', resize);
-  }, []);
   const Toggle = compact ? PanelLeftOpen : PanelLeftClose;
   const label = compact ? t('nav.expand') : t('nav.collapse');
   return (
@@ -25,19 +74,36 @@ export function NavigationRail({ children }: { children: React.ReactNode }) {
       data-compact={compact}
       data-macos={macDesktop ? 'true' : undefined}
     >
-      {macDesktop && <header className="rail-macos-inset" data-tauri-drag-region />}
+      {macDesktop && (
+        <header className="rail-macos-inset" data-tauri-drag-region>
+          {!compact && (
+            <button
+              type="button"
+              aria-label={label}
+              aria-expanded={!compact}
+              title={label}
+              onClick={onToggleCompact}
+              className="rail-macos-toggle"
+            >
+              <PanelLeftClose size={15} />
+            </button>
+          )}
+        </header>
+      )}
       {children}
-      <button
-        type="button"
-        aria-label={label}
-        aria-expanded={!compact}
-        title={label}
-        className="rail-toggle"
-        onClick={() => setCompact((value) => !value)}
-      >
-        <Toggle size={16} />
-        {!compact && <span>{label}</span>}
-      </button>
+      {!macDesktop && (
+        <button
+          type="button"
+          aria-label={label}
+          aria-expanded={!compact}
+          title={label}
+          className="rail-toggle"
+          onClick={onToggleCompact}
+        >
+          <Toggle size={16} />
+          {!compact && <span>{label}</span>}
+        </button>
+      )}
     </aside>
   );
 }

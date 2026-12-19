@@ -8,8 +8,13 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 #[cfg(not(target_os = "macos"))]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
+#[cfg(not(target_os = "macos"))]
 use tauri::window::Color;
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
+#[cfg(target_os = "macos")]
+use tauri::window::{Effect, EffectState, EffectsBuilder};
+use tauri::{
+    AppHandle, Manager, PhysicalPosition, PhysicalSize, Theme, WebviewUrl, WebviewWindowBuilder,
+};
 #[cfg(target_os = "macos")]
 use tauri::{LogicalPosition, TitleBarStyle};
 use tracing::warn;
@@ -234,16 +239,30 @@ pub fn setup_tray(app: &AppHandle, state: Arc<AppState>) -> tauri::Result<()> {
     Ok(())
 }
 
+pub fn sync_window_theme(app: &AppHandle, theme: &str) {
+    let Some(win) = app.get_webview_window("main") else {
+        return;
+    };
+    let is_light = theme == "light";
+    let tauri_theme = if is_light { Theme::Light } else { Theme::Dark };
+    let _ = win.set_theme(Some(tauri_theme));
+    #[cfg(not(target_os = "macos"))]
+    {
+        let bg = if is_light {
+            Color(234, 235, 238, 255)
+        } else {
+            Color(9, 10, 12, 255)
+        };
+        let _ = win.set_background_color(Some(bg));
+    }
+}
+
 pub(crate) fn create_main_window(
     app: &AppHandle,
     apply_saved_bounds: bool,
 ) -> tauri::Result<tauri::WebviewWindow> {
     let is_light = app.state::<Arc<AppState>>().db.get_setting("theme", "dark") == "light";
-    let bg = if is_light {
-        Color(234, 235, 238, 255)
-    } else {
-        Color(9, 10, 12, 255)
-    };
+    let tauri_theme = if is_light { Theme::Light } else { Theme::Dark };
 
     let builder = if let Some(cfg) = app.config().app.windows.iter().find(|w| w.label == "main") {
         WebviewWindowBuilder::from_config(app, cfg)?
@@ -261,10 +280,28 @@ pub(crate) fn create_main_window(
     let builder = builder
         .decorations(true)
         .hidden_title(true)
+        .transparent(true)
+        .theme(Some(tauri_theme))
         .title_bar_style(TitleBarStyle::Overlay)
-        .traffic_light_position(LogicalPosition::new(14.0, 16.0));
+        .traffic_light_position(LogicalPosition::new(18.0, 27.0))
+        .effects(
+            EffectsBuilder::new()
+                .effect(Effect::Sidebar)
+                .state(EffectState::FollowsWindowActiveState)
+                .build(),
+        );
 
-    let win = builder.visible(false).background_color(bg).build()?;
+    #[cfg(not(target_os = "macos"))]
+    let builder = {
+        let bg = if is_light {
+            Color(234, 235, 238, 255)
+        } else {
+            Color(9, 10, 12, 255)
+        };
+        builder.theme(Some(tauri_theme)).background_color(bg)
+    };
+
+    let win = builder.visible(false).build()?;
     if crate::is_quitting() {
         let _ = win.hide();
         return Ok(win);

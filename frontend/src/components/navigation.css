@@ -1,11 +1,37 @@
 .navigation-rail {
-  width: 188px;
+  width: 196px;
   background: var(--ds-shell);
+  transition: width 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .rail-macos-inset {
-  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 48px;
+  padding-inline: 10px;
   flex-shrink: 0;
+}
+
+.rail-macos-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--ds-fg-2);
+  cursor: pointer;
+  transition: background-color 150ms, color 150ms, transform 120ms;
+}
+
+.rail-macos-toggle:hover {
+  background: var(--ds-hover);
+  color: var(--ds-fg);
+}
+
+.rail-macos-toggle:active {
+  transform: scale(0.95);
 }
 
 .rail-toggle {
@@ -25,34 +51,52 @@
   background: var(--ds-hover);
 }
 
+.navigation-rail[data-macos='true'] .rail-brand {
+  height: 36px;
+  margin-bottom: 4px;
+}
+
 .navigation-rail[data-compact='true'] {
   width: 66px;
 
   .rail-brand {
     justify-content: center;
     padding: 0;
+    height: 40px;
+    margin-bottom: 6px;
   }
 
   .rail-brand > div:last-child,
-  > div:last-of-type,
-  nav button > span + span {
+  .rail-status-footer {
     display: none;
   }
 
   nav {
-    padding-inline: 6px;
+    padding-inline: 8px;
   }
 
   nav button {
+    position: relative;
     justify-content: center;
-    height: 54px;
+    height: 52px;
     padding: 0;
+    border-radius: 8px;
     font-size: var(--text-2xs);
   }
 
   nav button > span:first-child {
     flex-direction: column;
     gap: 4px;
+  }
+
+  nav button .nav-live-pill {
+    position: absolute;
+    top: 5px;
+    right: 6px;
+    height: 15px;
+    min-width: 15px;
+    padding-inline: 4px;
+    font-size: 9px;
   }
 
   nav svg {
@@ -62,5 +106,5 @@
 }
 
 .navigation-rail[data-macos='true'][data-compact='true'] {
-  width: 78px;
+  width: 80px;
 }

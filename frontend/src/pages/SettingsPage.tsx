@@ -102,7 +102,7 @@ function FontSettings({
           </Button>
         )}
       </div>
-      <div className="divide-y divide-[var(--ds-hairline)] rounded-xl bg-[var(--ds-surface)]/55 shadow-[var(--ds-card-shadow)] ring-1 ring-inset ring-[var(--ds-hairline)]">
+      <div className="divide-y divide-[var(--ds-hairline)] rounded-xl bg-[var(--ds-card-bg)] shadow-[var(--ds-card-shadow)] ring-1 ring-inset ring-[var(--ds-hairline)]">
         <SettingRow title={t('settings.uiFontTitle')} hint={t('settings.uiFontHint')}>
           <FontPicker
             label={t('settings.uiFontTitle')}
@@ -175,10 +175,15 @@ function ThemePreviewCard({
       >
         <div className="flex h-full gap-1.5">
           {/* Mini sidebar */}
-          <div className="flex w-5 flex-col gap-1 pt-1">
-            <span className={`h-1.5 w-3.5 rounded-full ${isDark ? 'bg-white/25' : 'bg-black/20'}`} />
-            <span className={`h-1.5 w-4 rounded-full ${isDark ? 'bg-white/12' : 'bg-black/10'}`} />
-            <span className={`h-1.5 w-3 rounded-full ${isDark ? 'bg-white/12' : 'bg-black/10'}`} />
+          <div className="flex w-6 flex-col gap-1 pt-0.5">
+            <div className="mb-0.5 flex items-center gap-[2.5px]">
+              <span className="h-[4px] w-[4px] rounded-full bg-[#ff5f57]" />
+              <span className="h-[4px] w-[4px] rounded-full bg-[#febc2e]" />
+              <span className="h-[4px] w-[4px] rounded-full bg-[#28c840]" />
+            </div>
+            <span className={`h-1.5 w-4 rounded-full ${isDark ? 'bg-white/28' : 'bg-black/22'}`} />
+            <span className={`h-1.5 w-4.5 rounded-full ${isDark ? 'bg-white/14' : 'bg-black/10'}`} />
+            <span className={`h-1.5 w-3.5 rounded-full ${isDark ? 'bg-white/14' : 'bg-black/10'}`} />
           </div>
           {/* Mini floating cabin */}
           <div
@@ -339,7 +344,7 @@ export function SettingsPage({
             {t('settings.groupAppearance')}
           </h2>
           <div
-            className="shadow-[var(--ds-card-shadow)] divide-y divide-[var(--ds-hairline)] rounded-xl bg-[var(--ds-surface)]/55 ring-1 ring-inset ring-[var(--ds-hairline)]"
+            className="shadow-[var(--ds-card-shadow)] divide-y divide-[var(--ds-hairline)] rounded-xl bg-[var(--ds-card-bg)] ring-1 ring-inset ring-[var(--ds-hairline)]"
           >
             <SettingRow title={t('settings.languageTitle')} hint={t('settings.languageHint')}>
               <SegmentedControl<LocaleSetting>
@@ -438,7 +443,7 @@ export function SettingsPage({
             {t('settings.groupProcess')}
           </h2>
           <div
-            className="shadow-[var(--ds-card-shadow)] divide-y divide-[var(--ds-hairline)] rounded-xl bg-[var(--ds-surface)]/55 ring-1 ring-inset ring-[var(--ds-hairline)]"
+            className="shadow-[var(--ds-card-shadow)] divide-y divide-[var(--ds-hairline)] rounded-xl bg-[var(--ds-card-bg)] ring-1 ring-inset ring-[var(--ds-hairline)]"
           >
             <div className="flex flex-col justify-between gap-3 px-5 py-4 sm:flex-row sm:items-center">
               <div className="min-w-0">
@@ -495,7 +500,7 @@ export function SettingsPage({
         {health && (
           <section className="space-y-2.5">
             <h2 className="px-1 text-xs font-semibold text-[var(--ds-fg-2)]">{t('health.title')}</h2>
-            <div className="divide-y divide-[var(--ds-hairline)] rounded-xl bg-[var(--ds-surface)]/55 shadow-[var(--ds-card-shadow)] ring-1 ring-inset ring-[var(--ds-hairline)]">
+            <div className="divide-y divide-[var(--ds-hairline)] rounded-xl bg-[var(--ds-card-bg)] shadow-[var(--ds-card-shadow)] ring-1 ring-inset ring-[var(--ds-hairline)]">
               <SettingRow title={t('health.enable')} hint={t('health.hint')}>
                 <AppleSwitch checked={health.enabled} label={t('health.enable')}
                   onChange={(enabled) => setHealthEdits((old) => ({ ...old, enabled }))} />

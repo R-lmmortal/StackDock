@@ -26,7 +26,7 @@ export function RowActions({
             boxShadow: 'var(--ds-workspace-shadow)',
           }}
           onMouseDown={(e) => e.stopPropagation()}
-          className="animate-toast-in fixed z-50 w-[204px] overflow-hidden rounded-lg border border-[var(--ds-hairline-strong)] bg-[var(--ds-canvas)] p-1.5 text-xs"
+          className="mac-glass animate-toast-in fixed z-50 w-[204px] overflow-hidden rounded-lg border border-[var(--ds-hairline-strong)] p-1.5 text-xs"
         >
           {(() => {
             const svc = ctxMenu.service;

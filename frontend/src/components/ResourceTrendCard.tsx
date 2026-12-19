@@ -145,7 +145,7 @@ export function ResourceTrendCard({
   ];
 
   return (
-    <div className="overflow-hidden rounded-lg border border-[var(--ds-hairline)] bg-[var(--ds-surface)]/35">
+    <div className="shadow-[var(--ds-card-shadow)] overflow-hidden rounded-xl border border-[var(--ds-hairline)] bg-[var(--ds-card-bg)]">
       <button
         type="button"
         onClick={onOpen}

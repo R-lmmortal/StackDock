@@ -28,29 +28,31 @@ export function ServiceFeedback({ selectedService, selectedSnap, rawLogs, detail
   }
   if (selectedSnap?.health) {
     return (
-      <div className="mb-2 flex shrink-0 text-xs">
+      <div className="service-feedback mb-2 flex shrink-0 text-xs">
         <HealthLabel sample={selectedSnap.health} />
       </div>
     );
   }
   if (!finding) return null;
   return (
-    <section className="mb-2 max-h-40 shrink-0 space-y-1.5 overflow-auto rounded-lg border border-[var(--ds-hairline)] bg-[var(--ds-surface)] px-3 py-2 text-xs">
-      <div className="flex items-center gap-2">
-        <TriangleAlert className="size-3.5 shrink-0 text-[var(--ds-warn-text)]" />
-        <strong className="mr-auto">{t('diagnosis.title')}</strong>
-        {finding.seq !== null && (
-          <Button size="xs" variant="ghost" onClick={() => {
-            setLogSearch('');
-            setLevelFilter('all');
-            setDetailTab('logs');
-            logNav.jump(finding.seq!);
-          }}>{t('diagnosis.locate', { seq: finding.seq })}</Button>
-        )}
-        <Button size="xs" disabled={busy} onClick={inspect}>{t('rules.diagnoseBtn')}</Button>
-      </div>
-      <p className="leading-relaxed text-[var(--ds-fg-2)]">{t(`diagnosis.${finding.key}`)}</p>
-      {issues && <p className="break-words text-[var(--ds-fg-2)]">{issues.join(' · ') || t('rules.diagnoseOk')}</p>}
-    </section>
+    <div className="service-feedback mb-2 shrink-0">
+      <section className="max-h-40 space-y-1.5 overflow-auto rounded-lg border border-[var(--ds-warn)]/25 bg-[var(--ds-warn-soft)]/35 px-3.5 py-2.5 text-xs">
+        <div className="flex items-center gap-2">
+          <TriangleAlert className="size-3.5 shrink-0 text-[var(--ds-warn-text)]" />
+          <strong className="mr-auto text-[var(--ds-fg)]">{t('diagnosis.title')}</strong>
+          {finding.seq !== null && (
+            <Button size="xs" variant="ghost" onClick={() => {
+              setLogSearch('');
+              setLevelFilter('all');
+              setDetailTab('logs');
+              logNav.jump(finding.seq!);
+            }}>{t('diagnosis.locate', { seq: finding.seq })}</Button>
+          )}
+          <Button size="xs" disabled={busy} onClick={inspect}>{t('rules.diagnoseBtn')}</Button>
+        </div>
+        <p className="leading-relaxed text-[var(--ds-fg-2)]">{t(`diagnosis.${finding.key}`)}</p>
+        {issues && <p className="break-words text-[var(--ds-fg-2)]">{issues.join(' · ') || t('rules.diagnoseOk')}</p>}
+      </section>
+    </div>
   );
 }

@@ -29,7 +29,7 @@ export function LaunchStatus({ projects }: { projects: Project[] }) {
   return (
     <aside role="status" className="pointer-events-none fixed right-5 bottom-20 z-[80] flex w-80 max-w-[90vw] flex-col gap-2">
       {batches.map((batch) => (
-        <section key={batch.project_id} className="rounded-xl border border-[var(--ds-hairline)] bg-[var(--ds-surface)] p-3 text-xs shadow-[var(--ds-workspace-shadow)]">
+        <section key={batch.project_id} className="mac-glass rounded-xl border border-[var(--ds-hairline-strong)] p-3.5 text-xs shadow-[var(--ds-workspace-shadow)]">
           <div className="flex items-center gap-2 font-medium">
             <LoaderCircle className="size-4 shrink-0 animate-spin text-[var(--ds-accent-text)]" />
             <span className="flex-1 truncate">{projects.find((p) => p.id === batch.project_id)?.name}</span>

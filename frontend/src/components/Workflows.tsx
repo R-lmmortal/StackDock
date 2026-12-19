@@ -1,4 +1,5 @@
 import React from 'react';
+import { CornerDownLeft, Search } from 'lucide-react';
 import {
   api,
   type Project,
@@ -6,7 +7,7 @@ import {
   type ServiceRuntimeSnapshot,
   type Workflow,
 } from '../api';
-import { Button, inputClass, selectClass, SlideDrawer } from './UiPrimitives';
+import { Button, Kbd, selectClass, ServiceIconBadge, SlideDrawer } from './UiPrimitives';
 import { searchServices } from '../utils/workflows';
 import { useI18n } from '../i18n';
 
@@ -31,60 +32,124 @@ export function ServiceSearch(props: Props) {
   const [index, setIndex] = React.useState(0);
   const labels = Object.fromEntries(props.projects.map((p) => [p.id, p.name]));
   const matches = searchServices(props.services, query, labels);
+
   React.useEffect(() => {
     document.getElementById('search-hit-' + index)?.scrollIntoView({ block: 'nearest' });
   }, [index]);
+
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') props.close();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [props]);
+
   return (
-    <SlideDrawer
-      open
-      onClose={props.close}
-      title={t('search.title')}
-      subtitle={t('search.subtitle')}
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[13vh]"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('search.title')}
     >
-      <input
-        className={inputClass}
-        autoFocus
-        placeholder={t('search.placeholder')}
-        value={query}
-        onChange={(e) => {
-          setQuery(e.target.value);
-          setIndex(0);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && matches[index]) props.jump(matches[index].id);
-          if (e.key === 'ArrowDown') {
-            e.preventDefault();
-            setIndex((i) => Math.min(i + 1, Math.max(0, matches.length - 1)));
-          }
-          if (e.key === 'ArrowUp') {
-            e.preventDefault();
-            setIndex((i) => Math.max(i - 1, 0));
-          }
-        }}
+      <div
+        onClick={props.close}
+        aria-hidden="true"
+        className="fixed inset-0 bg-black/32 backdrop-blur-[3px]"
       />
-      <div className="mt-3 space-y-1">
-        {!matches.length && <p className="p-3 text-sm text-[var(--ds-fg-3)]">{t('search.empty')}</p>}
-        {matches.map((s, i) => (
-          <button
-            key={s.id}
-            id={'search-hit-' + i}
-            onClick={() => props.jump(s.id)}
-            className={
-              'flex w-full items-center gap-3 rounded-md p-3 text-left hover:bg-[var(--ds-hover)] ' +
-              (i === index ? 'bg-[var(--ds-hover)]' : '')
-            }
-          >
-            <span className="min-w-0 flex-1">
-              <strong className="block truncate text-sm">{s.name}</strong>
-              <span className="block truncate text-xs text-[var(--ds-fg-3)]">
-                {labels[s.project_id]} · {s.module_name || s.kind}
-              </span>
-            </span>
-            <span className="font-mono-code text-xs">{s.expected_port}</span>
-          </button>
-        ))}
+      <div
+        style={{ boxShadow: 'var(--ds-palette-shadow)' }}
+        className="mac-glass animate-palette-in relative z-10 flex w-full max-w-[540px] flex-col overflow-hidden rounded-xl border border-[var(--ds-hairline-strong)]"
+      >
+        <div className="flex items-center gap-3 border-b border-[var(--ds-hairline)] px-4 py-3">
+          <Search className="h-4 w-4 shrink-0 text-[var(--ds-fg-3)]" />
+          <input
+            className="min-w-0 flex-1 bg-transparent text-base text-[var(--ds-fg)] placeholder:text-[var(--ds-fg-3)] focus:outline-none"
+            autoFocus
+            placeholder={t('search.placeholder')}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setIndex(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && matches[index]) props.jump(matches[index].id);
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setIndex((i) => Math.min(i + 1, Math.max(0, matches.length - 1)));
+              }
+              if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setIndex((i) => Math.max(i - 1, 0));
+              }
+            }}
+          />
+          <Kbd>Esc</Kbd>
+        </div>
+
+        <div className="max-h-[360px] overflow-y-auto p-2">
+          {!matches.length && (
+            <p className="px-3 py-8 text-center text-sm text-[var(--ds-fg-3)]">
+              {t('search.empty')}
+            </p>
+          )}
+          <div className="space-y-0.5">
+            {matches.map((s, i) => {
+              const snap = props.snapshots[s.id];
+              const status = snap?.status ?? 'stopped';
+              const activePort = snap?.detected_ports?.[0] ?? s.expected_port;
+              const active = i === index;
+              return (
+                <button
+                  key={s.id}
+                  id={'search-hit-' + i}
+                  type="button"
+                  onMouseEnter={() => setIndex(i)}
+                  onClick={() => props.jump(s.id)}
+                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[var(--ds-accent-soft)] ring-1 ring-inset ring-[var(--ds-accent)]/25'
+                      : '[@media(hover:hover)]:hover:bg-[var(--ds-hover)]'
+                  }`}
+                >
+                  <ServiceIconBadge kind={s.kind} status={status} size="sm" />
+                  <span className="min-w-0 flex-1">
+                    <strong className="block truncate text-sm font-medium text-[var(--ds-fg)]">
+                      {s.name}
+                    </strong>
+                    <span className="block truncate text-xs text-[var(--ds-fg-3)]">
+                      {labels[s.project_id]} · {s.module_name || s.kind}
+                    </span>
+                  </span>
+                  {activePort && (
+                    <span
+                      className={`shrink-0 font-mono-code text-xs tabular-nums ${
+                        snap?.detected_ports?.[0]
+                          ? 'font-medium text-[var(--ds-ok-text)]'
+                          : 'text-[var(--ds-fg-3)]'
+                      }`}
+                    >
+                      :{activePort}
+                    </span>
+                  )}
+                  {active && (
+                    <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-[var(--ds-accent-text)]" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between border-t border-[var(--ds-hairline)] bg-[var(--ds-surface)]/45 px-4 py-2 text-2xs text-[var(--ds-fg-3)]">
+          <span>{t('search.subtitle')}</span>
+          <span className="flex items-center gap-1.5">
+            <Kbd>↑↓</Kbd>
+            <Kbd>↵</Kbd>
+          </span>
+        </div>
       </div>
-    </SlideDrawer>
+    </div>
   );
 }
 

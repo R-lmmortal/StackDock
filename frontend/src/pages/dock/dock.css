@@ -29,7 +29,7 @@
   content: '';
   position: absolute;
   inset: 0 3px;
-  background: var(--ds-accent);
+  background: color-mix(in oklch, var(--ds-accent) 70%, transparent);
 }
 
 #root:has(.dock-split[data-focused='true']) .navigation-rail,
@@ -78,6 +78,7 @@
 }
 
 .service-heading,
+.service-feedback,
 .detail-tabs,
 .detail-scroll {
   padding-inline: clamp(14px, 3cqw, 24px);
@@ -103,7 +104,9 @@
   padding: 5px;
   border-radius: 9px;
   border: 1px solid var(--ds-hairline-strong);
-  background: var(--ds-canvas);
+  background: var(--ds-popover-bg);
+  backdrop-filter: blur(22px) saturate(180%);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
   box-shadow: var(--ds-workspace-shadow);
 }
 
@@ -118,7 +121,7 @@
   }
 }
 
-@container detail (width < 740px) {
+@container detail (width < 600px) {
   .service-actions button[aria-haspopup] {
     width: 32px;
     justify-content: center;

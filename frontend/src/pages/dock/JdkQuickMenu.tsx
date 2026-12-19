@@ -74,7 +74,7 @@ export function JdkQuickMenu({
       {open && (
         <div
           role="listbox"
-          className="shadow-[var(--ds-workspace-shadow)] animate-toast-in absolute right-0 z-40 mt-1.5 w-[230px] max-h-[55vh] overflow-y-auto rounded-lg border border-[var(--ds-hairline-strong)] bg-[var(--ds-canvas)] p-1.5"
+          className="mac-glass shadow-[var(--ds-workspace-shadow)] animate-toast-in absolute right-0 z-40 mt-1.5 w-[230px] max-h-[55vh] overflow-y-auto rounded-lg border border-[var(--ds-hairline-strong)] p-1.5"
         >
           <button
             type="button"

@@ -126,14 +126,14 @@ export function ServiceTree(props: DockState) {
                     </span>
                   </button>
 
-                  <div className="flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-hover:opacity-100">
+                  <div className="flex shrink-0 items-center gap-0.5">
                     {runningCount > 0 ? (
                       <button
                         type="button"
                         onClick={() => handleStopProject(project)}
                         title={t('tree.stopGroup')}
                         aria-label={t('tree.stopGroup')}
-                        className="flex h-6 w-6 items-center justify-center rounded-sm text-[var(--ds-fg-2)] [@media(hover:hover)]:hover:bg-[var(--ds-danger-soft)] [@media(hover:hover)]:hover:text-[var(--ds-danger-text)] cursor-pointer"
+                        className="flex h-6 w-6 items-center justify-center rounded-sm text-[var(--ds-fg-2)] opacity-75 transition-[opacity,background-color,color] group-hover:opacity-100 [@media(hover:hover)]:hover:bg-[var(--ds-danger-soft)] [@media(hover:hover)]:hover:text-[var(--ds-danger-text)] cursor-pointer"
                       >
                         <Square className="h-2.5 w-2.5 fill-current" />
                       </button>
@@ -143,38 +143,40 @@ export function ServiceTree(props: DockState) {
                         onClick={() => handleStartProject(project)}
                         title={t('tree.startGroup')}
                         aria-label={t('tree.startGroup')}
-                        className="flex h-6 w-6 items-center justify-center rounded-sm text-[var(--ds-ok-text)] [@media(hover:hover)]:hover:bg-[var(--ds-ok-soft)] cursor-pointer"
+                        className="flex h-6 w-6 items-center justify-center rounded-sm text-[var(--ds-ok-text)] opacity-75 transition-[opacity,background-color] group-hover:opacity-100 [@media(hover:hover)]:hover:bg-[var(--ds-ok-soft)] cursor-pointer"
                       >
                         <Play className="h-3 w-3 fill-current" />
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => onOpenImport(project.id)}
-                      title={t('tree.rescanProjectTitle')}
-                      aria-label={t('tree.rescanProjectAria')}
-                      className="flex h-6 w-6 items-center justify-center rounded-sm text-[var(--ds-fg-3)] [@media(hover:hover)]:hover:bg-[var(--ds-hover)] [@media(hover:hover)]:hover:text-[var(--ds-fg)] cursor-pointer"
-                    >
-                      <RefreshCw className="h-3 w-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpenNewService(project.id)}
-                      title={t('tree.addServiceTitle')}
-                      aria-label={t('tree.addServiceAria')}
-                      className="flex h-6 w-6 items-center justify-center rounded-sm text-[var(--ds-fg-3)] [@media(hover:hover)]:hover:bg-[var(--ds-hover)] [@media(hover:hover)]:hover:text-[var(--ds-fg)] cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpenEditProject(project)}
-                      title={t('tree.editProjectTitle')}
-                      aria-label={t('tree.editProjectAria')}
-                      className="flex h-6 w-6 items-center justify-center rounded-sm text-[var(--ds-fg-3)] [@media(hover:hover)]:hover:bg-[var(--ds-hover)] [@media(hover:hover)]:hover:text-[var(--ds-fg)] cursor-pointer"
-                    >
-                      <Settings2 className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="hidden items-center gap-0.5 group-hover:flex group-focus-within:flex">
+                      <button
+                        type="button"
+                        onClick={() => onOpenImport(project.id)}
+                        title={t('tree.rescanProjectTitle')}
+                        aria-label={t('tree.rescanProjectAria')}
+                        className="flex h-6 w-6 items-center justify-center rounded-sm text-[var(--ds-fg-3)] [@media(hover:hover)]:hover:bg-[var(--ds-hover)] [@media(hover:hover)]:hover:text-[var(--ds-fg)] cursor-pointer"
+                      >
+                        <RefreshCw className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenNewService(project.id)}
+                        title={t('tree.addServiceTitle')}
+                        aria-label={t('tree.addServiceAria')}
+                        className="flex h-6 w-6 items-center justify-center rounded-sm text-[var(--ds-fg-3)] [@media(hover:hover)]:hover:bg-[var(--ds-hover)] [@media(hover:hover)]:hover:text-[var(--ds-fg)] cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenEditProject(project)}
+                        title={t('tree.editProjectTitle')}
+                        aria-label={t('tree.editProjectAria')}
+                        className="flex h-6 w-6 items-center justify-center rounded-sm text-[var(--ds-fg-3)] [@media(hover:hover)]:hover:bg-[var(--ds-hover)] [@media(hover:hover)]:hover:text-[var(--ds-fg)] cursor-pointer"
+                      >
+                        <Settings2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
 

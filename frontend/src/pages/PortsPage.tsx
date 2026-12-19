@@ -214,7 +214,7 @@ export function PortsPage({
           </div>
         ) : (
           <table className="w-full min-w-[680px] border-collapse text-left text-sm">
-            <thead className="sticky top-0 z-10 bg-[var(--ds-canvas)]">
+            <thead className="mac-glass sticky top-0 z-10">
               <tr className="border-b border-[var(--ds-hairline)] text-2xs font-medium text-[var(--ds-fg-3)]">
                 <th className="py-2.5 pl-6 pr-3 font-medium">{t('ports.colPort')}</th>
                 <th className="px-3 py-2.5 font-medium">{t('ports.colAddr')}</th>

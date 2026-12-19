@@ -319,7 +319,7 @@ export function OverviewPage({
                   return (
                     <div
                       key={proj.id}
-                      className="flex flex-col justify-between overflow-hidden rounded-lg border border-[var(--ds-hairline)] bg-[var(--ds-surface)]/35"
+                      className="shadow-[var(--ds-card-shadow)] flex flex-col justify-between overflow-hidden rounded-xl border border-[var(--ds-hairline)] bg-[var(--ds-card-bg)]"
                     >
                       {/* Clean Project Header */}
                       <div className="flex items-start justify-between gap-3 border-b border-[var(--ds-hairline)] px-4 py-3">
@@ -482,17 +482,17 @@ export function OverviewPage({
             )}
           </div>
 
-          <div className="flex-1 px-5 pb-5 lg:overflow-y-auto">
+          <div className="flex-1 px-4 pb-5 lg:overflow-y-auto">
             {logs.length === 0 ? (
-              <p className="text-xs text-[var(--ds-fg-3)]">
+              <p className="px-1 text-xs text-[var(--ds-fg-3)]">
                 {t('overview.activityEmpty')}
               </p>
             ) : (
-              <div className="space-y-2.5">
+              <div className="divide-y divide-[var(--ds-hairline)] rounded-xl border border-[var(--ds-hairline)] bg-[var(--ds-canvas)]/75">
                 {logs.map((log) => (
                   <div
                     key={log.id}
-                    className="rounded-md bg-[var(--ds-canvas)]/75 px-3 py-2.5 ring-1 ring-inset ring-[var(--ds-hairline)]"
+                    className="px-3.5 py-2.5 transition-colors [@media(hover:hover)]:hover:bg-[var(--ds-hover)]"
                   >
                     <div className="flex items-center justify-between gap-2 text-2xs text-[var(--ds-fg-3)]">
                       <span className="flex items-center gap-1.5 font-mono-code uppercase">
