@@ -307,6 +307,8 @@ pub struct ServiceMonitorData {
     pub service_id: String,
     pub snapshot: ServiceRuntimeSnapshot,
     pub history: Vec<ServiceTelemetryPoint>,
+    #[serde(default)]
+    pub health_history: Vec<HealthSample>,
     pub processes: Vec<ServiceProcessDetail>,
     pub ports: Vec<PortEntry>,
     pub log_stats: ServiceLogStats,

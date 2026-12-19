@@ -2,12 +2,16 @@
 
 ## 未发布 · Unreleased
 
+- 在「项目编排 → 启动预检」查看项目或启动集合的启动顺序、自动加入的依赖和就绪条件。手动运行预检可发现目录、工具链、凭据、端口占用及重复端口问题。
+- 在「运行总览」查看最近未通过检查的服务。服务的「监控」页可回看最近 60 次健康检查、成功率和成功请求的平均延迟。
 - 在设置中启用持续健康检查，查看本机 HTTP 或 TCP 检查的延迟、连续失败次数和恢复状态。可单独开启后台系统通知。
 - 批量启动时显示阶段与等待原因。服务异常退出后，可在服务详情查看本地诊断建议，定位匹配日志并核对已保存配置。
 - 在设置中手动检查 GitHub 正式版，查看发布说明并打开对应发布页。
 
 ### English
 
+- Open Preflight in project workflows to review stages, dependencies and readiness checks for a project or launch set. Run checks to find missing directories, tools or secrets and detect occupied or duplicate ports.
+- Overview highlights services whose latest health check failed. The Monitor tab shows the last 60 checks, their success rate and mean latency for successful checks.
 - Enable recurring local HTTP or TCP checks in Settings to track latency, consecutive failures and recovery. Background notifications have their own switch.
 - Follow batch startup stages and see which readiness check is pending. After a crash, review local suggestions, jump to the matching log line and check the saved configuration.
 - Check GitHub for stable updates on demand, read the notes and open the release page.

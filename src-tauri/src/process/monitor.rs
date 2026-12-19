@@ -9,13 +9,14 @@ impl ProcessManager {
         service: Option<&Service>,
         all_services: &[Service],
     ) -> ServiceMonitorData {
-        let (snapshot, history, active_handle, log_stats, cached_procs) = {
+        let (snapshot, history, health_history, active_handle, log_stats, cached_procs) = {
             let entries = self.entries.lock().unwrap_or_else(|p| p.into_inner());
             if let Some(entry) = entries.get(service_id) {
                 let stats = entry.logs.stats.clone();
                 (
                     entry.snapshot.clone(),
                     entry.telemetry.iter().cloned().collect::<Vec<_>>(),
+                    entry.health_history.iter().cloned().collect(),
                     entry.active.as_ref().map(|a| Arc::clone(&a.handle)),
                     stats,
                     entry.last_processes.clone(),
@@ -23,6 +24,7 @@ impl ProcessManager {
             } else {
                 (
                     ServiceRuntimeSnapshot::stopped(service_id),
+                    Vec::new(),
                     Vec::new(),
                     None,
                     ServiceLogStats::default(),
@@ -96,6 +98,7 @@ impl ProcessManager {
             service_id: service_id.to_string(),
             snapshot,
             history,
+            health_history,
             processes,
             ports,
             log_stats,

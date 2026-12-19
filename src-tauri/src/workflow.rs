@@ -195,6 +195,10 @@ impl Workflow {
         Ok(())
     }
 
+    pub(crate) fn wait_between_tiers(&self, wait_for_port: bool) -> bool {
+        wait_for_port || !self.requires.is_empty() || !self.probes.is_empty()
+    }
+
     fn expand(&self, ids: &[String]) -> HashSet<String> {
         let mut wanted = HashSet::new();
         let mut todo = ids.to_vec();

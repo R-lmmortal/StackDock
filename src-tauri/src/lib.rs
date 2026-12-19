@@ -305,6 +305,7 @@ pub fn run() {
             workflow_commands::save_workflow,
             workflow_commands::run_set,
             workflow_commands::diagnose_service,
+            workflow_commands::get_launch_plan,
             commands::get_overview,
             commands::get_settings,
             commands::update_settings,

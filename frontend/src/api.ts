@@ -281,6 +281,11 @@ export interface HealthSample {
   checked_at: string;
 }
 
+export interface LaunchPlan {
+  ordered: boolean;
+  tiers: Array<Array<{ id: string; dependency: boolean; issues: string[] }>>;
+}
+
 export interface LaunchProgress {
   project_id: string;
   tier: number;
@@ -351,6 +356,7 @@ export interface ServiceMonitorData {
   service_id: string;
   snapshot: ServiceRuntimeSnapshot;
   history: ServiceTelemetryPoint[];
+  health_history: HealthSample[];
   processes: ServiceProcessDetail[];
   ports: PortEntry[];
   log_stats: ServiceLogStats;
@@ -551,6 +557,8 @@ export interface Workflow {
 
 export const api = {
   checkUpdate: () => call<Update>('check_update'),
+  getLaunchPlan: (project: string, name: string | null, check: boolean) =>
+    call<LaunchPlan>('get_launch_plan', { project, name, check }),
   getLaunchProgress: () => call<LaunchProgress[]>('get_launch_progress'),
   getWorkflow: (project: string) => call<Workflow>('get_workflow', { project }),
   saveWorkflow: (project: string, workflow: Workflow) =>

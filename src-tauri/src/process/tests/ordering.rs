@@ -340,6 +340,13 @@ async fn http_readiness_probe_waits_for_2xx_and_rejects_503() {
     assert_eq!(sample.code, Some(200));
     assert_eq!(sample.failures, 0);
     assert!(!sample.unhealthy);
+    let history = pm
+        .get_service_monitor(&svc.id, Some(&svc), &[])
+        .health_history;
+    assert_eq!(
+        history.iter().map(|s| s.code.unwrap()).collect::<Vec<_>>(),
+        [503, 503, 503, 200]
+    );
     server.abort();
     pm.stop_all_blocking();
     assert!(pm.get_snapshot(&svc.id).health.is_none());

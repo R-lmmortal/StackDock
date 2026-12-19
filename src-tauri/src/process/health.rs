@@ -106,6 +106,20 @@ impl HealthSample {
     }
 }
 
+const MAX_HEALTH_SAMPLES: usize = 60;
+
+impl ServiceRuntimeEntry {
+    fn record_health(&mut self, mut sample: HealthSample, threshold: u32) -> bool {
+        let alert = sample.record(self.snapshot.health.as_ref(), threshold);
+        if self.health_history.len() == MAX_HEALTH_SAMPLES {
+            self.health_history.pop_front();
+        }
+        self.health_history.push_back(sample.clone());
+        self.snapshot.health = Some(sample);
+        alert
+    }
+}
+
 impl ProcessManager {
     pub fn health_config(&self) -> HealthConfig {
         *self.health.borrow()
@@ -148,7 +162,10 @@ impl ProcessManager {
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .values_mut()
-            .filter_map(|entry| entry.snapshot.health.take().map(|_| entry.snapshot.clone()))
+            .filter_map(|entry| {
+                entry.health_history.clear();
+                entry.snapshot.health.take().map(|_| entry.snapshot.clone())
+            })
             .collect();
         for snap in changed {
             self.emit_status(&snap);
@@ -212,7 +229,7 @@ impl ProcessManager {
             let Some(result) = tasks.join_next().await else {
                 break;
             };
-            let Ok((target, mut sample)) = result else {
+            let Ok((target, sample)) = result else {
                 continue;
             };
             let (snap, alert) = {
@@ -226,8 +243,7 @@ impl ProcessManager {
                 {
                     continue;
                 }
-                let alert = sample.record(entry.snapshot.health.as_ref(), config.threshold);
-                entry.snapshot.health = Some(sample);
+                let alert = entry.record_health(sample, config.threshold);
                 (entry.snapshot.clone(), alert)
             };
             self.emit_status(&snap);
@@ -270,6 +286,34 @@ mod tests {
         assert!(slow.record(None, 1));
         assert!(!ok.record(Some(&slow), 1));
         assert!(slow.record(Some(&ok), 1));
+    }
+
+    #[test]
+    fn bounded_history_is_cleared_when_disabled() {
+        let pm = ProcessManager::new(500, PathBuf::new());
+        let mut entry = ServiceRuntimeEntry::empty("a", 500);
+        for n in 0..=MAX_HEALTH_SAMPLES {
+            entry.record_health(
+                HealthSample {
+                    port: 8080,
+                    http: false,
+                    code: None,
+                    latency_ms: n as u64,
+                    failures: 0,
+                    unhealthy: false,
+                    reason: None,
+                    checked_at: utc_now_iso(),
+                },
+                3,
+            );
+        }
+        assert_eq!(entry.health_history.len(), MAX_HEALTH_SAMPLES);
+        assert_eq!(entry.health_history.front().unwrap().latency_ms, 1);
+        pm.entries.lock().unwrap().insert("a".into(), entry);
+        pm.clear_health();
+        let entries = pm.entries.lock().unwrap();
+        assert!(entries["a"].health_history.is_empty());
+        assert!(entries["a"].snapshot.health.is_none());
     }
 
     #[test]

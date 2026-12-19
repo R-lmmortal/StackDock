@@ -123,9 +123,7 @@ impl ProcessManager {
             AppError::NotFound(crate::i18n::tr("项目已删除", "Project was deleted").into())
         })?;
         let flow = Workflow::load(batch.db, batch.project)?;
-        let ordered = batch.wait.unwrap_or(project.wait_for_port_ready)
-            || !flow.requires.is_empty()
-            || !flow.probes.is_empty();
+        let ordered = flow.wait_between_tiers(batch.wait.unwrap_or(project.wait_for_port_ready));
         let tiers = flow.tiers(batch.db.list_services(Some(batch.project))?, batch.subset)?;
         let mut results = vec![];
         for (index, tier) in tiers.iter().enumerate() {

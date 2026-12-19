@@ -93,6 +93,7 @@ export const inspection: PreviewHandlers = {
       service_id: sid,
       snapshot: snap,
       history,
+      health_history: [],
       processes: running
         ? [
             {

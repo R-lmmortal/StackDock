@@ -12,6 +12,7 @@ import { useI18n } from '../i18n';
 
 import { Rules } from './WorkflowRules';
 import { Environments } from './Environments';
+import { Preflight } from './Preflight';
 import { Sets } from './LaunchSets';
 type Props = {
   projects: Project[];
@@ -127,11 +128,13 @@ export function WorkflowDrawer(props: Props) {
 type EditProps = Props & { project: string };
 export type SectionProps = EditProps & { flow: Workflow; save: (data: Workflow) => Promise<void> };
 
+type WorkflowTab = 'sets' | 'plan' | 'rules' | 'envs';
+
 function Editor(props: EditProps) {
   const { t } = useI18n();
   const [flow, setFlow] = React.useState<Workflow>();
   const [busy, setBusy] = React.useState(false);
-  const [tab, setTab] = React.useState<'sets' | 'rules' | 'envs'>('sets');
+  const [tab, setTab] = React.useState<WorkflowTab>('sets');
   const { project, toast } = props;
   React.useEffect(() => {
     let live = true;
@@ -159,14 +162,15 @@ function Editor(props: EditProps) {
   }
   if (!flow) return <p className="mt-5 text-sm">{t('workflow.loading')}</p>;
   const section = { ...props, flow, save };
-  const tabs: Array<{ id: 'sets' | 'rules' | 'envs'; label: string }> = [
+  const tabs: Array<{ id: WorkflowTab; label: string }> = [
     { id: 'sets', label: t('workflow.tabSets') },
+    { id: 'plan', label: t('plan.tab') },
     { id: 'rules', label: t('workflow.tabRules') },
     { id: 'envs', label: t('workflow.tabEnvs') },
   ];
   return (
     <fieldset disabled={busy} className="mt-4 space-y-4 text-sm">
-      <div className="flex gap-1 border-b border-[var(--ds-hairline)] pb-3">
+      <div className="flex flex-wrap gap-1 border-b border-[var(--ds-hairline)] pb-3">
         {tabs.map((item) => (
           <Button
             size="sm"
@@ -180,6 +184,8 @@ function Editor(props: EditProps) {
       </div>
       {tab === 'sets' ? (
         <Sets {...section} />
+      ) : tab === 'plan' ? (
+        <Preflight {...section} />
       ) : tab === 'envs' ? (
         <Environments {...section} />
       ) : (

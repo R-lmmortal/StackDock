@@ -22,6 +22,7 @@ import type {
   Toolchain,
 } from '../api';
 import { api } from '../api';
+import { HealthLabel } from '../components/HealthLabel';
 import { ResourceTrendCard } from '../components/ResourceTrendCard';
 import { Button, ServiceIconBadge, StatusDot, Tag } from '../components/UiPrimitives';
 import { formatLocaleClock, useI18n } from '../i18n';
@@ -85,6 +86,9 @@ export function OverviewPage({
   const liveServices = projects.flatMap((p) =>
     services.filter((s) => s.project_id === p.id && isLive(s.id)),
   );
+  const checked = liveServices.filter((s) => snapshots[s.id].health);
+  const failing = checked.filter((s) => snapshots[s.id].health?.failures)
+    .sort((a, b) => Number(snapshots[b.id].health?.unhealthy) - Number(snapshots[a.id].health?.unhealthy));
   const crashedNames = services
     .filter((s) => snapshots[s.id]?.status === 'crashed')
     .map((s) => s.name);
@@ -245,6 +249,25 @@ export function OverviewPage({
           </div>
 
           <div className="flex-1 px-5 pb-5 lg:overflow-y-auto">
+            {checked.length > 0 && (
+              <section className="mb-4 space-y-2 rounded-lg border border-[var(--ds-hairline)] px-4 py-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <strong>{t('history.summary')}</strong>
+                  <span className={failing.length ? 'text-[var(--ds-warn-text)]' : 'text-[var(--ds-ok-text)]'}>
+                    {t('history.coverage', { passed: checked.length - failing.length, total: checked.length })}
+                  </span>
+                </div>
+                {failing.map((svc) => (
+                  <button key={svc.id} type="button" onClick={() => onSelectServiceAndGoDock(svc.id)}
+                    className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-1 rounded-md py-1 text-left hover:bg-[var(--ds-hover)]">
+                    <span className="truncate font-medium">
+                      {projects.find((project) => project.id === svc.project_id)?.name} / {svc.name}
+                    </span>
+                    <HealthLabel sample={snapshots[svc.id].health!} />
+                  </button>
+                ))}
+              </section>
+            )}
             {projects.length === 0 ? (
               <div className="rounded-xl bg-[var(--ds-surface)]/45 p-6 ring-1 ring-inset ring-[var(--ds-hairline)]">
                 <h3 className="text-base font-semibold text-[var(--ds-fg)]">

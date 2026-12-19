@@ -9,7 +9,7 @@ import {
   shortJdkBadge,
   resolveJdkForDisplay,
 } from './labels';
-import { HealthLabel } from './ServiceFeedback';
+import { HealthLabel } from '../../components/HealthLabel';
 import { useI18n } from '../../i18n';
 
 export function ServiceRow({

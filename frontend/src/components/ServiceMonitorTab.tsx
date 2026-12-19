@@ -1,4 +1,5 @@
 import React from 'react';
+import { HealthHistory } from './HealthHistory';
 import {
   Activity,
   AlertTriangle,
@@ -541,6 +542,13 @@ export function ServiceMonitorTab({
             </div>
           </div>
         </div>
+
+        <HealthHistory
+          key={snapshot?.started_at}
+          history={monitor?.snapshot.started_at === snapshot?.started_at ? monitor?.health_history ?? [] : []}
+          current={snapshot?.health}
+          running={isRunning}
+        />
 
         {/* Merged Empty State when stopped without historical samples; Dual Charts otherwise */}
         {showMergedStoppedState ? (

@@ -100,6 +100,7 @@ struct ServiceRuntimeEntry {
     last_run: u64,
     retries_left: u8,
     telemetry: VecDeque<ServiceTelemetryPoint>,
+    health_history: VecDeque<crate::models::HealthSample>,
     last_cpu_sample: Option<(Instant, u64)>,
     last_processes: Vec<ServiceProcessDetail>,
     /// Local ports mentioned in the output, with the first URL seen for each. A service also logs
@@ -117,6 +118,7 @@ impl ServiceRuntimeEntry {
             last_run: 0,
             retries_left: 0,
             telemetry: VecDeque::with_capacity(MAX_TELEMETRY_POINTS),
+            health_history: VecDeque::new(),
             last_cpu_sample: None,
             last_processes: Vec::new(),
             logged_endpoints: Vec::new(),

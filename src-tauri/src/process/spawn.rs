@@ -114,6 +114,7 @@ impl ProcessManager {
                     .min(crate::workflow::MAX_RETRIES);
             }
             entry.telemetry.clear();
+            entry.health_history.clear();
             entry.last_cpu_sample = None;
             entry.last_processes.clear();
             entry.logged_endpoints.clear();
