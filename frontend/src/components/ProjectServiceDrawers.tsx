@@ -60,21 +60,29 @@ export function ProjectDrawer({
   const mavens = React.useMemo(() => toolchains.filter((t) => t.kind === 'maven'), [toolchains]);
   const gradles = React.useMemo(() => toolchains.filter((t) => t.kind === 'gradle'), [toolchains]);
 
+  const editingProjectId = editingProject?.id ?? null;
+  const editingProjectRef = React.useRef(editingProject);
+  editingProjectRef.current = editingProject;
+  const projectServicesRef = React.useRef(projectServices);
+  projectServicesRef.current = projectServices;
+
   React.useEffect(() => {
     if (!open) return;
+    const currentProj = editingProjectRef.current;
+    const currentServices = projectServicesRef.current;
     setNameError('');
     setExportReport(null);
     setRedactSensitive(true);
-    if (editingProject) {
-      setName(editingProject.name);
-      setRootDir(editingProject.root_dir);
-      setDefaultJdkId(editingProject.default_jdk_id ?? '');
-      setDefaultMavenId(editingProject.default_maven_id ?? '');
-      setDefaultGradleId(editingProject.default_gradle_id ?? '');
-      setWaitForPortReady(editingProject.wait_for_port_ready);
-      setNotes(editingProject.notes);
+    if (currentProj) {
+      setName(currentProj.name);
+      setRootDir(currentProj.root_dir);
+      setDefaultJdkId(currentProj.default_jdk_id ?? '');
+      setDefaultMavenId(currentProj.default_maven_id ?? '');
+      setDefaultGradleId(currentProj.default_gradle_id ?? '');
+      setWaitForPortReady(currentProj.wait_for_port_ready);
+      setNotes(currentProj.notes);
       const map: Record<string, number> = {};
-      for (const s of projectServices) {
+      for (const s of currentServices) {
         map[s.id] = s.auto_start_order;
       }
       setOrderMap(map);
@@ -88,7 +96,7 @@ export function ProjectDrawer({
       setOrderMap({});
       setNotes('');
     }
-  }, [open, editingProject, projectServices]);
+  }, [open, editingProjectId]);
 
   const orderedServices = React.useMemo(() => {
     return [...projectServices].sort((a, b) => {

@@ -151,8 +151,14 @@ export function ImportDirectoryDrawer({
     [onToast, t],
   );
 
+  const projectsRef = React.useRef(projects);
+  projectsRef.current = projects;
+  const runRescanRef = React.useRef(runRescan);
+  runRescanRef.current = runRescan;
+
   React.useEffect(() => {
     if (!open) return;
+    const currentProjects = projectsRef.current;
     setScanResult(null);
     setRescanResult(null);
     setSelectedIdx(new Set());
@@ -162,21 +168,21 @@ export function ImportDirectoryDrawer({
     setProjectName('');
     setDefaultJdkId('');
 
-    if (initialProjectId && projects.some((p) => p.id === initialProjectId)) {
-      const proj = projects.find((p) => p.id === initialProjectId);
+    if (initialProjectId && currentProjects.some((p) => p.id === initialProjectId)) {
+      const proj = currentProjects.find((p) => p.id === initialProjectId);
       setTargetMode('existing');
       setExistingProjectId(initialProjectId);
       const root = proj?.root_dir ?? '';
       setDirPath(root);
       if (root.trim()) {
-        void runRescan(initialProjectId, root);
+        void runRescanRef.current(initialProjectId, root);
       }
     } else {
       setTargetMode('new');
-      setExistingProjectId(projects[0]?.id ?? '');
+      setExistingProjectId(currentProjects[0]?.id ?? '');
       setDirPath('');
     }
-  }, [open, initialProjectId, projects, runRescan]);
+  }, [open, initialProjectId]);
 
   const runActiveScan = React.useCallback(
     async (pathToScan: string, mode = targetMode, projId = existingProjectId) => {
