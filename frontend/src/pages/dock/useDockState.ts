@@ -29,6 +29,7 @@ export function useDockState({
   onOpenWorkflow,
   onSelectService,
   onOpenImport,
+  onOpenBundleImport,
   onOpenNewProject,
   onOpenEditProject,
   onOpenNewService,
@@ -48,6 +49,7 @@ export function useDockState({
   onOpenWorkflow: () => void;
   onSelectService: (serviceId: string | null) => void;
   onOpenImport: (projectId?: string | null) => void;
+  onOpenBundleImport: () => void;
   onOpenNewProject: () => void;
   onOpenEditProject: (project: Project) => void;
   onOpenNewService: (projectId?: string | null) => void;
@@ -236,6 +238,7 @@ export function useDockState({
     onOpenWorkflow,
     onSelectService,
     onOpenImport,
+    onOpenBundleImport,
     onOpenNewProject,
     onOpenEditProject,
     onOpenNewService,

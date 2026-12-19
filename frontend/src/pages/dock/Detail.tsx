@@ -3,9 +3,11 @@ import React from 'react';
 import { ArrowDownToLine } from 'lucide-react';
 import { LogViewport } from '../../components/LogViewport';
 import { shortKindLabel } from './labels';
-import { ServiceConfigEditor } from './ServiceConfigEditor';
 import { useI18n } from '../../i18n';
 
+const ServiceConfigEditor = React.lazy(() =>
+  import('./ServiceConfigEditor').then((m) => ({ default: m.ServiceConfigEditor })),
+);
 const ServiceMonitorTab = React.lazy(() =>
   import('../../components/ServiceMonitorTab').then((m) => ({ default: m.ServiceMonitorTab })),
 );

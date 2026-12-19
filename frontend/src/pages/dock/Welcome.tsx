@@ -1,8 +1,14 @@
 import type { DockState } from './useDockState';
-import { ArrowRight, Check, Cpu, FolderPlus, Plus } from 'lucide-react';
+import { ArrowRight, Check, Cpu, FileUp, FolderPlus, Plus } from 'lucide-react';
 import { useI18n } from '../../i18n';
 
-export function Welcome({ onOpenImport, onOpenNewProject, onDetectToolchains, jdks }: DockState) {
+export function Welcome({
+  onOpenImport,
+  onOpenBundleImport,
+  onOpenNewProject,
+  onDetectToolchains,
+  jdks,
+}: DockState) {
   const { t } = useI18n();
   return (
     <>
@@ -108,6 +114,17 @@ export function Welcome({ onOpenImport, onOpenNewProject, onDetectToolchains, jd
                   {t('dock.welcomeManualHint')}
                 </p>
               </div>
+            </button>
+          </div>
+
+          <div className="text-center">
+            <button
+              type="button"
+              onClick={onOpenBundleImport}
+              className="inline-flex items-center gap-1.5 text-xs text-[var(--ds-fg-3)] [@media(hover:hover)]:hover:text-[var(--ds-fg)] transition-colors cursor-pointer"
+            >
+              <FileUp className="h-3.5 w-3.5" />
+              <span>{t('dock.welcomeImportBundle')}</span>
             </button>
           </div>
         </div>

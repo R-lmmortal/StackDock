@@ -3,6 +3,7 @@ import { ServiceRow } from './ServiceRow';
 import {
   ChevronDown,
   ChevronRight,
+  FileUp,
   ListOrdered,
   Play,
   Plus,
@@ -19,6 +20,7 @@ export function ServiceTree(props: DockState) {
   const {
     snapshots,
     onOpenImport,
+    onOpenBundleImport,
     onOpenNewProject,
     onOpenEditProject,
     onOpenNewService,
@@ -55,6 +57,15 @@ export function ServiceTree(props: DockState) {
               </button>
             )}
           </div>
+          <button
+            type="button"
+            onClick={onOpenBundleImport}
+            title={t('tree.importBundleTitle')}
+            aria-label={t('tree.importBundleAria')}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[var(--ds-surface)] text-[var(--ds-fg-2)] ring-1 ring-inset ring-[var(--ds-hairline)] [@media(hover:hover)]:hover:bg-[var(--ds-surface-raised)] [@media(hover:hover)]:hover:text-[var(--ds-fg)] active:scale-95 transition-[transform,background-color,color] duration-150 cursor-pointer"
+          >
+            <FileUp className="h-3.5 w-3.5" />
+          </button>
           <button
             type="button"
             onClick={onOpenNewProject}

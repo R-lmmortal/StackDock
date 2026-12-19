@@ -33,6 +33,7 @@ Windows 通过 [Job Object](../src-tauri/src/process/windows.rs) 管理子进程
 - [JDK 选择](../src-tauri/src/toolchain.rs)依次检查服务覆盖、项目默认、全局默认和系统环境。启动器只为子进程配置 `JAVA_HOME` 和 `PATH`。Python 服务优先查找工作目录或项目根目录下的本地虚拟环境。
 - [应用状态](../src-tauri/src/state.rs)在数据目录打开 `data.db`。[SQLite](../src-tauri/src/db.rs) 使用 WAL，保存项目、服务、工具链、设置、编排和操作记录。可在系统设置查看实际目录，测试时可通过 `STACKDOCK_DATA_DIR` 指定独立目录。
 - 普通环境变量以明文保存在配置中。`{{secret:KEY}}` 在启动时从[凭据存储](../src-tauri/src/secrets.rs)解析。请先检查项目脚本和工具链来源，再向子进程提供凭据。
+- [项目配置包](../src-tauri/src/bundle.rs)支持将单个项目、服务和编排手动导出为使用相对路径与工具链版本提示的 `.stackdock.json`（默认自动脱敏疑似明文敏感变量，保留 `{{secret:KEY}}` 引用），并在其他目录或机器上单事务导入重锚。
 
 ## 窗口与日志
 

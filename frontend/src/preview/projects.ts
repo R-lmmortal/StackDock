@@ -1,4 +1,7 @@
 import type {
+  BundleExportReport,
+  BundleImportPreview,
+  BundleImportResult,
   Project,
   ProjectCreateIn,
   ProjectRescanResult,
@@ -263,5 +266,81 @@ export const projects: PreviewHandlers = {
       })),
       missing: [],
     } satisfies ProjectRescanResult;
+  },
+  export_project_bundle({ args }) {
+    const projectId = String(args?.projectId ?? '');
+    const targetPath = String(args?.targetPath ?? 'project.stackdock.json');
+    const svcs = previewState.services.filter((s) => s.project_id === projectId);
+    const wf = workflows.get(projectId);
+    return {
+      path: targetPath,
+      service_count: svcs.length,
+      set_count: Object.keys(wf?.sets ?? {}).length,
+      env_count: Object.keys(wf?.environments ?? {}).length,
+      redacted_keys: args?.redactSensitive === false ? [] : ['gateway.DB_PASSWORD'],
+      warnings: [],
+    } satisfies BundleExportReport;
+  },
+  preview_project_bundle() {
+    return {
+      schema_version: 1,
+      project_name: 'Demo Imported Stack',
+      notes: 'Exported from StackDock bundle',
+      service_count: 2,
+      set_count: 1,
+      env_count: 1,
+      probe_count: 1,
+      services: [
+        {
+          name: 'gateway',
+          kind: 'java_maven',
+          working_rel: '.',
+          command: 'mvnw.cmd -pl gateway spring-boot:run',
+          expected_port: 8080,
+        },
+        {
+          name: 'admin-web',
+          kind: 'node',
+          working_rel: 'frontend',
+          command: 'pnpm run dev',
+          expected_port: 5173,
+        },
+      ],
+      toolchain_matches: [
+        {
+          target: 'project.jdk',
+          kind: 'jdk',
+          requested: 'Temurin 21 (21.0.4)',
+          matched_name: previewState.toolchains.find((tc) => tc.kind === 'jdk')?.name ?? null,
+        },
+      ],
+      missing_secrets: ['STRIPE_SK'],
+      warnings: [],
+    } satisfies BundleImportPreview;
+  },
+  async import_project_bundle({ args, previewCall }) {
+    const targetRootDir = String(args?.targetRootDir ?? 'E:\\work\\imported');
+    const name = String(args?.projectNameOverride || 'Demo Imported Stack');
+    const project = await previewCall<Project>('create_project', {
+      input: { name, root_dir: targetRootDir },
+    });
+    const svc = await previewCall<Service>('create_service', {
+      input: {
+        project_id: project.id,
+        name: 'gateway',
+        kind: 'java_maven',
+        root_dir: targetRootDir,
+        working_dir: targetRootDir,
+        module_name: 'gateway',
+        command: 'mvnw.cmd -pl gateway spring-boot:run',
+        expected_port: 8080,
+      },
+    });
+    return {
+      project,
+      services: [svc],
+      missing_secrets: ['STRIPE_SK'],
+      warnings: [],
+    } satisfies BundleImportResult;
   },
 };

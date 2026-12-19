@@ -203,6 +203,51 @@ export interface ProjectRescanResult {
   missing: RescanMissingItem[];
 }
 
+export interface BundleExportReport {
+  path: string;
+  service_count: number;
+  set_count: number;
+  env_count: number;
+  redacted_keys: string[];
+  warnings: string[];
+}
+
+export interface BundleToolchainMatch {
+  target: string;
+  kind: string;
+  requested: string;
+  matched_name: string | null;
+}
+
+export interface BundlePreviewService {
+  name: string;
+  kind: ServiceKind;
+  working_rel: string;
+  command: string;
+  expected_port: number | null;
+}
+
+export interface BundleImportPreview {
+  schema_version: number;
+  project_name: string;
+  notes: string;
+  service_count: number;
+  set_count: number;
+  env_count: number;
+  probe_count: number;
+  services: BundlePreviewService[];
+  toolchain_matches: BundleToolchainMatch[];
+  missing_secrets: string[];
+  warnings: string[];
+}
+
+export interface BundleImportResult {
+  project: Project;
+  services: Service[];
+  missing_secrets: string[];
+  warnings: string[];
+}
+
 export interface LogEntry {
   sourceId?: string;
   seq: number;
@@ -495,6 +540,24 @@ export const api = {
       projectId,
       overrideDir: overrideDir ?? null,
     }),
+  exportProjectBundle: (projectId: string, targetPath: string, redactSensitive = true) =>
+    call<BundleExportReport>('export_project_bundle', {
+      projectId,
+      targetPath,
+      redactSensitive,
+    }),
+  previewProjectBundle: (sourcePath: string) =>
+    call<BundleImportPreview>('preview_project_bundle', { sourcePath }),
+  importProjectBundle: (
+    sourcePath: string,
+    targetRootDir: string,
+    projectNameOverride?: string | null,
+  ) =>
+    call<BundleImportResult>('import_project_bundle', {
+      sourcePath,
+      targetRootDir,
+      projectNameOverride: projectNameOverride ?? null,
+    }),
   listServices: (projectId?: string) =>
     call<Service[]>('list_services', projectId ? { projectId } : {}),
   createService: (input: ServiceCreateIn) => call<Service>('create_service', { input }),
@@ -575,6 +638,31 @@ export async function pickSaveLogPath(defaultFileName: string): Promise<string |
       { name: t('api.logFileFilter'), extensions: ['log'] },
       { name: t('api.txtFileFilter'), extensions: ['txt'] },
     ],
+  });
+  return typeof selected === 'string' ? selected : null;
+}
+
+export async function pickSaveBundlePath(defaultFileName: string): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  const selected = await saveDialog({
+    title: t('api.saveBundleTitle'),
+    defaultPath: defaultFileName,
+    filters: [{ name: t('api.bundleFileFilter'), extensions: ['json'] }],
+  });
+  return typeof selected === 'string' ? selected : null;
+}
+
+export async function pickOpenBundlePath(): Promise<string | null> {
+  if (!isTauriRuntime()) {
+    return null;
+  }
+  const selected = await openDialog({
+    directory: false,
+    multiple: false,
+    title: t('api.openBundleTitle'),
+    filters: [{ name: t('api.bundleFileFilter'), extensions: ['json'] }],
   });
   return typeof selected === 'string' ? selected : null;
 }

@@ -1,3 +1,4 @@
+pub mod bundle;
 pub mod commands;
 mod config_guard;
 #[cfg(windows)]
@@ -290,6 +291,9 @@ pub fn run() {
             commands::delete_project,
             commands::scan_directory,
             commands::rescan_project,
+            commands::export_project_bundle,
+            commands::preview_project_bundle,
+            commands::import_project_bundle,
             commands::list_services,
             commands::create_service,
             commands::batch_create_services,

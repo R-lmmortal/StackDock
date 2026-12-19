@@ -1,9 +1,11 @@
 import React from 'react';
-import { ArrowDown, ArrowUp, FolderOpen, ListOrdered } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, FolderOpen, ListOrdered } from 'lucide-react';
 import {
   api,
   isTauriRuntime,
   pickDirectory,
+  pickSaveBundlePath,
+  type BundleExportReport,
   type Project,
   type Service,
   type ServiceKind,
@@ -50,6 +52,9 @@ export function ProjectDrawer({
   const [notes, setNotes] = React.useState('');
   const [nameError, setNameError] = React.useState('');
   const [saving, setSaving] = React.useState(false);
+  const [redactSensitive, setRedactSensitive] = React.useState(true);
+  const [exporting, setExporting] = React.useState(false);
+  const [exportReport, setExportReport] = React.useState<BundleExportReport | null>(null);
 
   const jdks = React.useMemo(() => toolchains.filter((t) => t.kind === 'jdk'), [toolchains]);
   const mavens = React.useMemo(() => toolchains.filter((t) => t.kind === 'maven'), [toolchains]);
@@ -58,6 +63,8 @@ export function ProjectDrawer({
   React.useEffect(() => {
     if (!open) return;
     setNameError('');
+    setExportReport(null);
+    setRedactSensitive(true);
     if (editingProject) {
       setName(editingProject.name);
       setRootDir(editingProject.root_dir);
@@ -145,6 +152,38 @@ export function ProjectDrawer({
       onToast(err instanceof Error ? err.message : t('projectDrawer.saveFailed'), 'error');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleExportBundle() {
+    if (!editingProject) return;
+    const safeName =
+      editingProject.name
+        .trim()
+        .replace(/[<>:"/\\|?*]+/g, '-')
+        .replace(/\s+/g, '-') || 'project';
+    const defaultFile = `${safeName}.stackdock.json`;
+    const targetPath = isTauriRuntime() ? await pickSaveBundlePath(defaultFile) : defaultFile;
+    if (!targetPath) return;
+    setExporting(true);
+    try {
+      const report = await api.exportProjectBundle(editingProject.id, targetPath, redactSensitive);
+      setExportReport(report);
+      onToast(
+        report.redacted_keys.length > 0
+          ? t('projectDrawer.bundleExportedRedactedToast', {
+              count: report.service_count,
+              redacted: report.redacted_keys.length,
+            })
+          : t('projectDrawer.bundleExportedToast', { count: report.service_count }),
+      );
+    } catch (err) {
+      onToast(
+        err instanceof Error ? err.message : t('projectDrawer.bundleExportFailed'),
+        'error',
+      );
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -344,6 +383,56 @@ export function ProjectDrawer({
             className="w-full rounded-sm border border-[var(--ds-hairline-strong)] bg-[var(--ds-input)] p-2.5 text-xs text-[var(--ds-fg)] placeholder:text-[var(--ds-fg-3)] focus:border-[var(--ds-fg-2)] focus:outline-none"
           />
         </FieldLabel>
+
+        {editingProject && (
+          <div className="rounded-xl bg-[var(--ds-surface)]/55 p-4 ring-1 ring-inset ring-[var(--ds-hairline)] space-y-2.5">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-sm font-semibold text-[var(--ds-fg)]">
+                  {t('projectDrawer.bundleTitle')}
+                </div>
+                <p className="mt-0.5 text-xs leading-snug text-[var(--ds-fg-3)]">
+                  {t('projectDrawer.bundleDesc')}
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="xs"
+                variant="secondary"
+                disabled={exporting}
+                onClick={() => void handleExportBundle()}
+              >
+                <Download className="h-3.5 w-3.5" />
+                {exporting
+                  ? t('projectDrawer.bundleExporting')
+                  : t('projectDrawer.bundleExportBtn')}
+              </Button>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-[var(--ds-fg-2)] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={redactSensitive}
+                onChange={(e) => setRedactSensitive(e.target.checked)}
+              />
+              <span>{t('projectDrawer.bundleRedactLabel')}</span>
+            </label>
+            {exportReport &&
+              (exportReport.redacted_keys.length > 0 || exportReport.warnings.length > 0) && (
+                <div className="space-y-1 rounded-md bg-[var(--ds-warn-soft)] px-3 py-2 text-xs text-[var(--ds-warn-text)]">
+                  {exportReport.redacted_keys.length > 0 && (
+                    <div className="font-mono-code text-2xs">
+                      {t('projectDrawer.bundleRedactedSummary', {
+                        keys: exportReport.redacted_keys.join(', '),
+                      })}
+                    </div>
+                  )}
+                  {exportReport.warnings.map((w, idx) => (
+                    <div key={idx}>{w}</div>
+                  ))}
+                </div>
+              )}
+          </div>
+        )}
 
         <div className="flex items-center justify-between gap-2 border-t border-[var(--ds-hairline)] pt-4">
           <div>

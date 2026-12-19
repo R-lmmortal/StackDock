@@ -29,8 +29,18 @@ import {
   type Settings,
   type Toolchain,
 } from './api';
-import { ImportDirectoryDrawer } from './components/ImportDirectoryDrawer';
-import { NewServiceDrawer, ProjectDrawer } from './components/ProjectServiceDrawers';
+const ImportDirectoryDrawer = React.lazy(() =>
+  import('./components/ImportDirectoryDrawer').then((m) => ({ default: m.ImportDirectoryDrawer })),
+);
+const BundleImportDrawer = React.lazy(() =>
+  import('./components/BundleImportDrawer').then((m) => ({ default: m.BundleImportDrawer })),
+);
+const ProjectDrawer = React.lazy(() =>
+  import('./components/ProjectServiceDrawers').then((m) => ({ default: m.ProjectDrawer })),
+);
+const NewServiceDrawer = React.lazy(() =>
+  import('./components/ProjectServiceDrawers').then((m) => ({ default: m.NewServiceDrawer })),
+);
 import { TopBar } from './components/TitleBar';
 import {
   Button,
@@ -201,6 +211,7 @@ export function App() {
   // Drawers
   const [importDrawerOpen, setImportDrawerOpen] = React.useState(false);
   const [importTargetProjectId, setImportTargetProjectId] = React.useState<string | null>(null);
+  const [bundleDrawerOpen, setBundleDrawerOpen] = React.useState(false);
 
   const [projectDrawerOpen, setProjectDrawerOpen] = React.useState(false);
   const [editingProject, setEditingProject] = React.useState<Project | null>(null);
@@ -817,6 +828,7 @@ export function App() {
                     onSelectService={selectService}
                     onOpenWorkflow={() => setPanel('workflow')}
                     onOpenImport={openImportDrawer}
+                    onOpenBundleImport={() => setBundleDrawerOpen(true)}
                     onOpenNewProject={openNewProject}
                     onOpenEditProject={openEditProject}
                     onOpenNewService={openNewService}
@@ -910,49 +922,63 @@ export function App() {
       <React.Suspense fallback={null}>
         {panel === 'workflow' && <WorkflowDrawer {...panelProps} />}
         {panel === 'search' && <ServiceSearch {...panelProps} />}
+        {importDrawerOpen && (
+          <ImportDirectoryDrawer
+            open={importDrawerOpen}
+            projects={projects}
+            jdks={jdks}
+            initialProjectId={importTargetProjectId}
+            onClose={() => setImportDrawerOpen(false)}
+            onImported={(firstServiceId) => {
+              if (firstServiceId) selectService(firstServiceId);
+              setTab('dock');
+            }}
+            onToast={showToast}
+          />
+        )}
+        {bundleDrawerOpen && (
+          <BundleImportDrawer
+            open={bundleDrawerOpen}
+            onClose={() => setBundleDrawerOpen(false)}
+            onImported={(firstServiceId) => {
+              if (firstServiceId) selectService(firstServiceId);
+              setTab('dock');
+            }}
+            onToast={showToast}
+          />
+        )}
+        {projectDrawerOpen && (
+          <ProjectDrawer
+            open={projectDrawerOpen}
+            editingProject={editingProject}
+            projectServices={
+              editingProject ? services.filter((s) => s.project_id === editingProject.id) : []
+            }
+            toolchains={toolchains}
+            onClose={() => {
+              setProjectDrawerOpen(false);
+              setEditingProject(null);
+            }}
+            onSaved={() => {}}
+            onToast={showToast}
+          />
+        )}
+        {newServiceDrawerOpen && (
+          <NewServiceDrawer
+            open={newServiceDrawerOpen}
+            projects={projects}
+            jdks={jdks}
+            initialProjectId={newServiceProjectId}
+            onClose={() => setNewServiceDrawerOpen(false)}
+            onCreated={(sid) => {
+              selectService(sid);
+              setAggregateIds([]);
+              setTab('dock');
+            }}
+            onToast={showToast}
+          />
+        )}
       </React.Suspense>
-      {/* Drawers */}
-      <ImportDirectoryDrawer
-        open={importDrawerOpen}
-        projects={projects}
-        jdks={jdks}
-        initialProjectId={importTargetProjectId}
-        onClose={() => setImportDrawerOpen(false)}
-        onImported={(firstServiceId) => {
-          if (firstServiceId) selectService(firstServiceId);
-          setTab('dock');
-        }}
-        onToast={showToast}
-      />
-
-      <ProjectDrawer
-        open={projectDrawerOpen}
-        editingProject={editingProject}
-        projectServices={
-          editingProject ? services.filter((s) => s.project_id === editingProject.id) : []
-        }
-        toolchains={toolchains}
-        onClose={() => {
-          setProjectDrawerOpen(false);
-          setEditingProject(null);
-        }}
-        onSaved={() => {}}
-        onToast={showToast}
-      />
-
-      <NewServiceDrawer
-        open={newServiceDrawerOpen}
-        projects={projects}
-        jdks={jdks}
-        initialProjectId={newServiceProjectId}
-        onClose={() => setNewServiceDrawerOpen(false)}
-        onCreated={(sid) => {
-          selectService(sid);
-          setAggregateIds([]);
-          setTab('dock');
-        }}
-        onToast={showToast}
-      />
 
       <SlideDrawer
         open={newSecretOpen}

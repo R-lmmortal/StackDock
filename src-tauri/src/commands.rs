@@ -8,6 +8,7 @@ use tauri::{AppHandle, State};
 use tauri_plugin_autostart::ManagerExt as AutostartManagerExt;
 use tauri_plugin_opener::OpenerExt;
 
+use crate::bundle::{self, BundleExportReport, BundleImportPreview, BundleImportResult};
 use crate::error::{AppError, AppResult};
 use crate::fonts;
 use crate::i18n::{normalize_locale_setting, set_locale_setting, tr};
@@ -386,6 +387,129 @@ pub async fn rescan_project(
     })
     .await
     .map_err(|e| AppError::Internal(crate::tf!("扫描任务异常：{e}", "Scan task failed: {e}")))?
+}
+
+#[tauri::command]
+pub async fn export_project_bundle(
+    state: State<'_, Arc<AppState>>,
+    project_id: String,
+    target_path: String,
+    redact_sensitive: Option<bool>,
+) -> AppResult<BundleExportReport> {
+    let clean_path = target_path.trim().to_string();
+    if clean_path.is_empty() {
+        return Err(AppError::BadRequest(
+            tr("导出文件路径不能为空", "Export file path cannot be empty").into(),
+        ));
+    }
+    let shared = state.inner().clone();
+    let pid = project_id.clone();
+    let redact = redact_sensitive.unwrap_or(true);
+    let path_buf = PathBuf::from(&clean_path);
+    let report = tokio::task::spawn_blocking(move || {
+        bundle::export_project_bundle(&shared.db, &pid, &path_buf, redact)
+    })
+    .await
+    .map_err(|e| {
+        AppError::Internal(crate::tf!(
+            "导出配置包任务异常：{e}",
+            "Bundle export task failed: {e}"
+        ))
+    })??;
+    let proj_name = state
+        .db
+        .get_project(&project_id)?
+        .map(|p| p.name)
+        .unwrap_or(project_id);
+    state.db.record_activity(
+        "info",
+        "project",
+        &crate::tf!(
+            "已导出项目「{proj_name}」配置包（{} 个服务）至 {clean_path}",
+            "Exported bundle for \"{proj_name}\" ({} service(s)) to {clean_path}",
+            report.service_count
+        ),
+    );
+    Ok(report)
+}
+
+#[tauri::command]
+pub async fn preview_project_bundle(
+    state: State<'_, Arc<AppState>>,
+    source_path: String,
+) -> AppResult<BundleImportPreview> {
+    let clean_path = source_path.trim().to_string();
+    if clean_path.is_empty() {
+        return Err(AppError::BadRequest(
+            tr("配置包文件路径不能为空", "Bundle file path cannot be empty").into(),
+        ));
+    }
+    let shared = state.inner().clone();
+    let path_buf = PathBuf::from(&clean_path);
+    tokio::task::spawn_blocking(move || {
+        bundle::preview_project_bundle(&shared.db, shared.secrets.as_ref(), &path_buf)
+    })
+    .await
+    .map_err(|e| {
+        AppError::Internal(crate::tf!(
+            "解析配置包任务异常：{e}",
+            "Bundle preview task failed: {e}"
+        ))
+    })?
+}
+
+#[tauri::command]
+pub async fn import_project_bundle(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    source_path: String,
+    target_root_dir: String,
+    project_name_override: Option<String>,
+) -> AppResult<BundleImportResult> {
+    let clean_src = source_path.trim().to_string();
+    let clean_root = target_root_dir.trim().to_string();
+    if clean_src.is_empty() || clean_root.is_empty() {
+        return Err(AppError::BadRequest(
+            tr(
+                "请同时选择配置包文件和目标项目根目录",
+                "Please choose both a bundle file and a target project root directory",
+            )
+            .into(),
+        ));
+    }
+    let shared = state.inner().clone();
+    let src_buf = PathBuf::from(&clean_src);
+    let root_buf = PathBuf::from(&clean_root);
+    let result = tokio::task::spawn_blocking(move || {
+        bundle::import_project_bundle(
+            &shared.db,
+            shared.secrets.as_ref(),
+            &src_buf,
+            &root_buf,
+            project_name_override.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| {
+        AppError::Internal(crate::tf!(
+            "导入配置包任务异常：{e}",
+            "Bundle import task failed: {e}"
+        ))
+    })??;
+
+    crate::tray::refresh_menu(&app, &state);
+    state.db.record_activity(
+        "info",
+        "project",
+        &crate::tf!(
+            "已从配置包导入项目「{}」（{} 个服务）",
+            "Imported project \"{}\" ({} service(s)) from bundle",
+            result.project.name,
+            result.services.len()
+        ),
+    );
+    state.emit("state-changed", json!({ "kind": "projects" }));
+    Ok(result)
 }
 
 #[tauri::command]
