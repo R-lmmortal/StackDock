@@ -23,13 +23,25 @@ pub fn strip_ansi(input: &str) -> String {
 
 pub fn classify_log_level(stream: &str, plain_text: &str) -> &'static str {
     if stream == "system" {
-        if plain_text.contains("失败")
+        let lower = plain_text.to_ascii_lowercase();
+        if plain_text.contains('✖')
+            || plain_text.contains("失败")
             || plain_text.contains("异常")
-            || plain_text.contains("ERROR")
+            || lower.contains("error")
+            || lower.contains("failed")
+            || lower.contains("crashed")
         {
             return "error";
         }
-        if plain_text.contains("警告") || plain_text.contains("终止") {
+        if plain_text.contains('⚠')
+            || plain_text.contains("警告")
+            || plain_text.contains("终止")
+            || lower.contains("warn")
+            || lower.contains("timed out")
+            || lower.contains("timeout")
+            || lower.contains("terminated")
+            || lower.contains("cancelled")
+        {
             return "warn";
         }
         return "info";

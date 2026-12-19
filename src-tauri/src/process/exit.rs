@@ -33,7 +33,7 @@ impl ExitMonitor {
             let _ = exit_tx.send(exit_code);
             let mut chain_after = chain_after.filter(|_| exit_code == Some(0));
 
-            let final_snap = {
+            let (final_snap, old_active) = {
                 let mut entries = pm.entries.lock().unwrap_or_else(|p| p.into_inner());
                 let Some(entry) = entries.get_mut(&sid) else {
                     return;
@@ -47,16 +47,18 @@ impl ExitMonitor {
                     return;
                 }
                 let was_stopping = entry.snapshot.status == "stopping";
-                if !was_stopping
-                    && exit_code != Some(0)
-                    && entry.retries_left > 0
-                    && retry.is_some()
-                {
+                if was_stopping {
+                    // `stop_service` owns waiting for child processes to finish cleanup and
+                    // finalizing `active` / `stopped` status so nothing can respawn prematurely.
+                    entry.snapshot.exit_code = exit_code;
+                    return;
+                }
+                if exit_code != Some(0) && entry.retries_left > 0 && retry.is_some() {
                     entry.retries_left -= 1;
                     chain_after = retry;
                 }
-                let continues = chain_after.is_some() && !was_stopping;
-                entry.active = None;
+                let continues = chain_after.is_some();
+                let old_active = entry.active.take();
                 entry.snapshot.health = None;
                 entry.last_cpu_sample = None;
                 entry.last_processes.clear();
@@ -73,13 +75,14 @@ impl ExitMonitor {
                     // Stay "building" until the main service is spawned just below, so nobody
                     // observes a stopped service in between.
                     "starting".into()
-                } else if was_stopping || exit_code == Some(0) {
+                } else if exit_code == Some(0) {
                     "stopped".into()
                 } else {
                     "crashed".into()
                 };
-                Some((entry.snapshot.clone(), was_stopping))
+                (Some((entry.snapshot.clone(), was_stopping)), old_active)
             };
+            drop(old_active);
 
             if let Some((snap, was_stopping)) = final_snap {
                 // Chain stage 2: if stage-1 build succeeded and wasn't cancelled, launch main service!

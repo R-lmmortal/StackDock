@@ -1,7 +1,7 @@
 use std::ffi::c_void;
 use std::mem::{offset_of, size_of, zeroed};
 use std::ptr;
-use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::Mutex;
 
 use crate::models::ServiceProcessDetail;
 use tokio::process::{Child, Command};
@@ -73,7 +73,7 @@ fn resume_suspended_process(pid: u32) -> bool {
 }
 
 pub struct ProcessTreeHandle {
-    job: AtomicIsize,
+    job: Mutex<isize>,
     pid: u32,
 }
 
@@ -130,7 +130,7 @@ impl ProcessTreeHandle {
 
             // From here on, dropping `tree` terminates the job.
             let tree = Self {
-                job: AtomicIsize::new(job as isize),
+                job: Mutex::new(job as isize),
                 pid,
             };
             if !resume_suspended_process(pid) {
@@ -150,7 +150,8 @@ impl ProcessTreeHandle {
     }
 
     pub fn is_tree_alive(&self) -> bool {
-        let raw = self.job.load(Ordering::Acquire);
+        let guard = self.job.lock().unwrap_or_else(|p| p.into_inner());
+        let raw = *guard;
         if raw == 0 {
             return false;
         }
@@ -168,7 +169,8 @@ impl ProcessTreeHandle {
     }
 
     pub fn list_pids(&self) -> Vec<u32> {
-        let raw = self.job.load(Ordering::Acquire);
+        let guard = self.job.lock().unwrap_or_else(|p| p.into_inner());
+        let raw = *guard;
         if raw == 0 {
             return Vec::new();
         }
@@ -194,13 +196,10 @@ impl ProcessTreeHandle {
                 let count = ((*info).NumberOfProcessIdsInList as usize).min(MAX_SLOTS);
                 let list_ptr = (buf.as_ptr() as *const u8).add(header_bytes) as *const usize;
                 let slice = std::slice::from_raw_parts(list_ptr, count);
-                let pids: Vec<u32> = slice
+                return slice
                     .iter()
                     .filter_map(|&p| u32::try_from(p).ok().filter(|&v| v > 0))
                     .collect();
-                if !pids.is_empty() {
-                    return pids;
-                }
             }
         }
         if self.pid > 0 {
@@ -275,7 +274,8 @@ impl ProcessTreeHandle {
     }
 
     pub fn terminate_tree(&self) {
-        let raw = self.job.swap(0, Ordering::AcqRel);
+        let mut guard = self.job.lock().unwrap_or_else(|p| p.into_inner());
+        let raw = std::mem::replace(&mut *guard, 0);
         if raw != 0 {
             unsafe {
                 let h = raw as HANDLE;

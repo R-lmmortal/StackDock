@@ -418,7 +418,19 @@ mod platform {
     }
 
     pub fn terminate_pid_force(pid: u32) -> AppResult<()> {
-        let rc = unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
+        let raw_pid = libc::pid_t::try_from(pid).map_err(|_| {
+            AppError::BadRequest(crate::tf!("无效进程 PID：{pid}", "Invalid PID: {pid}"))
+        })?;
+        if raw_pid <= 1 {
+            return Err(AppError::BadRequest(
+                crate::i18n::tr(
+                    "禁止终止操作系统核心进程（PID 0 / PID 1）",
+                    "Cannot terminate critical OS process (PID 0 / PID 1)",
+                )
+                .into(),
+            ));
+        }
+        let rc = unsafe { libc::kill(raw_pid, libc::SIGKILL) };
         if rc == 0 {
             return Ok(());
         }
@@ -491,7 +503,19 @@ mod platform {
     }
 
     pub fn terminate_pid_force(pid: u32) -> AppResult<()> {
-        let rc = unsafe { libc::kill(pid as i32, libc::SIGKILL) };
+        let raw_pid = libc::pid_t::try_from(pid).map_err(|_| {
+            AppError::BadRequest(crate::tf!("无效进程 PID：{pid}", "Invalid PID: {pid}"))
+        })?;
+        if raw_pid <= 1 {
+            return Err(AppError::BadRequest(
+                crate::i18n::tr(
+                    "禁止终止操作系统核心进程（PID 0 / PID 1）",
+                    "Cannot terminate critical OS process (PID 0 / PID 1)",
+                )
+                .into(),
+            ));
+        }
+        let rc = unsafe { libc::kill(raw_pid, libc::SIGKILL) };
         if rc == 0 {
             Ok(())
         } else {
@@ -620,6 +644,13 @@ pub fn kill_unmanaged_pid(pid: u32) -> AppResult<()> {
             .into(),
         ));
     }
+    #[cfg(not(windows))]
+    if libc::pid_t::try_from(pid).is_err() {
+        return Err(AppError::BadRequest(crate::tf!(
+            "无效进程 PID：{pid}",
+            "Invalid PID: {pid}"
+        )));
+    }
     if pid == std::process::id() {
         return Err(AppError::BadRequest(
             crate::i18n::tr(
@@ -695,7 +726,11 @@ mod tests {
         #[cfg(windows)]
         assert!(kill_unmanaged_pid(4).is_err());
         #[cfg(not(windows))]
-        assert!(kill_unmanaged_pid(1).is_err());
+        {
+            assert!(kill_unmanaged_pid(1).is_err());
+            assert!(kill_unmanaged_pid(u32::MAX).is_err());
+            assert!(kill_unmanaged_pid((i32::MAX as u32) + 1).is_err());
+        }
         assert!(kill_unmanaged_pid(std::process::id()).is_err());
     }
 }

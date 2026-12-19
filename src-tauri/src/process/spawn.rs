@@ -142,6 +142,7 @@ impl ProcessManager {
                 start_seq,
                 handle: Arc::clone(&tree_handle),
                 exit_rx: Mutex::new(Some(exit_rx)),
+                stop_done: Mutex::new(None),
                 started_at_sys,
                 is_prebuild,
                 gradle_launch_script: (service.kind == "java_gradle").then_some(launch_script),

@@ -82,6 +82,7 @@ struct RunningProcess {
     start_seq: u64,
     handle: Arc<ProcessTreeHandle>,
     exit_rx: Mutex<Option<oneshot::Receiver<Option<i32>>>>,
+    stop_done: Mutex<Option<tokio::sync::watch::Receiver<bool>>>,
     started_at_sys: SystemTime,
     is_prebuild: bool,
     /// Set for Gradle services. Until this file exists, the tree is run by Gradle's daemon, which

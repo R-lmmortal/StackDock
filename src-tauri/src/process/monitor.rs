@@ -59,14 +59,18 @@ impl ProcessManager {
             .collect();
 
         let tcp_latency_ms = probe_port.and_then(|port| {
-            let addr: SocketAddr = ([127, 0, 0, 1], port).into();
-            let t0 = Instant::now();
-            std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(160))
-                .ok()
-                .map(|_| {
+            let addrs = [
+                SocketAddr::from(([127, 0, 0, 1], port)),
+                SocketAddr::from(([0, 0, 0, 0, 0, 0, 0, 1], port)),
+            ];
+            for addr in addrs {
+                let t0 = Instant::now();
+                if std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(160)).is_ok() {
                     let ms = t0.elapsed().as_secs_f64() * 1000.0;
-                    (ms * 10.0).round() / 10.0
-                })
+                    return Some((ms * 10.0).round() / 10.0);
+                }
+            }
+            None
         });
 
         let peak_memory_mb = history

@@ -211,14 +211,14 @@ pub struct ProcessTreeHandle {
 
 impl ProcessTreeHandle {
     pub fn create_and_assign(child: &Child) -> Result<Self, String> {
-        let pid = child.id().unwrap_or(0) as i32;
-        if pid <= 0 {
-            return Err(crate::i18n::tr(
-                "无法获取子进程 PID",
-                "Failed to acquire child process PID",
-            )
-            .into());
-        }
+        let pid = child
+            .id()
+            .and_then(|id| i32::try_from(id).ok())
+            .filter(|&id| id > 0)
+            .ok_or_else(|| {
+                crate::i18n::tr("无法获取子进程 PID", "Failed to acquire child process PID")
+                    .to_string()
+            })?;
         Ok(Self {
             pgid: AtomicI32::new(pid),
         })

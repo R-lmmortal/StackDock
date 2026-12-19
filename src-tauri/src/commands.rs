@@ -686,13 +686,13 @@ pub async fn start_project(
     project_id: String,
     wait_for_ready: Option<bool>,
 ) -> AppResult<Vec<ServiceRuntimeSnapshot>> {
-    let project = state.db.get_project(&project_id)?;
-    let should_wait = wait_for_ready.unwrap_or_else(|| {
-        project
-            .as_ref()
-            .map(|p| p.wait_for_port_ready)
-            .unwrap_or(false)
-    });
+    let project = state
+        .db
+        .get_project(&project_id)?
+        .ok_or_else(|| AppError::NotFound(tr("项目已删除", "Project was deleted").into()))?;
+    let flow = crate::workflow::Workflow::load(&state.db, &project_id)?;
+    let should_wait =
+        flow.wait_between_tiers(wait_for_ready.unwrap_or(project.wait_for_port_ready));
 
     if should_wait {
         // Run sequential wait-for-port-ready orchestration in background so the UI stays responsive
@@ -707,7 +707,7 @@ pub async fn start_project(
                 secrets: &secrets,
                 project: &pid,
                 subset: None,
-                wait: Some(true),
+                wait: wait_for_ready,
             };
             let _ = pm.start_reserved(batch, gen).await;
         });
@@ -767,14 +767,16 @@ pub fn clear_service_logs(state: State<'_, Arc<AppState>>, service_id: String) -
 }
 
 #[tauri::command]
-pub fn watch_logs(
+pub async fn watch_logs(
     state: State<'_, Arc<AppState>>,
     cursors: std::collections::HashMap<String, u64>,
-) {
+) -> AppResult<()> {
     if !cursors.is_empty() {
+        state.processes.ensure_flusher_running();
         state.processes.pause_logs(false);
     }
     state.processes.watch_logs(cursors);
+    Ok(())
 }
 
 #[tauri::command]
