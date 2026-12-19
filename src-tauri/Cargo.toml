@@ -5,7 +5,6 @@ description = "Lightweight local full-stack service dock for Node.js, Java (mult
 authors = ["Venustar-ZL"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Venustar-ZL/StackDock"
-homepage = "https://github.com/Venustar-ZL/StackDock"
 edition = "2021"
 
 [lib]

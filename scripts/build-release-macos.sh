@@ -86,7 +86,7 @@ if [[ ! -x "$TAURI_BIN" ]]; then
   pnpm --dir frontend install --frozen-lockfile
 fi
 
-# Build the macOS .app bundle via Tauri, then package the DMG directly with hdiutil so CI and
+# Build the macOS .app bundle via Tauri, then package the DMG directly so CI and
 # local builds never block on Finder AppleScript Automation prompts.
 (
   # Only submit the final DMG to Apple, using the explicitly requested profile.
@@ -119,12 +119,20 @@ DMG_PATH="$WORK_DIR/$DMG_NAME"
 cp -R "$APP_SRC" "${STAGE_DIR}/${PRODUCT_NAME}.app"
 ln -s /Applications "${STAGE_DIR}/Applications"
 
-hdiutil create \
-  -volname "$PRODUCT_NAME" \
-  -srcfolder "$STAGE_DIR" \
-  -ov \
-  -format UDZO \
-  "$DMG_PATH" >/dev/null
+if diskutil image --help >/dev/null 2>&1; then
+  rm -f "$DMG_PATH"
+  if ! DMG_OUT="$(diskutil image create from --format UDZO --volumeName "$PRODUCT_NAME" "$STAGE_DIR" "$DMG_PATH" 2>&1)"; then
+    echo "$DMG_OUT" >&2
+    exit 1
+  fi
+else
+  hdiutil create \
+    -volname "$PRODUCT_NAME" \
+    -srcfolder "$STAGE_DIR" \
+    -ov \
+    -format UDZO \
+    "$DMG_PATH" >/dev/null
+fi
 
 if [[ "$SIGNING_IDENTITY" == "-" ]]; then
   echo "Local ad hoc build. No Developer ID or Apple notarization."

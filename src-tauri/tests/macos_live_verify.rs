@@ -6,7 +6,7 @@ use std::net::TcpListener;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use stackdock_lib::bundle;
 use stackdock_lib::db::Database;
@@ -390,8 +390,35 @@ srv.listen({web_port}, '127.0.0.1', () => {{
             .expect("ordered full-stack project start should succeed");
         assert_eq!(snaps.len(), 3);
 
-        // Wait briefly for web-ui to open its port too
-        tokio::time::sleep(Duration::from_millis(800)).await;
+        // Wait for the final-tier web-ui (`npm run dev` -> `node server.mjs`) to open its port.
+        let web_deadline = Instant::now() + Duration::from_secs(15);
+        let mut web_ready = false;
+        while Instant::now() < web_deadline {
+            if tokio::net::TcpStream::connect(("127.0.0.1", web_port))
+                .await
+                .is_ok()
+            {
+                web_ready = true;
+                break;
+            }
+            let snap = pm.get_snapshot(&svc_web.id);
+            if matches!(snap.status.as_str(), "stopped" | "crashed") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        if !web_ready {
+            let logs: Vec<String> = pm
+                .get_logs(&svc_web.id, Some(50))
+                .into_iter()
+                .map(|l| format!("[{}] {}", l.stream, l.text))
+                .collect();
+            panic!(
+                "web-ui did not listen on 127.0.0.1:{web_port} in time (status={}); logs:\n{}",
+                pm.get_snapshot(&svc_web.id).status,
+                logs.join("\n")
+            );
+        }
         let metrics = pm.sample_all_memory(Some(&db));
         assert_eq!(metrics.len(), 3);
         let all_svcs = db.list_services(Some(&proj.id)).unwrap();

@@ -79,6 +79,7 @@ TMP_BASE="${TMP_BASE%/}"
 MOUNT_DIR="$(mktemp -d "${TMP_BASE}/stackdock-dmg.XXXXXX")"
 DATA_DIR="$(mktemp -d "${TMP_BASE}/stackdock-data.XXXXXX")"
 APP_PID=""
+ATTACH_DEV=""
 
 cleanup() {
   set +e
@@ -87,7 +88,15 @@ cleanup() {
     wait "$APP_PID" 2>/dev/null || true
   fi
   for _ in 1 2 3; do
-    if hdiutil detach "$MOUNT_DIR" -force >/dev/null 2>&1; then
+    if [[ "$ATTACH_DEV" == /dev/* ]]; then
+      if diskutil eject "$ATTACH_DEV" >/dev/null 2>&1; then
+        break
+      fi
+      diskutil unmount force "$MOUNT_DIR" >/dev/null 2>&1 || true
+      if diskutil eject "$ATTACH_DEV" >/dev/null 2>&1; then
+        break
+      fi
+    elif diskutil eject "$MOUNT_DIR" >/dev/null 2>&1 || hdiutil detach "$MOUNT_DIR" -force >/dev/null 2>&1; then
       break
     fi
     sleep 0.3
@@ -97,7 +106,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
-hdiutil attach "$DMG_PATH" -nobrowse -readonly -mountpoint "$MOUNT_DIR" >/dev/null
+if diskutil image --help >/dev/null 2>&1; then
+  ATTACH_OUT="$(diskutil image attach --nobrowse --readOnly --mountPoint "$MOUNT_DIR" "$DMG_PATH")"
+  ATTACH_DEV="$(printf '%s\n' "$ATTACH_OUT" | awk 'NR == 1 { print $1 }')"
+else
+  hdiutil attach "$DMG_PATH" -nobrowse -readonly -mountpoint "$MOUNT_DIR" >/dev/null
+fi
 APP_BUNDLE="${MOUNT_DIR}/${PRODUCT_NAME}.app"
 APP_BIN="${APP_BUNDLE}/Contents/MacOS/stackdock"
 
