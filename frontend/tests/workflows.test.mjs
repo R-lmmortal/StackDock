@@ -49,6 +49,35 @@ test('项目和端口组合检索', () => {
 test('环境变量保留等号，拒绝重复键', () => {
   assert.equal(parseVars('A=x=y').A, 'x=y');
   assert.throws(() => parseVars('X=a\nx=b'));
+  assert.throws(() => parseVars('1BAD=val'));
+  assert.throws(() => parseVars('NO_EQUALS_LINE'));
+  assert.deepEqual({ ...parseVars('\n  \r\nFOO=bar\r\nEMPTY=\n') }, { FOO: 'bar', EMPTY: '' });
+});
+
+test('跨服务 TraceId 追踪按时间序归并多来源日志并支持空查询', () => {
+  const logs = {
+    a: [
+      { ts: '2026-01-01T10:00:01Z', seq: 1, level: 'info', text: 'traceId=abc-999 start' },
+      { ts: '2026-01-01T10:00:03Z', seq: 2, level: 'error', text: 'traceId=abc-999 failed' },
+    ],
+    b: [
+      { ts: '2026-01-01T10:00:02Z', seq: 1, level: 'info', text: 'traceId=abc-999 db query' },
+      { ts: '2026-01-01T10:00:04Z', seq: 2, level: 'info', text: 'traceId=other' },
+    ],
+  };
+  const traced = aggregateLogs(services, logs, {
+    limit: 10,
+    match: (l) => l.text.toLowerCase().includes('traceid=abc-999'),
+  });
+  assert.deepEqual(
+    traced.map((l) => [l.sourceId, l.seq]),
+    [
+      ['a', 1],
+      ['b', 1],
+      ['a', 2],
+    ],
+  );
+  assert.equal(searchServices(services, '   ', {}).length, 2);
 });
 test('不同来源相同序号的日志按时间排序且不会合并丢行', () => {
   const logs = {

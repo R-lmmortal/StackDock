@@ -27,4 +27,12 @@ test('不误用上一次启动的日志，不把手动停止当作故障', () =>
   assert.equal(diagnoseFailure(logs, 'stopped'), null);
   logs.push(log('✖ 启动失败：缺少凭据 KEY', 4, 'system'));
   assert.deepEqual(diagnoseFailure(logs, 'stopped'), { key: 'secret', seq: 4 });
+  assert.deepEqual(
+    diagnoseFailure([log('✖ Launch failed: Working directory does not exist', 5, 'system')], 'stopped'),
+    { key: 'tool', seq: 5 },
+  );
+  assert.deepEqual(
+    diagnoseFailure([log('OSError: [WinError 10048] Only one usage of each socket address', 6)], 'crashed'),
+    { key: 'port', seq: 6 },
+  );
 });

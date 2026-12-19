@@ -127,6 +127,39 @@ async fn unix_stop_lets_service_run_its_cleanup() {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn unix_concurrent_stop_does_not_abort_graceful_cleanup() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let secrets: Arc<dyn SecretStore> = Arc::new(InMemorySecretStore::new());
+    let pm = ProcessManager::new(500, tmp.path().to_path_buf());
+    let svc = test_service(
+        &db,
+        tmp.path(),
+        "custom",
+        "trap 'sleep 0.3; echo 1 > cleaned.txt; exit 0' TERM; echo 1 > ready.txt; sleep 60 & wait $!",
+        "",
+    );
+
+    pm.start_service(&db, &secrets, &svc.id).await.unwrap();
+    for _ in 0..100 {
+        if tmp.path().join("ready.txt").exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(tmp.path().join("ready.txt").exists());
+
+    let (s1, s2) = tokio::join!(pm.stop_service(&db, &svc.id), pm.stop_service(&db, &svc.id));
+    assert_eq!(s1.unwrap().status, "stopped");
+    assert_eq!(s2.unwrap().status, "stopped");
+    assert!(
+        tmp.path().join("cleaned.txt").exists(),
+        "concurrent stop_service prematurely killed process before SIGTERM cleanup finished"
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn unix_application_exported_by_gradle_is_stopped_cleanly() {
     use std::os::unix::fs::PermissionsExt;
 

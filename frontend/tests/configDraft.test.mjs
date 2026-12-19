@@ -47,3 +47,27 @@ test('刷新保留已编辑字段，合并其他字段，保存结果可成为�
   assert.equal(isDirty(incoming, merged), true);
   assert.equal(isDirty(merged, refreshDraft(incoming, merged, merged)), false);
 });
+
+test('损坏的 env_json 安全降级为空列表，非 Java 类型自动清空 jdk_id 并回退工作目录', () => {
+  const broken = configFields({ ...service, env_json: '{bad json', kind: 'node' });
+  assert.deepEqual(broken.envRows, []);
+  const updated = configUpdate({
+    ...broken,
+    rootDir: ' /app/web ',
+    workingDir: '   ',
+    command: ' pnpm dev ',
+    moduleName: '',
+    preCommand: '',
+    jvmArgs: '',
+    springProfile: '',
+    expectedPort: '5173',
+    autoStartOrder: '2',
+    autoBuildBeforeStart: false,
+    envRows: [{ id: 1, key: '', value: '' }, { id: 2, key: 'NODE_ENV', value: 'development' }],
+  });
+  assert.equal(updated.jdk_id, null);
+  assert.equal(updated.working_dir, '/app/web');
+  assert.equal(updated.expected_port, 5173);
+  assert.equal(updated.auto_start_order, 2);
+  assert.equal(updated.env_json, '{"NODE_ENV":"development"}');
+});

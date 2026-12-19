@@ -299,6 +299,200 @@ fn python_launcher_activates_venv_sets_utf8_and_classifies_uvicorn_stderr() {
     assert_eq!(ports, vec![8000]);
 }
 
+#[test]
+fn classifies_english_and_chinese_system_and_stream_log_levels() {
+    // English & Chinese system failure / warning / info lines
+    assert_eq!(
+        classify_log_level(
+            "system",
+            "✖ Launch failed: Working directory does not exist"
+        ),
+        "error"
+    );
+    assert_eq!(
+        classify_log_level("system", "✖ Service \"api\" crashed (exit=1)"),
+        "error"
+    );
+    assert_eq!(
+        classify_log_level("system", "✖ 启动失败：目录不存在"),
+        "error"
+    );
+    assert_eq!(
+        classify_log_level("system", "⚠ Wait timed out for port 8080"),
+        "warn"
+    );
+    assert_eq!(
+        classify_log_level("system", "■ Service \"api\" stopped"),
+        "info"
+    );
+
+    // Application stdout / stderr levels
+    assert_eq!(
+        classify_log_level("stdout", "2026-01-01 ERROR failed"),
+        "error"
+    );
+    assert_eq!(
+        classify_log_level("stdout", "npm ERR! missing script: dev"),
+        "error"
+    );
+    assert_eq!(
+        classify_log_level("stdout", "Caused by: java.io.IOException"),
+        "error"
+    );
+    assert_eq!(
+        classify_log_level("stdout", "[WARNING] deprecated option"),
+        "warn"
+    );
+    assert_eq!(
+        classify_log_level(
+            "stderr",
+            "Picked up JAVA_TOOL_OPTIONS: -Dfile.encoding=UTF-8"
+        ),
+        "info"
+    );
+    assert_eq!(
+        classify_log_level("stderr", "unstructured stderr notice"),
+        "warn"
+    );
+
+    // IPv6 URL normalization, OSC ANSI stripping, and trailing punctuation cleanup
+    let osc = "\x1b]0;dev server\x07Listening on http://[::1]:5173/api, ready.";
+    assert_eq!(
+        strip_ansi(osc),
+        "Listening on http://[::1]:5173/api, ready."
+    );
+    let (urls, ports) = extract_urls_and_ports(osc);
+    assert_eq!(urls, vec!["http://localhost:5173/api"]);
+    assert_eq!(ports, vec![5173]);
+}
+
+#[test]
+fn prepare_launch_assembles_maven_jar_jdk_secrets_and_handles_malformed_env() {
+    let tmp = tempfile::tempdir().unwrap();
+    let jdk_home = tmp.path().join("jdk-21");
+    fs::create_dir_all(jdk_home.join("bin")).unwrap();
+    let mvn_home = tmp.path().join("maven-3.9");
+    fs::create_dir_all(mvn_home.join("bin")).unwrap();
+
+    let toolchains = vec![
+        Toolchain {
+            id: "jdk21".into(),
+            kind: "jdk".into(),
+            name: "JDK 21".into(),
+            version: "21.0.5".into(),
+            home_path: jdk_home.to_string_lossy().into_owned(),
+            is_default: true,
+            created_at: String::new(),
+            updated_at: String::new(),
+        },
+        Toolchain {
+            id: "mvn39".into(),
+            kind: "maven".into(),
+            name: "Maven 3.9".into(),
+            version: "3.9.9".into(),
+            home_path: mvn_home.to_string_lossy().into_owned(),
+            is_default: true,
+            created_at: String::new(),
+            updated_at: String::new(),
+        },
+    ];
+    let secrets = InMemorySecretStore::new();
+    secrets.set("DB_PASS", "s3cr3t").unwrap();
+
+    let mut svc = Service {
+        id: "s-mvn".into(),
+        project_id: "p1".into(),
+        name: "order-api".into(),
+        kind: "java_maven".into(),
+        root_dir: tmp.path().to_string_lossy().into_owned(),
+        working_dir: tmp.path().to_string_lossy().into_owned(),
+        module_name: "services/order api".into(),
+        command: "\"./my tools/mvnw\" spring-boot:run".into(),
+        pre_command: String::new(),
+        jdk_id: Some("jdk21".into()),
+        jvm_args: "-Xmx512m".into(),
+        spring_profile: "dev".into(),
+        env_json: r#"{"DB_PASS":"{{secret:DB_PASS}}","MISSING":"{{secret:NONE}}","PORT_NUM":8080}"#
+            .into(),
+        expected_port: Some(8080),
+        auto_start_order: 0,
+        auto_build_before_start: false,
+        sort_order: 0,
+        created_at: String::new(),
+        updated_at: String::new(),
+    };
+
+    let launch =
+        prepare_service_launch(&svc, None, &toolchains, &secrets, true, None, tmp.path()).unwrap();
+    let env: HashMap<String, String> = launch.env_overrides.into_iter().collect();
+    assert_eq!(
+        env.get("JAVA_HOME").map(String::as_str),
+        Some(jdk_home.to_string_lossy().as_ref())
+    );
+    assert_eq!(
+        env.get("MAVEN_HOME").map(String::as_str),
+        Some(mvn_home.to_string_lossy().as_ref())
+    );
+    assert_eq!(
+        env.get("SPRING_PROFILES_ACTIVE").map(String::as_str),
+        Some("dev")
+    );
+    assert_eq!(env.get("DB_PASS").map(String::as_str), Some("s3cr3t"));
+    assert_eq!(
+        env.get("MISSING").map(String::as_str),
+        Some("{{secret:NONE}}")
+    );
+    assert_eq!(env.get("PORT_NUM").map(String::as_str), Some("8080"));
+    assert!(launch
+        .command_line
+        .contains("\"-Dspring-boot.run.jvmArguments=-Dfile.encoding=UTF-8 -Xmx512m\""));
+    assert!(launch
+        .command_line
+        .contains("-Dspring-boot.run.profiles=dev"));
+    assert!(env["PATH"].starts_with(&jdk_home.join("bin").to_string_lossy().to_string()));
+
+    // Prebuild must not duplicate -Dfile.encoding=UTF-8 in MAVEN_OPTS
+    let prebuild = prepare_service_launch(
+        &svc,
+        None,
+        &toolchains,
+        &secrets,
+        true,
+        Some("mvn compile"),
+        tmp.path(),
+    )
+    .unwrap();
+    let pre_env: HashMap<String, String> = prebuild.env_overrides.into_iter().collect();
+    assert_eq!(
+        pre_env["MAVEN_OPTS"].matches("-Dfile.encoding=").count(),
+        1,
+        "MAVEN_OPTS must not duplicate -Dfile.encoding: {}",
+        pre_env["MAVEN_OPTS"]
+    );
+
+    // Quoted tool path and spaced module name in derive_build_command
+    assert_eq!(
+        derive_build_command(&svc, "clean").as_deref(),
+        Some("\"./my tools/mvnw\" clean -pl \"services/order api\" -am install -DskipTests")
+    );
+
+    // JAR service with quoted jar name containing spaces + malformed env_json resilience
+    svc.kind = "java_jar".into();
+    svc.command = "java -jar \"my app 1.0.jar\"".into();
+    svc.env_json = "{corrupt".into();
+    let jar_launch =
+        prepare_service_launch(&svc, None, &toolchains, &secrets, true, None, tmp.path()).unwrap();
+    assert!(jar_launch.command_line.contains(
+        "-Dfile.encoding=UTF-8 -Xmx512m -Dspring.profiles.active=dev -jar \"my app 1.0.jar\""
+    ));
+
+    let past = SystemTime::now() - Duration::from_secs(10);
+    fs::write(tmp.path().join("my app 1.0.jar"), b"jar").unwrap();
+    let (stale_kind, stale_reason) = detect_service_staleness(&svc, past).unwrap();
+    assert_eq!(stale_kind, "jar");
+    assert!(stale_reason.contains("my app 1.0.jar"));
+}
+
 mod graceful;
 mod jobs;
 mod limits;
