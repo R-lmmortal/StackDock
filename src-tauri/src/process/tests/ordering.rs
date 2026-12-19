@@ -1,5 +1,12 @@
 use super::*;
-#[cfg(windows)]
+fn sleep_cmd() -> &'static str {
+    if cfg!(windows) {
+        "ping -n 30 127.0.0.1"
+    } else {
+        "sleep 30"
+    }
+}
+
 #[tokio::test]
 async fn ordered_start_stops_when_an_earlier_service_crashes() {
     let tmp = tempfile::tempdir().unwrap();
@@ -12,13 +19,12 @@ async fn ordered_start_stops_when_an_earlier_service_crashes() {
         .local_addr()
         .unwrap()
         .port();
-    let backend = test_service(
-        &db,
-        tmp.path(),
-        "custom",
-        "ping -n 2 127.0.0.1 & exit 3",
-        "",
-    );
+    let crash_cmd = if cfg!(windows) {
+        "ping -n 2 127.0.0.1 & exit 3"
+    } else {
+        "sleep 1; exit 3"
+    };
+    let backend = test_service(&db, tmp.path(), "custom", crash_cmd, "");
     db.update_service(
         &backend.id,
         serde_json::from_value(json!({ "expected_port": port, "auto_start_order": 1 })).unwrap(),
@@ -29,7 +35,7 @@ async fn ordered_start_stops_when_an_earlier_service_crashes() {
         .create_service(
             serde_json::from_value(json!({
                 "project_id": backend.project_id, "name": "web", "kind": "custom",
-                "root_dir": dir, "working_dir": dir, "command": "ping -n 30 127.0.0.1",
+                "root_dir": dir, "working_dir": dir, "command": sleep_cmd(),
                 "auto_start_order": 2,
             }))
             .unwrap(),
@@ -111,7 +117,66 @@ async fn win32_detected_port_is_the_one_the_service_listens_on() {
     );
 }
 
-#[cfg(windows)]
+#[cfg(unix)]
+#[tokio::test]
+async fn unix_detected_port_is_the_one_the_service_listens_on() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let secrets: Arc<dyn SecretStore> = Arc::new(InMemorySecretStore::new());
+    let pm = ProcessManager::new(500, tmp.path().to_path_buf());
+    let backend = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let backend_port = backend.local_addr().unwrap().port();
+    std::fs::write(
+        tmp.path().join("server.mjs"),
+        format!(
+            "import net from 'node:net';\n\
+             import fs from 'node:fs';\n\
+             const srv = net.createServer();\n\
+             srv.listen(0, '127.0.0.1', () => {{\n\
+               const p = srv.address().port;\n\
+               fs.writeFileSync('port.txt', String(p));\n\
+               console.log('proxy http://localhost:{backend_port}/api');\n\
+               console.log(`ready http://localhost:${{p}}/`);\n\
+             }});\n\
+             setTimeout(() => srv.close(), 60000);\n"
+        ),
+    )
+    .unwrap();
+    let svc = test_service(&db, tmp.path(), "custom", "node server.mjs", "");
+
+    pm.start_service(&db, &secrets, &svc.id).await.unwrap();
+    let mut own_port = None;
+    for _ in 0..150 {
+        own_port = std::fs::read_to_string(tmp.path().join("port.txt"))
+            .ok()
+            .and_then(|s| s.trim().parse::<u16>().ok());
+        if own_port.is_some_and(|p| pm.get_snapshot(&svc.id).detected_ports == [p]) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let snap = pm.get_snapshot(&svc.id);
+    let own_port = own_port.expect("server should have started");
+    let second = test_service(&db, tmp.path(), "custom", sleep_cmd(), "");
+    pm.start_service(&db, &secrets, &second.id).await.unwrap();
+    let gen = pm.bump_project_batch_gen(&second.project_id);
+    let conflict = pm
+        .wait_for_tier_ports_ready(
+            &second.project_id,
+            gen,
+            &[(second.id, second.name, Some(own_port), true)],
+            Duration::from_millis(500),
+        )
+        .await;
+    pm.stop_all_blocking();
+    assert!(matches!(conflict, TierWaitOutcome::Conflict(_)));
+    assert_eq!(snap.detected_ports, [own_port]);
+    assert_eq!(
+        snap.detected_urls,
+        [format!("http://localhost:{own_port}/")]
+    );
+}
+
 #[tokio::test]
 async fn foreign_listener_does_not_release_an_ordered_tier() {
     let tmp = tempfile::tempdir().unwrap();
@@ -120,7 +185,7 @@ async fn foreign_listener_does_not_release_an_ordered_tier() {
     let pm = ProcessManager::new(500, tmp.path().into());
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    let svc = test_service(&db, tmp.path(), "custom", "ping -n 30 127.0.0.1", "");
+    let svc = test_service(&db, tmp.path(), "custom", sleep_cmd(), "");
     pm.start_service(&db, &secrets, &svc.id).await.unwrap();
     let gen = pm.bump_project_batch_gen(&svc.project_id);
     let result = pm
@@ -144,7 +209,6 @@ async fn foreign_listener_does_not_release_an_ordered_tier() {
     assert_eq!(allowed, TierWaitOutcome::Ready);
 }
 
-#[cfg(windows)]
 #[tokio::test]
 async fn http_readiness_probe_waits_for_2xx_and_rejects_503() {
     use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
@@ -178,7 +242,7 @@ async fn http_readiness_probe_waits_for_2xx_and_rejects_503() {
         }
     });
 
-    let svc = test_service(&db, tmp.path(), "custom", "ping -n 30 127.0.0.1", "");
+    let svc = test_service(&db, tmp.path(), "custom", sleep_cmd(), "");
     pm.start_service(&db, &secrets, &svc.id).await.unwrap();
     let gen = pm.bump_project_batch_gen(&svc.project_id);
 
@@ -222,7 +286,6 @@ async fn http_readiness_probe_waits_for_2xx_and_rejects_503() {
     assert_eq!(ready, TierWaitOutcome::Ready);
 }
 
-#[cfg(windows)]
 #[tokio::test]
 async fn log_pattern_probe_waits_for_ansi_line_and_ignores_previous_run() {
     let tmp = tempfile::tempdir().unwrap();
@@ -230,7 +293,7 @@ async fn log_pattern_probe_waits_for_ansi_line_and_ignores_previous_run() {
     let secrets: Arc<dyn SecretStore> = Arc::new(InMemorySecretStore::new());
     let pm = ProcessManager::new(500, tmp.path().into());
 
-    let svc = test_service(&db, tmp.path(), "custom", "ping -n 30 127.0.0.1", "");
+    let svc = test_service(&db, tmp.path(), "custom", sleep_cmd(), "");
     let re = Regex::new(r"Worker\s+READY\s+v\d+").unwrap();
 
     // First run: emit readiness line wrapped in ANSI color codes.

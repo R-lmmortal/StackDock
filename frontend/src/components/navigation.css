@@ -3,6 +3,11 @@
   background: var(--ds-shell);
 }
 
+.rail-macos-inset {
+  height: 38px;
+  flex-shrink: 0;
+}
+
 .rail-toggle {
   display: flex;
   align-items: center;
@@ -23,12 +28,12 @@
 .navigation-rail[data-compact='true'] {
   width: 66px;
 
-  > div:first-child {
+  .rail-brand {
     justify-content: center;
     padding: 0;
   }
 
-  > div:first-child > div:last-child,
+  .rail-brand > div:last-child,
   > div:last-of-type,
   nav button > span + span {
     display: none;
@@ -54,4 +59,8 @@
     width: 17px;
     height: 17px;
   }
+}
+
+.navigation-rail[data-macos='true'][data-compact='true'] {
+  width: 78px;
 }

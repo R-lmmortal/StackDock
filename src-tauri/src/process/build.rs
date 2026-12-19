@@ -93,10 +93,16 @@ pub fn derive_build_command(service: &Service, action: &str) -> Option<String> {
                 } else {
                     "-e ."
                 };
+                let py_bin = if cfg!(windows) { "python" } else { "python3" };
+                let pip_cmd = if cfg!(windows) {
+                    "pip"
+                } else {
+                    "python3 -m pip"
+                };
                 match action {
-                    "prebuild" | "refresh_deps" => Some(format!("pip install {target}")),
-                    "clean" => Some(format!("pip install --force-reinstall {target}")),
-                    "package" => Some("python -m build".into()),
+                    "prebuild" | "refresh_deps" => Some(format!("{pip_cmd} install {target}")),
+                    "clean" => Some(format!("{pip_cmd} install --force-reinstall {target}")),
+                    "package" => Some(format!("{py_bin} -m build")),
                     _ => None,
                 }
             }

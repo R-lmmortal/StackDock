@@ -238,7 +238,7 @@ pub fn prepare_service_launch(
                     command_line.push_str(" --no-daemon");
                 }
                 let app_args = split_jvm_args(&jvm_args);
-                let exports_launch = runs_app && cfg!(windows);
+                let exports_launch = runs_app;
                 if exports_launch || (runs_app && !app_args.is_empty()) {
                     let script = ensure_gradle_init_script(support_dir)?;
                     command_line.push_str(&format!(" --init-script \"{}\"", script.display()));
@@ -250,8 +250,13 @@ pub fn prepare_service_launch(
                     // Gradle only builds; the application then runs directly in our process tree.
                     // Without a script, Gradle has already run the application itself.
                     let launch = gradle_launch_script(support_dir, &service.id);
+                    #[cfg(windows)]
                     command_line.push_str(
                         " && if exist \"%STACKDOCK_LAUNCH_SCRIPT%\" call \"%STACKDOCK_LAUNCH_SCRIPT%\"",
+                    );
+                    #[cfg(not(windows))]
+                    command_line.push_str(
+                        " && if [ -f \"$STACKDOCK_LAUNCH_SCRIPT\" ]; then exec /bin/sh \"$STACKDOCK_LAUNCH_SCRIPT\"; fi",
                     );
                     env_map.insert(
                         "STACKDOCK_LAUNCH_SCRIPT".into(),

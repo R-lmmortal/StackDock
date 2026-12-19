@@ -64,6 +64,7 @@ const ToolchainsPage = React.lazy(() =>
   import('./pages/ToolchainsPage').then((m) => ({ default: m.ToolchainsPage })),
 );
 import { applyAppearance, type Appearance } from './utils/appearance';
+import { formatShortcut } from './utils/platform';
 import { normalizeLocaleSetting, useI18n, type LocaleSetting, type MessageKey } from './i18n';
 
 const WorkflowDrawer = React.lazy(() =>
@@ -669,7 +670,7 @@ export function App() {
       <Button
         size="xs"
         variant="ghost"
-        title={t('topbar.searchTitle')}
+        title={t('topbar.searchTitle', { shortcut: formatShortcut('K') })}
         aria-label={t('topbar.searchAria')}
         onClick={() => setPanel('search')}
       >
@@ -707,7 +708,10 @@ export function App() {
 
       {/* Left calm Apple-style matte sidebar */}
       <NavigationRail>
-        <div data-tauri-drag-region className="flex h-11 shrink-0 items-center gap-2.5 px-3.5">
+        <div
+          data-tauri-drag-region
+          className="rail-brand flex h-11 shrink-0 items-center gap-2.5 px-3.5"
+        >
           <BrandGlyph />
           <div data-tauri-drag-region className="min-w-0">
             <div
@@ -730,7 +734,7 @@ export function App() {
                 key={item.key}
                 aria-current={active ? 'page' : undefined}
                 type="button"
-                title={`${label} (Ctrl+${item.shortcut})`}
+                title={`${label} (${formatShortcut(item.shortcut)})`}
                 onClick={() => setTab(item.key)}
                 style={active ? { boxShadow: 'var(--ds-nav-active-shadow)' } : undefined}
                 className={`group flex h-[34px] w-full items-center justify-between rounded-md px-2.5 text-sm font-medium active:scale-[0.98] transition-[transform,background-color,color] duration-150 cursor-pointer ${
@@ -771,7 +775,7 @@ export function App() {
                   : t('sidebar.engineReady')}
               </span>
               <span className="tabular-nums font-mono-code text-2xs text-[var(--ds-fg-3)]">
-                v{overview?.app_version ?? '0.1.0'}
+                v{overview?.app_version ?? '0.2.0'}
               </span>
             </div>
             <div className="mt-1.5 flex items-center justify-between text-2xs text-[var(--ds-fg-3)]">

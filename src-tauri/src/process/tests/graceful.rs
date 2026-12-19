@@ -92,3 +92,88 @@ fn recognizes_only_the_bare_batch_abort_prompt() {
     ));
     assert!(!is_batch_abort_prompt(""));
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn unix_stop_lets_service_run_its_cleanup() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let secrets: Arc<dyn SecretStore> = Arc::new(InMemorySecretStore::new());
+    let pm = ProcessManager::new(500, tmp.path().to_path_buf());
+    let svc = test_service(
+        &db,
+        tmp.path(),
+        "custom",
+        "trap 'echo 1 > cleaned.txt; exit 0' TERM; echo 1 > ready.txt; sleep 60 & wait $!",
+        "",
+    );
+
+    pm.start_service(&db, &secrets, &svc.id).await.unwrap();
+    for _ in 0..100 {
+        if tmp.path().join("ready.txt").exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(tmp.path().join("ready.txt").exists());
+
+    let snap = pm.stop_service(&db, &svc.id).await.unwrap();
+    assert_eq!(snap.status, "stopped");
+    assert!(
+        tmp.path().join("cleaned.txt").exists(),
+        "service was killed without a chance to run its SIGTERM cleanup"
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn unix_application_exported_by_gradle_is_stopped_cleanly() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let secrets: Arc<dyn SecretStore> = Arc::new(InMemorySecretStore::new());
+    let pm = ProcessManager::new(500, tmp.path().join("support dir"));
+    let app_sh = tmp.path().join("app.sh");
+    std::fs::write(
+        &app_sh,
+        "#!/bin/sh\ntrap 'echo 1 > cleaned.txt; exit 0' TERM\necho 1 > ready.txt\nsleep 60 &\nwait $!\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&app_sh, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let gradlew = tmp.path().join("gradlew");
+    std::fs::write(
+        &gradlew,
+        "#!/bin/sh\n\
+         if [ -f \"$STACKDOCK_LAUNCH_SCRIPT\" ]; then echo stale > stale.txt; fi\n\
+         mkdir -p \"$(dirname \"$STACKDOCK_LAUNCH_SCRIPT\")\"\n\
+         printf '#!/bin/sh\\nexec /bin/sh \"%s\"\\n' \"$(pwd)/app.sh\" > \"$STACKDOCK_LAUNCH_SCRIPT\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&gradlew, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let svc = test_service(&db, tmp.path(), "java_gradle", "./gradlew bootRun", "");
+
+    for _ in 0..2 {
+        let _ = std::fs::remove_file(tmp.path().join("ready.txt"));
+        let _ = std::fs::remove_file(tmp.path().join("cleaned.txt"));
+        pm.start_service(&db, &secrets, &svc.id).await.unwrap();
+        for _ in 0..100 {
+            if tmp.path().join("ready.txt").exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert!(tmp.path().join("ready.txt").exists());
+        pm.stop_service(&db, &svc.id).await.unwrap();
+        assert!(
+            tmp.path().join("cleaned.txt").exists(),
+            "application exported by Gradle was killed without running SIGTERM cleanup"
+        );
+    }
+    assert!(
+        !tmp.path().join("stale.txt").exists(),
+        "the previous launch script must be gone before Gradle runs"
+    );
+}

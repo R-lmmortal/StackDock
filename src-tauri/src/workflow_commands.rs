@@ -181,7 +181,10 @@ fn check_tools(
     }
     if matches!(first, "npm" | "pnpm" | "bun" | "yarn")
         && !available(dir, first)
-        && !selected.is_some_and(|t| available(Path::new(&t.home_path), first))
+        && !selected.is_some_and(|t| {
+            let home = Path::new(&t.home_path);
+            available(&home.join("bin"), first) || available(home, first)
+        })
     {
         issues.push(tf!(
             "未找到包管理器 {first}",

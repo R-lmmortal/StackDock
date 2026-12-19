@@ -250,6 +250,18 @@ pub fn python_executable_in_dir(home: &Path) -> Option<PathBuf> {
                 return false;
             }
         }
+        #[cfg(target_os = "macos")]
+        {
+            // Skip Apple's `/usr/bin/python3` shim when Xcode Command Line Tools are not installed,
+            // otherwise executing it triggers an interactive GUI install prompt.
+            if (p == Path::new("/usr/bin/python3") || p == Path::new("/usr/bin/python"))
+                && !Path::new("/Library/Developer/CommandLineTools/usr/bin/python3").is_file()
+                && !Path::new("/Applications/Xcode.app/Contents/Developer/usr/bin/python3")
+                    .is_file()
+            {
+                return false;
+            }
+        }
         true
     })
 }
@@ -262,6 +274,8 @@ fn detect_python_flavor(home_path: &Path) -> Option<&'static str> {
         Some("Conda")
     } else if lower.contains("pyenv") {
         Some("pyenv")
+    } else if lower.contains("/homebrew/") || lower.contains("/cellar/") {
+        Some("Homebrew")
     } else if home_path.join("pyvenv.cfg").is_file() {
         Some("venv")
     } else {
@@ -270,27 +284,60 @@ fn detect_python_flavor(home_path: &Path) -> Option<&'static str> {
 }
 
 fn normalize_home_dir(path: &Path) -> PathBuf {
-    let p = if path.is_file() {
-        path.parent().unwrap_or(path)
+    let resolved_owned;
+    let effective = if path.is_file() {
+        // Keep virtualenv layouts intact (`venv/bin/python3` is a symlink to the base interpreter),
+        // while following package-manager symlinks like `/opt/homebrew/bin/mvn` or `/usr/local/bin/python3`.
+        let parent_dir = path.parent().unwrap_or(path);
+        let grand_parent = parent_dir.parent().unwrap_or(parent_dir);
+        let in_venv =
+            parent_dir.join("pyvenv.cfg").is_file() || grand_parent.join("pyvenv.cfg").is_file();
+        if !in_venv {
+            resolved_owned = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+            resolved_owned.as_path()
+        } else {
+            path
+        }
     } else {
         path
+    };
+
+    let p = if effective.is_file() {
+        effective.parent().unwrap_or(effective)
+    } else {
+        effective
     };
     let is_bin_or_scripts = p
         .file_name()
         .and_then(|n| n.to_str())
         .map(|s| s.eq_ignore_ascii_case("bin") || s.eq_ignore_ascii_case("scripts"))
         .unwrap_or(false);
-    if is_bin_or_scripts {
-        if let Some(parent) = p.parent() {
-            return parent.to_path_buf();
-        }
-    }
-    // macOS JDK bundle Contents/Home
-    let mac_home = p.join("Contents").join("Home");
+    let base = if is_bin_or_scripts {
+        p.parent().unwrap_or(p)
+    } else {
+        p
+    };
+    // macOS JDK bundle Contents/Home (direct or Homebrew libexec/openjdk.jdk/Contents/Home)
+    let mac_home = base.join("Contents").join("Home");
     if mac_home.is_dir() {
         return mac_home;
     }
-    p.to_path_buf()
+    let brew_jdk_home = base
+        .join("libexec")
+        .join("openjdk.jdk")
+        .join("Contents")
+        .join("Home");
+    if brew_jdk_home.is_dir() {
+        return brew_jdk_home;
+    }
+    // Homebrew Maven / Gradle Cellar formulas wrap `libexec/bin/{mvn,gradle}` from `bin/`.
+    let brew_libexec = base.join("libexec");
+    if brew_libexec.join("bin").join("mvn").is_file()
+        || brew_libexec.join("bin").join("gradle").is_file()
+    {
+        return brew_libexec;
+    }
+    base.to_path_buf()
 }
 
 fn read_jdk_release_file(home: &Path) -> (Option<String>, Option<String>) {
@@ -339,6 +386,13 @@ pub fn probe_toolchain_path(kind: &str, raw_path: &Path) -> Option<ToolchainUpse
 
     match kind {
         "jdk" => {
+            #[cfg(target_os = "macos")]
+            {
+                // `/usr/bin/java` is Apple's stub launcher, not a real JDK installation.
+                if home == Path::new("/usr") {
+                    return None;
+                }
+            }
             #[cfg(windows)]
             let java_bin = home.join("bin").join("java.exe");
             #[cfg(not(windows))]
@@ -555,6 +609,105 @@ fn dedup_key(kind: &str, home_path: &str) -> String {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn push_matching_subdirs(
+    parent: &Path,
+    prefix: &str,
+    suffix: Option<&str>,
+    out: &mut Vec<PathBuf>,
+) {
+    let Ok(entries) = fs::read_dir(parent) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+        if !name.starts_with(prefix) {
+            continue;
+        }
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        if let Some(suf) = suffix {
+            let sub = path.join(suf);
+            if sub.is_dir() {
+                out.push(sub);
+            }
+        } else {
+            out.push(path);
+        }
+    }
+}
+
+/// Hydrates the process `PATH` when StackDock is launched as a macOS `.app` bundle from Finder/Dock,
+/// where launchd provides only `/usr/bin:/bin:/usr/sbin:/sbin`.
+/// Must be called early during startup before spawning background worker threads.
+#[cfg(target_os = "macos")]
+pub fn hydrate_macos_login_path() {
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    let mut seen: HashSet<PathBuf> = HashSet::new();
+    let mut push_unique = |dir: PathBuf| {
+        if !dir.as_os_str().is_empty() && dir.is_dir() && seen.insert(dir.clone()) {
+            dirs.push(dir);
+        }
+    };
+
+    if let Some(existing) = env::var_os("PATH") {
+        for dir in env::split_paths(&existing) {
+            push_unique(dir);
+        }
+    }
+
+    // Read login-shell PATH non-interactively so `.zprofile` / `.bash_profile` / `/etc/paths.d`
+    // take effect without risking interactive-prompt hangs.
+    let shell = env::var("SHELL")
+        .ok()
+        .filter(|s| !s.trim().is_empty() && Path::new(s).is_file())
+        .unwrap_or_else(|| "/bin/zsh".to_string());
+    if let Some(raw_path) =
+        run_hidden_command(Path::new(&shell), &["-l", "-c", "printf '%s' \"$PATH\""])
+    {
+        let trimmed = raw_path.trim();
+        if !trimmed.is_empty() {
+            for dir in env::split_paths(trimmed) {
+                push_unique(dir);
+            }
+        }
+    }
+
+    for sys_dir in [
+        "/opt/homebrew/bin",
+        "/opt/homebrew/sbin",
+        "/usr/local/bin",
+        "/usr/local/sbin",
+    ] {
+        push_unique(PathBuf::from(sys_dir));
+    }
+
+    if let Some(user_dirs) = directories::UserDirs::new() {
+        let home = user_dirs.home_dir();
+        for rel in [
+            "Library/pnpm",
+            ".local/bin",
+            ".cargo/bin",
+            ".bun/bin",
+            ".volta/bin",
+            ".pyenv/shims",
+            ".asdf/shims",
+            ".local/share/mise/shims",
+            ".sdkman/candidates/java/current/bin",
+            ".sdkman/candidates/maven/current/bin",
+            ".sdkman/candidates/gradle/current/bin",
+        ] {
+            push_unique(home.join(rel));
+        }
+    }
+
+    if let Ok(joined) = env::join_paths(&dirs) {
+        env::set_var("PATH", joined);
+    }
+}
+
 /// Scans standard system locations, environment variables, PATH, and JetBrains `.jdks`
 /// to auto-discover locally installed JDK / Maven / Gradle / Node toolchains.
 pub fn detect_local_toolchains() -> Vec<ToolchainUpsertIn> {
@@ -631,12 +784,48 @@ pub fn detect_local_toolchains() -> Vec<ToolchainUpsertIn> {
         if let Some(ref home) = user_home {
             push_subdirs(&home.join(".jdks"), &mut jdk_candidates);
             push_subdirs(&home.join(".sdkman/candidates/java"), &mut jdk_candidates);
+            push_subdirs(
+                &home.join(".local/share/mise/installs/java"),
+                &mut jdk_candidates,
+            );
+            push_subdirs(&home.join(".asdf/installs/java"), &mut jdk_candidates);
+            push_subdirs(&home.join(".jabba/jdk"), &mut jdk_candidates);
+            #[cfg(target_os = "macos")]
+            push_subdirs(
+                &home.join("Library/Java/JavaVirtualMachines"),
+                &mut jdk_candidates,
+            );
         }
-        push_subdirs(
-            Path::new("/Library/Java/JavaVirtualMachines"),
-            &mut jdk_candidates,
-        );
-        push_subdirs(Path::new("/usr/lib/jvm"), &mut jdk_candidates);
+        #[cfg(target_os = "macos")]
+        {
+            push_subdirs(
+                Path::new("/Library/Java/JavaVirtualMachines"),
+                &mut jdk_candidates,
+            );
+            for opt_root in ["/opt/homebrew/opt", "/usr/local/opt"] {
+                push_matching_subdirs(
+                    Path::new(opt_root),
+                    "openjdk",
+                    Some("libexec/openjdk.jdk"),
+                    &mut jdk_candidates,
+                );
+            }
+            for cellar_root in ["/opt/homebrew/Cellar", "/usr/local/Cellar"] {
+                let mut formulas = Vec::new();
+                push_matching_subdirs(Path::new(cellar_root), "openjdk", None, &mut formulas);
+                for f in formulas {
+                    push_subdirs(&f, &mut jdk_candidates);
+                }
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            push_subdirs(
+                Path::new("/Library/Java/JavaVirtualMachines"),
+                &mut jdk_candidates,
+            );
+            push_subdirs(Path::new("/usr/lib/jvm"), &mut jdk_candidates);
+        }
     }
 
     for p in jdk_candidates {
@@ -690,12 +879,45 @@ pub fn detect_local_toolchains() -> Vec<ToolchainUpsertIn> {
     }
     #[cfg(not(windows))]
     {
+        #[cfg(target_os = "macos")]
+        {
+            for p in [
+                "/opt/homebrew/opt/maven/libexec",
+                "/usr/local/opt/maven/libexec",
+            ] {
+                maven_candidates.push(PathBuf::from(p));
+            }
+            for cellar in ["/opt/homebrew/Cellar/maven", "/usr/local/Cellar/maven"] {
+                let mut vers = Vec::new();
+                push_subdirs(Path::new(cellar), &mut vers);
+                for v in vers {
+                    maven_candidates.push(v.join("libexec"));
+                }
+            }
+            let mut app_roots = vec![PathBuf::from("/Applications")];
+            if let Some(ref home) = user_home {
+                app_roots.push(home.join("Applications"));
+            }
+            for app_root in app_roots {
+                push_matching_subdirs(
+                    &app_root,
+                    "intellij idea",
+                    Some("Contents/plugins/maven/lib/maven3"),
+                    &mut maven_candidates,
+                );
+            }
+        }
         maven_candidates.extend(find_in_path(&["mvn"]));
         if let Some(ref home) = user_home {
             push_subdirs(
                 &home.join(".sdkman/candidates/maven"),
                 &mut maven_candidates,
             );
+            push_subdirs(
+                &home.join(".local/share/mise/installs/maven"),
+                &mut maven_candidates,
+            );
+            push_subdirs(&home.join(".asdf/installs/maven"), &mut maven_candidates);
         }
     }
 
@@ -729,12 +951,33 @@ pub fn detect_local_toolchains() -> Vec<ToolchainUpsertIn> {
     }
     #[cfg(not(windows))]
     {
+        #[cfg(target_os = "macos")]
+        {
+            for p in [
+                "/opt/homebrew/opt/gradle/libexec",
+                "/usr/local/opt/gradle/libexec",
+            ] {
+                gradle_candidates.push(PathBuf::from(p));
+            }
+            for cellar in ["/opt/homebrew/Cellar/gradle", "/usr/local/Cellar/gradle"] {
+                let mut vers = Vec::new();
+                push_subdirs(Path::new(cellar), &mut vers);
+                for v in vers {
+                    gradle_candidates.push(v.join("libexec"));
+                }
+            }
+        }
         gradle_candidates.extend(find_in_path(&["gradle"]));
         if let Some(ref home) = user_home {
             push_subdirs(
                 &home.join(".sdkman/candidates/gradle"),
                 &mut gradle_candidates,
             );
+            push_subdirs(
+                &home.join(".local/share/mise/installs/gradle"),
+                &mut gradle_candidates,
+            );
+            push_subdirs(&home.join(".asdf/installs/gradle"), &mut gradle_candidates);
         }
     }
 
@@ -760,6 +1003,36 @@ pub fn detect_local_toolchains() -> Vec<ToolchainUpsertIn> {
         node_candidates.extend(find_in_path(&["node"]));
         if let Some(ref home) = user_home {
             push_subdirs(&home.join(".nvm/versions/node"), &mut node_candidates);
+            push_subdirs(&home.join(".volta/tools/image/node"), &mut node_candidates);
+            push_subdirs(
+                &home.join(".local/share/mise/installs/node"),
+                &mut node_candidates,
+            );
+            push_subdirs(&home.join(".asdf/installs/nodejs"), &mut node_candidates);
+            for fnm_base in [
+                home.join("Library/Application Support/fnm/node-versions"),
+                home.join(".local/share/fnm/node-versions"),
+            ] {
+                let mut vers = Vec::new();
+                push_subdirs(&fnm_base, &mut vers);
+                for v in vers {
+                    node_candidates.push(v.join("installation"));
+                }
+            }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            for opt_root in ["/opt/homebrew/opt", "/usr/local/opt"] {
+                push_matching_subdirs(Path::new(opt_root), "node", None, &mut node_candidates);
+            }
+            for cellar_root in ["/opt/homebrew/Cellar", "/usr/local/Cellar"] {
+                let mut formulas = Vec::new();
+                push_matching_subdirs(Path::new(cellar_root), "node", None, &mut formulas);
+                for f in formulas {
+                    push_subdirs(&f, &mut node_candidates);
+                }
+            }
+            node_candidates.push(PathBuf::from("/usr/local"));
         }
     }
 
@@ -820,8 +1093,41 @@ pub fn detect_local_toolchains() -> Vec<ToolchainUpsertIn> {
         if let Some(ref home) = user_home {
             push_subdirs(&home.join(".pyenv/versions"), &mut python_candidates);
             push_subdirs(&home.join(".local/share/uv/python"), &mut python_candidates);
-            for conda_dir in ["miniconda3", "anaconda3", "miniforge3"] {
+            push_subdirs(
+                &home.join(".local/share/mise/installs/python"),
+                &mut python_candidates,
+            );
+            push_subdirs(&home.join(".asdf/installs/python"), &mut python_candidates);
+            for conda_dir in ["miniconda3", "anaconda3", "miniforge3", "mambaforge"] {
                 let c = home.join(conda_dir);
+                python_candidates.push(c.clone());
+                push_subdirs(&c.join("envs"), &mut python_candidates);
+            }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            for fw_root in [
+                "/Library/Frameworks/Python.framework/Versions",
+                "/opt/homebrew/Frameworks/Python.framework/Versions",
+                "/usr/local/Frameworks/Python.framework/Versions",
+            ] {
+                push_subdirs(Path::new(fw_root), &mut python_candidates);
+            }
+            for opt_root in ["/opt/homebrew/opt", "/usr/local/opt"] {
+                push_matching_subdirs(
+                    Path::new(opt_root),
+                    "python@",
+                    Some("libexec"),
+                    &mut python_candidates,
+                );
+            }
+            for sys_conda in [
+                "/opt/homebrew/Caskroom/miniforge/base",
+                "/opt/homebrew/Caskroom/miniconda/base",
+                "/opt/miniconda3",
+                "/opt/anaconda3",
+            ] {
+                let c = PathBuf::from(sys_conda);
                 python_candidates.push(c.clone());
                 push_subdirs(&c.join("envs"), &mut python_candidates);
             }
@@ -973,5 +1279,46 @@ mod tests {
         let r4 = resolve_effective_jdk(&svc_inherit, Some(&proj_none), &tcs_no_default);
         assert_eq!(r4.source, ResolutionSource::SystemPath);
         assert!(r4.toolchain.is_none());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_jdk_normalization_handles_bundles_homebrew_and_skips_apple_stub() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bundle_home = tmp
+            .path()
+            .join("temurin-21.jdk")
+            .join("Contents")
+            .join("Home");
+        fs::create_dir_all(bundle_home.join("bin")).unwrap();
+        fs::write(bundle_home.join("bin/java"), b"").unwrap();
+        fs::write(
+            bundle_home.join("release"),
+            "JAVA_VERSION=\"21.0.5\"\nIMPLEMENTOR=\"Eclipse Adoptium\"\n",
+        )
+        .unwrap();
+
+        let probed = probe_toolchain_path("jdk", &tmp.path().join("temurin-21.jdk")).unwrap();
+        assert_eq!(probed.version, "21.0.5");
+        assert_eq!(PathBuf::from(&probed.home_path), bundle_home);
+
+        let brew_root = tmp.path().join("openjdk@17");
+        let brew_home = brew_root
+            .join("libexec")
+            .join("openjdk.jdk")
+            .join("Contents")
+            .join("Home");
+        fs::create_dir_all(brew_home.join("bin")).unwrap();
+        fs::write(brew_home.join("bin/java"), b"").unwrap();
+        fs::write(brew_home.join("release"), "JAVA_VERSION=\"17.0.12\"\n").unwrap();
+
+        let probed_brew = probe_toolchain_path("jdk", &brew_root).unwrap();
+        assert_eq!(probed_brew.version, "17.0.12");
+        assert_eq!(PathBuf::from(&probed_brew.home_path), brew_home);
+
+        assert!(
+            probe_toolchain_path("jdk", Path::new("/usr")).is_none(),
+            "/usr/bin/java Apple stub must not be registered as a JDK"
+        );
     }
 }

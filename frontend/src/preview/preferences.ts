@@ -94,7 +94,7 @@ export const preferences: PreviewHandlers = {
       java_default_utf8: previewState.java_default_utf8,
       ...previewState.appearance,
       data_dir: 'C:\\Users\\dev\\AppData\\Local\\venustar\\stackdock\\data',
-      app_version: '0.1.0',
+      app_version: '0.2.0',
     };
   },
   update_settings({ args, previewCall }) {

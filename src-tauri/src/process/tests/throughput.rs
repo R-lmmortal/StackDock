@@ -55,7 +55,6 @@ fn concurrent_streams_and_resuming_delivery_are_ordered() {
     assert!(pm.get_snapshots().is_empty());
 }
 
-#[cfg(windows)]
 async fn wait_for_startup(pm: &ProcessManager, id: &str) -> ServiceRuntimeSnapshot {
     const TIMEOUT: Duration = Duration::from_secs(10);
     const POLL_INTERVAL: Duration = Duration::from_millis(25);
@@ -69,7 +68,6 @@ async fn wait_for_startup(pm: &ProcessManager, id: &str) -> ServiceRuntimeSnapsh
     }
 }
 
-#[cfg(windows)]
 fn assert_workflow_cleanup(db: &Database, dependency: &Service) {
     let project = &dependency.project_id;
     db.delete_service(&dependency.id).unwrap();
@@ -80,7 +78,6 @@ fn assert_workflow_cleanup(db: &Database, dependency: &Service) {
     assert!(flow.sets.is_empty());
 }
 
-#[cfg(windows)]
 #[tokio::test]
 async fn batch_runs_only_selected_services_and_their_dependencies() {
     let tmp = tempfile::tempdir().unwrap();
@@ -88,9 +85,12 @@ async fn batch_runs_only_selected_services_and_their_dependencies() {
     let secrets: Arc<dyn SecretStore> = Arc::new(InMemorySecretStore::new());
     let pm = ProcessManager::new(3000, tmp.path().into());
     // 模拟进程已启动但首行输出延迟到达的情况。
-    const DELAYED_OUTPUT: &str =
-        "ping -n 2 127.0.0.1 >nul && echo ready && ping -n 30 127.0.0.1 >nul";
-    let a = test_service(&db, tmp.path(), "custom", DELAYED_OUTPUT, "");
+    let delayed_output = if cfg!(windows) {
+        "ping -n 2 127.0.0.1 >nul && echo ready && ping -n 30 127.0.0.1 >nul"
+    } else {
+        "sleep 1 && echo ready && sleep 30"
+    };
+    let a = test_service(&db, tmp.path(), "custom", delayed_output, "");
     let create = |name: &str| {
         let input = json!({
             "name": name, "project_id": a.project_id, "kind": "custom",
@@ -132,36 +132,44 @@ async fn batch_runs_only_selected_services_and_their_dependencies() {
     assert_workflow_cleanup(&db, &a);
 }
 
-#[cfg(windows)]
 #[test]
 fn probe_handles_wrappers_in_paths_with_spaces_and_jdk_metadata() {
     use crate::toolchain::probe_toolchain_path;
     let tmp = tempfile::tempdir().unwrap();
     let home = tmp.path().join("tool home");
     fs::create_dir_all(home.join("bin")).unwrap();
-    fs::write(home.join("bin/mvn.cmd"), "@echo Apache Maven 3.9.8\r\n").unwrap();
+    #[cfg(windows)]
+    {
+        fs::write(home.join("bin/mvn.cmd"), "@echo Apache Maven 3.9.8\r\n").unwrap();
+        fs::write(home.join("bin/java.exe"), "").unwrap();
+    }
+    #[cfg(not(windows))]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mvn = home.join("bin/mvn");
+        fs::write(&mvn, "#!/bin/sh\necho Apache Maven 3.9.8\n").unwrap();
+        fs::set_permissions(&mvn, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::write(home.join("bin/java"), "").unwrap();
+    }
     let mvn = probe_toolchain_path("maven", &home).unwrap();
     assert_eq!(mvn.version, "3.9.8");
-    fs::write(home.join("bin/java.exe"), "").unwrap();
     fs::write(home.join("release"), "JAVA_VERSION=\"21.0.5\"\n").unwrap();
     let java = probe_toolchain_path("jdk", &home).unwrap();
     assert_eq!(java.version, "21.0.5");
 }
 
-#[cfg(windows)]
 #[tokio::test]
 async fn cancellation_during_retry_wait_does_not_restart_child() {
     let tmp = tempfile::tempdir().unwrap();
     let db = Arc::new(Database::open_in_memory().unwrap());
     let secrets: Arc<dyn SecretStore> = Arc::new(InMemorySecretStore::new());
     let pm = ProcessManager::new(500, tmp.path().into());
-    let svc = test_service(
-        &db,
-        tmp.path(),
-        "custom",
-        "echo run>>attempts.txt& exit 3",
-        "",
-    );
+    let cmd = if cfg!(windows) {
+        "echo run>>attempts.txt& exit 3"
+    } else {
+        "echo run >> attempts.txt; exit 3"
+    };
+    let svc = test_service(&db, tmp.path(), "custom", cmd, "");
     let mut flow = crate::workflow::Workflow::default();
     flow.retries.insert(svc.id.clone(), 3);
     flow.save(&db, &svc.project_id).unwrap();

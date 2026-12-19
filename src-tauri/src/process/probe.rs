@@ -51,26 +51,30 @@ async fn execute(program: &Path, args: &[&str], timeout: Duration) -> Option<Str
     Some(decode_output_bytes(&output))
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tests {
     use super::*;
     #[tokio::test]
     async fn hung_version_command_is_stopped_and_next_probe_works() {
-        let exe = Path::new("cmd.exe");
-        let start = Instant::now();
-        assert!(execute(
-            exe,
+        #[cfg(windows)]
+        let (exe, hang_args, ok_args): (&Path, &[&str], &[&str]) = (
+            Path::new("cmd.exe"),
             &["/D", "/C", "ping -n 30 127.0.0.1"],
-            Duration::from_millis(250)
-        )
-        .await
-        .is_none());
+            &["/D", "/C", "echo v21"],
+        );
+        #[cfg(not(windows))]
+        let (exe, hang_args, ok_args): (&Path, &[&str], &[&str]) = (
+            Path::new("/bin/sh"),
+            &["-c", "sleep 30"],
+            &["-c", "echo v21"],
+        );
+        let start = Instant::now();
+        assert!(execute(exe, hang_args, Duration::from_millis(250))
+            .await
+            .is_none());
         assert!(start.elapsed() < PROBE_TIME);
         assert_eq!(
-            execute(exe, &["/D", "/C", "echo v21"], PROBE_TIME)
-                .await
-                .unwrap()
-                .trim(),
+            execute(exe, ok_args, PROBE_TIME).await.unwrap().trim(),
             "v21"
         );
     }

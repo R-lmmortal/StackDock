@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { CopyButton, SegmentedControl } from '../../components/UiPrimitives';
 import { useI18n } from '../../i18n';
+import { formatShortcut } from '../../utils/platform';
 
 function LogSearch({ logNav, filteredLogs, logSearch, setLogSearch }: DockState) {
   const { t } = useI18n();
@@ -25,7 +26,7 @@ function LogSearch({ logNav, filteredLogs, logSearch, setLogSearch }: DockState)
         value={logSearch}
         className="min-w-0 flex-1 outline-none"
         onChange={(e) => setLogSearch(e.target.value)}
-        placeholder={t('logs.filterPlaceholder')}
+        placeholder={t('logs.filterPlaceholder', { shortcut: formatShortcut('F') })}
         aria-label={t('logs.filterAria')}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing || e.key !== 'Enter' || !logSearch.trim()) return;

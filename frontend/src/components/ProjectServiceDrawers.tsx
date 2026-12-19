@@ -21,6 +21,7 @@ import {
   SlideDrawer,
 } from './UiPrimitives';
 import { useI18n } from '../i18n';
+import { IS_MAC } from '../utils/platform';
 
 export function ProjectDrawer({
   open,
@@ -233,7 +234,9 @@ export function ProjectDrawer({
             <input
               value={rootDir}
               onChange={(e) => setRootDir(e.target.value)}
-              placeholder={t('projectDrawer.rootPlaceholder')}
+              placeholder={t('projectDrawer.rootPlaceholder', {
+                path: IS_MAC ? '~/Projects/mall' : 'E:\\Project\\mall',
+              })}
               className={`${inputClass} font-mono-code`}
             />
             {isTauriRuntime() && (
@@ -680,9 +683,13 @@ export function NewServiceDrawer({
               kind === 'node'
                 ? 'pnpm run dev'
                 : kind === 'java_maven'
-                  ? 'mvnw.cmd -pl gateway spring-boot:run'
+                  ? IS_MAC
+                    ? './mvnw -pl gateway spring-boot:run'
+                    : 'mvnw.cmd -pl gateway spring-boot:run'
                   : kind === 'java_gradle'
-                    ? 'gradlew.bat :api:bootRun'
+                    ? IS_MAC
+                      ? './gradlew :api:bootRun'
+                      : 'gradlew.bat :api:bootRun'
                     : kind === 'python'
                       ? 'uv run uvicorn app.main:app --reload --port 8000'
                       : 'java -jar app.jar'
@@ -695,7 +702,11 @@ export function NewServiceDrawer({
           <input
             value={preCommand}
             onChange={(e) => setPreCommand(e.target.value)}
-            placeholder="mvnw.cmd -pl gateway -am install -DskipTests"
+            placeholder={
+              IS_MAC
+                ? './mvnw -pl gateway -am install -DskipTests'
+                : 'mvnw.cmd -pl gateway -am install -DskipTests'
+            }
             className={`${inputClass} font-mono-code`}
           />
         </FieldLabel>

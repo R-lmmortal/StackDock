@@ -20,4 +20,5 @@ test('发布资源包含许可证正文、依赖版本和可解析的文本索�
   assert.match(notices, /Copyright \(c\) 2023 Vercel/);
   assert.match(notices, /Copyright \(c\) Meta Platforms/);
   assert.doesNotMatch(notices, /[A-Z]:[\\/]Users[\\/]/i);
+  assert.doesNotMatch(notices, /\/Users\/[^/\s]+\//);
 });

@@ -13,7 +13,7 @@
     <a href="https://github.com/Venustar-ZL/StackDock/actions/workflows/ci.yml"><img src="https://github.com/Venustar-ZL/StackDock/actions/workflows/ci.yml/badge.svg?branch=main" alt="Windows CI" /></a>
     <a href="https://github.com/Venustar-ZL/StackDock/actions/workflows/release.yml"><img src="https://github.com/Venustar-ZL/StackDock/actions/workflows/release.yml/badge.svg?branch=main&amp;event=workflow_dispatch" alt="Windows release validation" /></a>
     <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg" alt="License: MIT OR Apache-2.0" /></a>
-    <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4.svg" alt="Platform: Windows 10/11" />
+    <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20macOS%2011%2B-0078D4.svg" alt="Platform: Windows 10/11 | macOS 11+" />
     <img src="https://img.shields.io/badge/Tauri-v2-24C8DB.svg" alt="Tauri v2" />
     <img src="https://img.shields.io/badge/Rust-2021-DEA584.svg" alt="Rust" />
     <img src="https://img.shields.io/badge/React-19-61DAFB.svg" alt="React 19" />
@@ -92,16 +92,17 @@ StackDock does not replace your code editor or Docker for databases and middlewa
 
 ## Download & Install
 
-- Download the latest Windows release from [GitHub Releases](https://github.com/Venustar-ZL/StackDock/releases):
+- Download the file for your operating system from [GitHub Releases](https://github.com/Venustar-ZL/StackDock/releases).
+  - **macOS 11+ (Apple Silicon)** Open `StackDock_<version>_aarch64.dmg` and drag StackDock into Applications. The app uses an ad hoc signature and has no Apple notarization. Gatekeeper may block it. Compare the output of `shasum -a 256 StackDock_0.2.0_aarch64.dmg` with the same release's `SHA256SUMS.txt`.
   - **Portable Executable**: `stackdock.exe` (no installation needed)
   - **Windows Installer**: `StackDock_<version>_x64-setup.exe` (English / Simplified Chinese NSIS wizard)
 - Windows 10 / 11 x64 requires the [WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution). Install any JDK, Node.js or Python runtime your own project needs.
-- Builds are unsigned and may trigger SmartScreen. Download from the official release page and compare the SHA256 hash with the matching entry in the same release's `SHA256SUMS.txt`. Do not run a file from an unknown source or with a mismatched hash.
+- Windows builds are unsigned and may trigger SmartScreen. Download from the official release page and compare the SHA256 hash with the matching entry in the same release's `SHA256SUMS.txt`. Do not run a file from an unknown source or with a mismatched hash.
 
 ```powershell
 Get-FileHash .\stackdock.exe -Algorithm SHA256
 # For the installer, substitute the version you downloaded.
-Get-FileHash .\StackDock_0.1.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\StackDock_0.2.0_x64-setup.exe -Algorithm SHA256
 ```
 
 ## First run
@@ -117,7 +118,7 @@ Get-FileHash .\StackDock_0.1.0_x64-setup.exe -Algorithm SHA256
 
 ## Platform Support & Scope
 
-- **Platform status**: The first release targets Windows x64. Benchmarks used Windows 11. Automated tests cover process cleanup, logging and orchestration. macOS and Linux support still needs hardware testing. If you want macOS or Linux builds, vote or share your setup in [#1](https://github.com/Venustar-ZL/StackDock/issues/1).
+- **Platform status**: Supports **Windows 10 / 11 x64** and **macOS 11+ (Apple Silicon / Intel)**. Windows manages process trees and ports via Win32 Job Objects and `GetExtendedTcpTable`; macOS uses process groups, native `libproc` telemetry/port scanning, CoreText system fonts, CoreFoundation locale detection, Keychain credentials, and native Overlay titlebar / Dock / menu bar integration. Linux packaging and hardware verification are still pending — share feedback in [#1](https://github.com/Venustar-ZL/StackDock/issues/1).
 - **Explicit Non-Goals**: StackDock is not a code editor, Git client, JVM debugger, or container/Kubernetes orchestrator, and never writes config files into user repos.
 - **Known Limitations**:
   - Gradle tasks with custom `doFirst` / `doLast` / `finalizedBy` hooks, Java 8 runtimes, `mainModule`, or multi-app commands fall back to running directly through Gradle and terminate via the Job Object on stop.
@@ -128,10 +129,10 @@ Get-FileHash .\StackDock_0.1.0_x64-setup.exe -Algorithm SHA256
 ## Building from Source
 
 ### Prerequisites
-- **Rust**: `stable` toolchain (`x86_64-pc-windows-msvc` + Visual Studio C++ Build Tools on Windows)
+- **Rust**: `stable` toolchain (`x86_64-pc-windows-msvc` + Visual Studio C++ Build Tools on Windows; Xcode Command Line Tools on macOS)
 - **Node.js & pnpm**: Use Node.js 24 and pnpm 10 to match CI. Building the frontend also reads Cargo metadata to generate offline notices. The first build downloads dependencies.
 
-### Commands
+### Commands (Windows PowerShell)
 
 ```powershell
 # 1. Install frontend dependencies and build embedded assets (required before Rust builds)
@@ -150,6 +151,27 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D w
 # 4. Build and verify the portable exe, NSIS installer and license bundle
 .\scripts\build-release.ps1 -OutputDirectory .release
 .\scripts\test-release.ps1 -OutputDirectory .release
+```
+
+### Commands (macOS zsh / bash)
+
+```bash
+# 1. Install frontend dependencies and build embedded assets (required before Rust builds)
+pnpm --dir frontend install --frozen-lockfile
+pnpm --dir frontend build
+
+# 2. Run frontend unit tests, Rust test suite, and Clippy
+node --test frontend/tests/*.test.mjs
+cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+cargo test --manifest-path src-tauri/Cargo.toml --locked
+cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+
+# 3. Start desktop dev mode with hot reload (from repo root)
+./frontend/node_modules/.bin/tauri dev
+
+# 4. Build and verify the macOS DMG, app bundle and license notices
+./scripts/build-release-macos.sh -o .release-macos
+./scripts/test-release-macos.sh -o .release-macos --test-app
 ```
 
 ---
@@ -185,7 +207,8 @@ StackDock/
 │       └── tray.rs                 # System tray menu, live tooltip & window recreation
 ├── frontend/                       # React 19 + TypeScript + Vite 6 + Tailwind v4
 └── scripts/
-    └── build-release.ps1           # Windows release packaging script
+    ├── build-release.ps1           # Windows release packaging script
+    └── build-release-macos.sh      # macOS DMG release packaging script
 ```
 
 ---

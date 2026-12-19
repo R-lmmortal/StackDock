@@ -13,6 +13,7 @@ import {
 
 import { useServiceConfig } from './useServiceConfig';
 import { useI18n } from '../../i18n';
+import { IS_MAC } from '../../utils/platform';
 
 export function ServiceConfigEditor(props: Parameters<typeof useServiceConfig>[0]) {
   const { t } = useI18n();
@@ -120,7 +121,11 @@ export function ServiceConfigEditor(props: Parameters<typeof useServiceConfig>[0
                 <input
                   value={preCommand}
                   onChange={(e) => setPreCommand(e.target.value)}
-                  placeholder="mvnw.cmd -pl gateway -am install -DskipTests"
+                  placeholder={
+                    IS_MAC
+                      ? './mvnw -pl gateway -am install -DskipTests'
+                      : 'mvnw.cmd -pl gateway -am install -DskipTests'
+                  }
                   className={`${inputClass} font-mono-code`}
                 />
               </FieldLabel>

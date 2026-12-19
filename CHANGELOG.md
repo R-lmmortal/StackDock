@@ -1,5 +1,25 @@
 # 版本记录 · Changelog
 
+## 0.2.0 · 2026-12-19
+
+本次首次提供 Apple Silicon 版 macOS 安装镜像，继续提供 Windows x64 便携版和安装包。
+
+- 在 macOS 上使用系统菜单、Dock、快捷键和钥匙串，探测本机工具链，查看服务进程、内存和监听端口。
+- 重新扫描已有项目，对比新增、变更和缺失的服务。通过 `.stackdock.json` 导出、预览和导入项目配置。
+- 通过本机 HTTP 响应和日志匹配判断依赖服务是否就绪。修复界面刷新时抽屉中的编辑内容被重置的问题。
+
+**分发限制**　macOS 版本使用 ad hoc 签名，未经 Apple 公证，Gatekeeper 可能阻止首次打开。Windows 版本未签名。请核对同一发布页中的 `SHA256SUMS.txt`。
+
+### English
+
+This release adds a macOS disk image for Apple Silicon alongside the Windows x64 portable app and installer.
+
+- Use native macOS menus, Dock controls, keyboard shortcuts and Keychain. Detect toolchains and monitor processes, memory and listening ports.
+- Rescan existing projects to review added, changed and missing services. Export, preview and import `.stackdock.json` project configurations.
+- Check dependency readiness using loopback HTTP responses and log patterns. Drawer edits now survive parent component updates.
+
+The macOS build uses an ad hoc signature and has no Apple notarization. Gatekeeper may block it. Windows builds are unsigned. Check downloads against `SHA256SUMS.txt` from this release.
+
 ## 0.1.0 · 2026-12-17
 
 首个公开版本面向 Windows 10/11 x64。提供便携程序、NSIS 安装包、第三方许可和 SHA256 校验和。

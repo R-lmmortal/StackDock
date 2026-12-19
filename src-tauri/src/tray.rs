@@ -2,10 +2,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use serde_json::json;
+#[cfg(target_os = "macos")]
+use tauri::menu::Submenu;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::tray::TrayIconBuilder;
+#[cfg(not(target_os = "macos"))]
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 use tauri::window::Color;
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
+#[cfg(target_os = "macos")]
+use tauri::{LogicalPosition, TitleBarStyle};
 use tracing::warn;
 
 use crate::i18n::{is_en, tr};
@@ -61,7 +67,11 @@ fn menu(app: &AppHandle, state: &AppState) -> tauri::Result<Menu<tauri::Wry>> {
         for name in flow.sets.keys() {
             let id = format!("set:{}:{name}", project.id);
             let prefix = tr("启动", "Start");
-            let text = format!("{prefix} · {} / {name}", project.name).replace('&', "&&");
+            let raw_text = format!("{prefix} · {} / {name}", project.name);
+            #[cfg(windows)]
+            let text = raw_text.replace('&', "&&");
+            #[cfg(not(windows))]
+            let text = raw_text;
             menu.append(&MenuItem::with_id(app, id, text, true, None::<&str>)?)?;
         }
     }
@@ -73,6 +83,68 @@ pub fn refresh_menu(app: &AppHandle, state: &AppState) {
     if let (Some(tray), Ok(new_menu)) = (app.tray_by_id(TRAY_ID), menu(app, state)) {
         let _ = tray.set_menu(Some(new_menu));
     }
+    #[cfg(target_os = "macos")]
+    refresh_macos_app_menu(app);
+}
+
+#[cfg(target_os = "macos")]
+pub fn build_macos_app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let app_quit = MenuItem::with_id(
+        app,
+        "app_quit",
+        tr("退出 StackDock", "Quit StackDock"),
+        true,
+        Some("CmdOrCtrl+Q"),
+    )?;
+    let app_menu = Submenu::with_items(
+        app,
+        "StackDock",
+        true,
+        &[
+            &PredefinedMenuItem::about(app, None, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::services(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::hide(app, None)?,
+            &PredefinedMenuItem::hide_others(app, None)?,
+            &PredefinedMenuItem::show_all(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &app_quit,
+        ],
+    )?;
+    let edit_menu = Submenu::with_items(
+        app,
+        tr("编辑", "Edit"),
+        true,
+        &[
+            &PredefinedMenuItem::undo(app, None)?,
+            &PredefinedMenuItem::redo(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::cut(app, None)?,
+            &PredefinedMenuItem::copy(app, None)?,
+            &PredefinedMenuItem::paste(app, None)?,
+            &PredefinedMenuItem::select_all(app, None)?,
+        ],
+    )?;
+    let window_menu = Submenu::with_items(
+        app,
+        tr("窗口", "Window"),
+        true,
+        &[
+            &PredefinedMenuItem::minimize(app, None)?,
+            &PredefinedMenuItem::maximize(app, None)?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::close_window(app, None)?,
+        ],
+    )?;
+    Menu::with_items(app, &[&app_menu, &edit_menu, &window_menu])
+}
+
+#[cfg(target_os = "macos")]
+pub fn refresh_macos_app_menu(app: &AppHandle) {
+    if let Ok(m) = build_macos_app_menu(app) {
+        let _ = app.set_menu(m);
+    }
 }
 
 pub fn setup_tray(app: &AppHandle, state: Arc<AppState>) -> tauri::Result<()> {
@@ -80,7 +152,7 @@ pub fn setup_tray(app: &AppHandle, state: Arc<AppState>) -> tauri::Result<()> {
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .menu(&menu)
         .tooltip("StackDock")
-        .show_menu_on_left_click(false)
+        .show_menu_on_left_click(cfg!(target_os = "macos"))
         .on_menu_event({
             let st = state.clone();
             move |app_handle, event| match event.id.as_ref() {
@@ -141,6 +213,7 @@ pub fn setup_tray(app: &AppHandle, state: Arc<AppState>) -> tauri::Result<()> {
             }
         })
         .on_tray_icon_event(|tray, event| {
+            #[cfg(not(target_os = "macos"))]
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
@@ -149,6 +222,8 @@ pub fn setup_tray(app: &AppHandle, state: Arc<AppState>) -> tauri::Result<()> {
             {
                 reveal_main_window(tray.app_handle());
             }
+            #[cfg(target_os = "macos")]
+            let _ = (tray, event);
         });
 
     if let Some(icon) = app.default_window_icon() {
@@ -182,6 +257,13 @@ pub(crate) fn create_main_window(
             .center()
     };
 
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .decorations(true)
+        .hidden_title(true)
+        .title_bar_style(TitleBarStyle::Overlay)
+        .traffic_light_position(LogicalPosition::new(14.0, 16.0));
+
     let win = builder.visible(false).background_color(bg).build()?;
     if crate::is_quitting() {
         let _ = win.hide();
@@ -209,6 +291,8 @@ pub(crate) fn create_main_window(
     }
 
     app.state::<Arc<AppState>>().processes.pause_logs(false);
+    #[cfg(target_os = "macos")]
+    let _ = app.show();
     let _ = win.set_focus();
     Ok(win)
 }
@@ -221,6 +305,8 @@ pub fn reveal_main_window(app: &AppHandle) {
         let _ = win.unminimize();
         let _ = win.show();
         app.state::<Arc<AppState>>().processes.pause_logs(false);
+        #[cfg(target_os = "macos")]
+        let _ = app.show();
         let _ = win.set_focus();
         return;
     }
@@ -244,6 +330,8 @@ pub fn reveal_main_window(app: &AppHandle) {
                 .state::<Arc<AppState>>()
                 .processes
                 .pause_logs(false);
+            #[cfg(target_os = "macos")]
+            let _ = app_handle.show();
             let _ = win.set_focus();
             return;
         }

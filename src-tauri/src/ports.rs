@@ -214,7 +214,232 @@ mod platform {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+mod platform {
+    use std::ffi::{c_int, c_void, CStr};
+    use std::mem::{size_of, zeroed};
+    use std::net::{Ipv4Addr, Ipv6Addr};
+    use std::path::Path;
+
+    use super::RawSocketEntry;
+    use crate::error::{AppError, AppResult};
+
+    const PROC_PIDLISTFDS: c_int = 1;
+    const PROC_PIDFDSOCKETINFO: c_int = 3;
+    const PROX_FDTYPE_SOCKET: u32 = 2;
+    const PROC_PIDPATHINFO_MAXSIZE: u32 = 4096;
+    const SOCKINFO_TCP: c_int = 2;
+    const TSI_S_LISTEN: c_int = 1;
+    const INI_IPV4: u8 = 0x1;
+    const INI_IPV6: u8 = 0x2;
+
+    // Darwin LP64 (arm64 & x86_64) layout of `struct socket_fdinfo` from `<sys/proc_info.h>`.
+    const SOCKET_FDINFO_SIZE: usize = 792;
+    const OFF_SOI_FAMILY: usize = 184;
+    const OFF_SOI_KIND: usize = 256;
+    const OFF_INSI_LPORT: usize = 268;
+    const OFF_INSI_VFLAG: usize = 288;
+    const OFF_INSI_LADDR6: usize = 312;
+    const OFF_INSI_LADDR4: usize = 324;
+    const OFF_TCPSI_STATE: usize = 344;
+
+    #[repr(C, align(8))]
+    struct RawSocketFdInfo {
+        bytes: [u8; SOCKET_FDINFO_SIZE],
+    }
+
+    impl RawSocketFdInfo {
+        fn read_i32(&self, offset: usize) -> i32 {
+            i32::from_ne_bytes(self.bytes[offset..offset + 4].try_into().unwrap())
+        }
+    }
+
+    extern "C" {
+        fn proc_listallpids(buffer: *mut c_void, buffersize: c_int) -> c_int;
+        fn proc_pidinfo(
+            pid: c_int,
+            flavor: c_int,
+            arg: u64,
+            buffer: *mut c_void,
+            buffersize: c_int,
+        ) -> c_int;
+        fn proc_pidfdinfo(
+            pid: c_int,
+            fd: c_int,
+            flavor: c_int,
+            buffer: *mut c_void,
+            buffersize: c_int,
+        ) -> c_int;
+        fn proc_pidpath(pid: c_int, buffer: *mut c_void, buffersize: u32) -> c_int;
+        fn proc_name(pid: c_int, buffer: *mut c_void, buffersize: u32) -> c_int;
+    }
+
+    fn list_all_pids() -> Vec<c_int> {
+        unsafe {
+            let count = proc_listallpids(std::ptr::null_mut(), 0);
+            if count <= 0 {
+                return Vec::new();
+            }
+            let capacity = (count as usize).saturating_add(64);
+            let mut pids = vec![0 as c_int; capacity];
+            let actual = proc_listallpids(
+                pids.as_mut_ptr() as *mut c_void,
+                (pids.len() * size_of::<c_int>()) as c_int,
+            );
+            if actual <= 0 {
+                return Vec::new();
+            }
+            pids.truncate((actual as usize).min(pids.len()));
+            pids.into_iter().filter(|&p| p > 0).collect()
+        }
+    }
+
+    pub fn scan_raw_tcp_listeners() -> AppResult<Vec<RawSocketEntry>> {
+        let mut out = Vec::new();
+        for pid in list_all_pids() {
+            let bytes = unsafe { proc_pidinfo(pid, PROC_PIDLISTFDS, 0, std::ptr::null_mut(), 0) };
+            if bytes <= 0 {
+                continue;
+            }
+            let fd_count = ((bytes as usize) / size_of::<libc::proc_fdinfo>()).saturating_add(16);
+            let mut fds: Vec<libc::proc_fdinfo> = vec![unsafe { zeroed() }; fd_count];
+            let filled = unsafe {
+                proc_pidinfo(
+                    pid,
+                    PROC_PIDLISTFDS,
+                    0,
+                    fds.as_mut_ptr() as *mut c_void,
+                    (fds.len() * size_of::<libc::proc_fdinfo>()) as c_int,
+                )
+            };
+            if filled <= 0 {
+                continue;
+            }
+            let actual_fds = ((filled as usize) / size_of::<libc::proc_fdinfo>()).min(fds.len());
+            for fd in &fds[..actual_fds] {
+                if fd.proc_fdtype != PROX_FDTYPE_SOCKET {
+                    continue;
+                }
+                let mut si = RawSocketFdInfo {
+                    bytes: [0u8; SOCKET_FDINFO_SIZE],
+                };
+                let ret = unsafe {
+                    proc_pidfdinfo(
+                        pid,
+                        fd.proc_fd,
+                        PROC_PIDFDSOCKETINFO,
+                        si.bytes.as_mut_ptr() as *mut c_void,
+                        SOCKET_FDINFO_SIZE as c_int,
+                    )
+                };
+                if ret != SOCKET_FDINFO_SIZE as c_int {
+                    continue;
+                }
+                if si.read_i32(OFF_SOI_KIND) != SOCKINFO_TCP {
+                    continue;
+                }
+                if si.read_i32(OFF_TCPSI_STATE) != TSI_S_LISTEN {
+                    continue;
+                }
+                let port = u16::from_be((si.read_i32(OFF_INSI_LPORT) & 0xFFFF) as u16);
+                if port == 0 {
+                    continue;
+                }
+                let vflag = si.bytes[OFF_INSI_VFLAG];
+                let family = si.read_i32(OFF_SOI_FAMILY);
+                let local_addr = if (vflag & INI_IPV4) != 0 {
+                    let raw: [u8; 4] = si.bytes[OFF_INSI_LADDR4..OFF_INSI_LADDR4 + 4]
+                        .try_into()
+                        .unwrap();
+                    Ipv4Addr::from(raw).to_string()
+                } else if (vflag & INI_IPV6) != 0 {
+                    let raw: [u8; 16] = si.bytes[OFF_INSI_LADDR6..OFF_INSI_LADDR6 + 16]
+                        .try_into()
+                        .unwrap();
+                    Ipv6Addr::from(raw).to_string()
+                } else if family == libc::AF_INET6 {
+                    "::".to_string()
+                } else {
+                    "0.0.0.0".to_string()
+                };
+                out.push(RawSocketEntry {
+                    port,
+                    local_addr,
+                    pid: pid as u32,
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn lookup_process_info(pid: u32) -> (String, String) {
+        if pid == 0 {
+            return ("kernel_task".into(), String::new());
+        }
+        if pid == 1 {
+            return ("launchd".into(), "/sbin/launchd".into());
+        }
+        unsafe {
+            let mut path_buf = vec![0u8; PROC_PIDPATHINFO_MAXSIZE as usize];
+            let len = proc_pidpath(
+                pid as c_int,
+                path_buf.as_mut_ptr() as *mut c_void,
+                PROC_PIDPATHINFO_MAXSIZE,
+            );
+            if len > 0 {
+                let slice = &path_buf[..(len as usize).min(path_buf.len())];
+                let full_path = String::from_utf8_lossy(slice).into_owned();
+                let name = Path::new(&full_path)
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or(&full_path)
+                    .to_string();
+                return (name, full_path);
+            }
+
+            let mut name_buf = [0u8; 256];
+            let nlen = proc_name(
+                pid as c_int,
+                name_buf.as_mut_ptr() as *mut c_void,
+                name_buf.len() as u32,
+            );
+            if nlen > 0 {
+                name_buf[name_buf.len() - 1] = 0;
+                if let Ok(cstr) = CStr::from_bytes_until_nul(&name_buf) {
+                    let name = cstr.to_string_lossy().into_owned();
+                    if !name.is_empty() {
+                        return (name, String::new());
+                    }
+                }
+            }
+        }
+        (format!("PID {pid}"), String::new())
+    }
+
+    pub fn terminate_pid_force(pid: u32) -> AppResult<()> {
+        let rc = unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
+        if rc == 0 {
+            return Ok(());
+        }
+        let err = std::io::Error::last_os_error();
+        if err.raw_os_error() == Some(libc::ESRCH) {
+            return Ok(());
+        }
+        if err.raw_os_error() == Some(libc::EPERM) {
+            return Err(AppError::Internal(crate::tf!(
+                "无法结束进程 PID {pid}（权限不足）",
+                "Unable to terminate PID {pid} (permission denied)"
+            )));
+        }
+        Err(AppError::Internal(crate::tf!(
+            "结束进程 PID {pid} 失败：{err}",
+            "Failed to terminate PID {pid}: {err}"
+        )))
+    }
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
 mod platform {
     use std::process::Command;
 
@@ -375,11 +600,22 @@ pub fn scan_listening_ports(
 
 /// Safely terminates an unmanaged process by PID after enforcing system/self guards.
 pub fn kill_unmanaged_pid(pid: u32) -> AppResult<()> {
+    #[cfg(windows)]
     if pid == 0 || pid == 4 {
         return Err(AppError::BadRequest(
             crate::i18n::tr(
                 "禁止终止操作系统核心进程（PID 0 / PID 4）",
                 "Cannot terminate critical OS process (PID 0 / PID 4)",
+            )
+            .into(),
+        ));
+    }
+    #[cfg(not(windows))]
+    if pid == 0 || pid == 1 {
+        return Err(AppError::BadRequest(
+            crate::i18n::tr(
+                "禁止终止操作系统核心进程（PID 0 / PID 1）",
+                "Cannot terminate critical OS process (PID 0 / PID 1)",
             )
             .into(),
         ));
@@ -444,6 +680,11 @@ mod tests {
         assert!(found.is_self);
         assert_eq!(found.expected_by_services, vec!["mall-gateway"]);
         assert!(found.managed_service_id.is_none());
+        #[cfg(target_os = "macos")]
+        {
+            assert!(!found.process_name.is_empty());
+            assert!(!found.executable_path.is_empty());
+        }
 
         drop(listener);
     }
@@ -451,7 +692,10 @@ mod tests {
     #[test]
     fn refuses_to_kill_system_or_self_pid() {
         assert!(kill_unmanaged_pid(0).is_err());
+        #[cfg(windows)]
         assert!(kill_unmanaged_pid(4).is_err());
+        #[cfg(not(windows))]
+        assert!(kill_unmanaged_pid(1).is_err());
         assert!(kill_unmanaged_pid(std::process::id()).is_err());
     }
 }

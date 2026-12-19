@@ -13,7 +13,7 @@
     <a href="https://github.com/Venustar-ZL/StackDock/actions/workflows/ci.yml"><img src="https://github.com/Venustar-ZL/StackDock/actions/workflows/ci.yml/badge.svg?branch=main" alt="Windows CI" /></a>
     <a href="https://github.com/Venustar-ZL/StackDock/actions/workflows/release.yml"><img src="https://github.com/Venustar-ZL/StackDock/actions/workflows/release.yml/badge.svg?branch=main&amp;event=workflow_dispatch" alt="Windows release validation" /></a>
     <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg" alt="License: MIT OR Apache-2.0" /></a>
-    <img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4.svg" alt="Platform: Windows 10/11" />
+    <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20macOS%2011%2B-0078D4.svg" alt="Platform: Windows 10/11 | macOS 11+" />
     <img src="https://img.shields.io/badge/Tauri-v2-24C8DB.svg" alt="Tauri v2" />
     <img src="https://img.shields.io/badge/Rust-2021-DEA584.svg" alt="Rust" />
     <img src="https://img.shields.io/badge/React-19-61DAFB.svg" alt="React 19" />
@@ -92,16 +92,17 @@ StackDock 不替代代码编辑器，也不替代 Docker 运行数据库与中�
 
 ## 下载与安装
 
-- 前往 [GitHub Releases](https://github.com/Venustar-ZL/StackDock/releases) 下载最新 Windows 构建产物：
+- 前往 [GitHub Releases](https://github.com/Venustar-ZL/StackDock/releases) 下载对应系统的文件。
+  - **macOS 11+（Apple Silicon）** 下载 `StackDock_<version>_aarch64.dmg`，打开镜像并将 StackDock 拖入「应用程序」。该版本使用 ad hoc 签名，未经 Apple 公证，Gatekeeper 可能阻止首次打开。可用 `shasum -a 256 StackDock_0.2.0_aarch64.dmg` 核对同版 `SHA256SUMS.txt`。
   - **免安装便携版**：`stackdock.exe`（双击即用）
   - **安装向导版**：`StackDock_<version>_x64-setup.exe`（简体中文 / 英文 NSIS 安装器）
 - 支持 Windows 10 / 11 x64。启动 StackDock 需要 [WebView2 Runtime](https://learn.microsoft.com/zh-cn/microsoft-edge/webview2/concepts/distribution)，无需安装 Rust。项目本身需要的 JDK、Node.js 或 Python 请另行准备。
-- 当前构建未签名，Windows SmartScreen 可能提示风险。请从上方官方发布页下载，并在同一版本中下载 `SHA256SUMS.txt`。在下载目录用 PowerShell 计算所选文件的校验和，将结果与清单中同名文件逐字核对。来源不明或校验不符时请勿运行。
+- Windows 构建未签名，SmartScreen 可能提示风险。请从上方官方发布页下载，并在同一版本中下载 `SHA256SUMS.txt`。在下载目录用 PowerShell 计算所选文件的校验和，将结果与清单中同名文件逐字核对。来源不明或校验不符时请勿运行。
 
 ```powershell
 Get-FileHash .\stackdock.exe -Algorithm SHA256
 # 使用安装版时，将文件名替换成下载的版本
-Get-FileHash .\StackDock_0.1.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\StackDock_0.2.0_x64-setup.exe -Algorithm SHA256
 ```
 
 ## 首次运行
@@ -117,7 +118,7 @@ Get-FileHash .\StackDock_0.1.0_x64-setup.exe -Algorithm SHA256
 
 ## 平台支持与项目边界
 
-- **平台状态**：首版面向 Windows x64。性能实测环境为 Windows 11，自动化测试覆盖进程树清理、日志和服务编排。macOS / Linux 的条件编译与进程组隔离代码尚待实机验证。如果你需要 macOS 或 Linux 版本，欢迎在 [#1](https://github.com/Venustar-ZL/StackDock/issues/1) 中投票或留言补充使用环境。
+- **平台状态**：支持 **Windows 10 / 11 x64** 与 **macOS 11+（Apple Silicon / Intel）**。Windows 通过 Win32 Job Object 与 `GetExtendedTcpTable` 管理进程树和端口，macOS 通过进程组、`libproc`、CoreText 字体枚举、CoreFoundation 系统语言、Keychain 凭据库与原生 Overlay 标题栏 / Dock / 菜单栏深度适配。Linux 的进程组隔离与打包尚待实机验证，欢迎在 [#1](https://github.com/Venustar-ZL/StackDock/issues/1) 中反馈。
 - **明确非目标**：不做代码编辑器、Git 客户端、JVM 断点调试器，不做容器/K8s 编排，也不向业务仓库注入配置文件。
 - **已知限制**：
   - 带自定义 `doFirst` / `doLast` / `finalizedBy`、使用 Java 8 运行、声明 `mainModule` 或单命令启动多应用的 Gradle 任务仍回退由 Gradle 直接启动，停止时直接结束进程树。
@@ -128,10 +129,10 @@ Get-FileHash .\StackDock_0.1.0_x64-setup.exe -Algorithm SHA256
 ## 从源码构建与验证
 
 ### 环境要求
-- **Rust**：`stable` 工具链（Windows 需 `x86_64-pc-windows-msvc` + Visual Studio C++ 生成工具）
+- **Rust**：`stable` 工具链（Windows 需 `x86_64-pc-windows-msvc` + Visual Studio C++ 生成工具；macOS 需 Xcode Command Line Tools）
 - **Node.js & pnpm**：推荐 Node.js 24 和 pnpm 10，与 CI 一致。前端构建会读取 Cargo 锁文件并生成离线许可清单，首次构建需要联网下载依赖。
 
-### 常用命令
+### 常用命令（Windows PowerShell）
 
 ```powershell
 # 1. 安装前端依赖并构建静态资源（首次编译 Rust 前必须执行一次）
@@ -150,6 +151,27 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D w
 # 4. 打包并核对便携版、NSIS 安装包和第三方许可
 .\scripts\build-release.ps1 -OutputDirectory .release
 .\scripts\test-release.ps1 -OutputDirectory .release
+```
+
+### 常用命令（macOS zsh / bash）
+
+```bash
+# 1. 安装前端依赖并构建静态资源（首次编译 Rust 前必须执行一次）
+pnpm --dir frontend install --frozen-lockfile
+pnpm --dir frontend build
+
+# 2. 运行前端单元测试与 Rust 回归测试
+node --test frontend/tests/*.test.mjs
+cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+cargo test --manifest-path src-tauri/Cargo.toml --locked
+cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+
+# 3. 启动桌面热更新开发模式（在仓库根目录执行）
+./frontend/node_modules/.bin/tauri dev
+
+# 4. 打包并核对 DMG 安装镜像、App Bundle 和第三方许可
+./scripts/build-release-macos.sh -o .release-macos
+./scripts/test-release-macos.sh -o .release-macos --test-app
 ```
 
 ---
@@ -185,7 +207,8 @@ StackDock/
 │       └── tray.rs                 # 系统托盘菜单、动态状态与窗口重建
 ├── frontend/                       # React 19 + TypeScript + Vite 6 + Tailwind v4
 └── scripts/
-    └── build-release.ps1           # Windows 一键发布打包脚本
+    ├── build-release.ps1           # Windows 一键发布打包脚本
+    └── build-release-macos.sh      # macOS DMG 一键发布打包脚本
 ```
 
 ---

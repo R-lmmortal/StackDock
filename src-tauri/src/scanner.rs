@@ -2019,14 +2019,20 @@ fn scan_python_project(
     } else {
         "Python"
     };
+    let py_bin = if cfg!(windows) { "python" } else { "python3" };
+    let pip_cmd = if cfg!(windows) {
+        "pip"
+    } else {
+        "python3 -m pip"
+    };
     let pre_command = if has_uv {
         "uv sync".to_string()
     } else if has_poetry {
         "poetry install".to_string()
     } else if py_dir.join("requirements.txt").is_file() {
-        "pip install -r requirements.txt".to_string()
+        format!("{pip_cmd} install -r requirements.txt")
     } else if py_dir.join("pyproject.toml").is_file() {
-        "pip install -e .".to_string()
+        format!("{pip_cmd} install -e .")
     } else {
         String::new()
     };
@@ -2037,7 +2043,7 @@ fn scan_python_project(
         } else if has_poetry {
             format!("poetry run {module} {args}")
         } else {
-            format!("python -m {module} {args}")
+            format!("{py_bin} -m {module} {args}")
         }
     };
     let run_py = |script_and_args: &str| -> String {
@@ -2046,7 +2052,7 @@ fn scan_python_project(
         } else if has_poetry {
             format!("poetry run python {script_and_args}")
         } else {
-            format!("python {script_and_args}")
+            format!("{py_bin} {script_and_args}")
         }
     };
 
@@ -2450,8 +2456,16 @@ dependencies = ["fastapi>=0.115", "uvicorn[standard]"]
             .find(|c| c.name == "cms")
             .expect("Django service must be discovered");
         assert_eq!(cms.kind, "python");
-        assert_eq!(cms.command, "python manage.py runserver 0.0.0.0:8000");
-        assert_eq!(cms.pre_command, "pip install -r requirements.txt");
+        if cfg!(windows) {
+            assert_eq!(cms.command, "python manage.py runserver 0.0.0.0:8000");
+            assert_eq!(cms.pre_command, "pip install -r requirements.txt");
+        } else {
+            assert_eq!(cms.command, "python3 manage.py runserver 0.0.0.0:8000");
+            assert_eq!(
+                cms.pre_command,
+                "python3 -m pip install -r requirements.txt"
+            );
+        }
         assert_eq!(cms.expected_port, Some(8000));
 
         assert!(

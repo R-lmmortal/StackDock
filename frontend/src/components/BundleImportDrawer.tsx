@@ -24,6 +24,7 @@ import {
   Tag,
 } from './UiPrimitives';
 import { useI18n } from '../i18n';
+import { IS_MAC } from '../utils/platform';
 
 function kindLabel(kind: ServiceKind): string {
   switch (kind) {
@@ -221,7 +222,9 @@ export function BundleImportDrawer({
                   <input
                     value={targetRootDir}
                     onChange={(e) => setTargetRootDir(e.target.value)}
-                    placeholder={t('import.dirPlaceholder')}
+                    placeholder={t('import.dirPlaceholder', {
+                      path: IS_MAC ? '~/Projects/mall-platform' : 'E:\\Project\\mall-platform',
+                    })}
                     className={`${inputClass} font-mono-code`}
                   />
                   <Button type="button" size="md" variant="secondary" onClick={handlePickTargetDir}>

@@ -27,10 +27,10 @@ impl ChangeCache {
             return detect_service_staleness(svc, started);
         }
         let root = Path::new(&svc.root_dir);
-        if !self
+        if self
             .0
             .get(root)
-            .is_some_and(|(last, _)| last.elapsed() < INTERVAL)
+            .is_none_or(|(last, _)| last.elapsed() >= INTERVAL)
         {
             let mut changes = self.0.remove(root).map(|(_, c)| c).unwrap_or_default();
             changes.refresh(root);

@@ -18,6 +18,69 @@ pub fn normalize_locale_setting(raw: &str) -> Option<&'static str> {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn detect_macos_preferred_locale() -> Option<Locale> {
+    use std::ffi::{c_char, c_void, CStr};
+
+    type CFTypeRef = *const c_void;
+    type CFArrayRef = *const c_void;
+    type CFStringRef = *const c_void;
+    type CFIndex = isize;
+    const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFLocaleCopyPreferredLanguages() -> CFArrayRef;
+        fn CFArrayGetCount(the_array: CFArrayRef) -> CFIndex;
+        fn CFArrayGetValueAtIndex(the_array: CFArrayRef, idx: CFIndex) -> *const c_void;
+        fn CFStringGetLength(the_string: CFStringRef) -> CFIndex;
+        fn CFStringGetMaximumSizeForEncoding(length: CFIndex, encoding: u32) -> CFIndex;
+        fn CFStringGetCString(
+            the_string: CFStringRef,
+            buffer: *mut c_char,
+            buffer_size: CFIndex,
+            encoding: u32,
+        ) -> bool;
+        fn CFRelease(cf: CFTypeRef);
+    }
+
+    unsafe {
+        let langs = CFLocaleCopyPreferredLanguages();
+        if langs.is_null() {
+            return None;
+        }
+        let mut resolved = None;
+        if CFArrayGetCount(langs) > 0 {
+            let first = CFArrayGetValueAtIndex(langs, 0) as CFStringRef;
+            if !first.is_null() {
+                let len = CFStringGetLength(first);
+                let max_bytes =
+                    CFStringGetMaximumSizeForEncoding(len, K_CF_STRING_ENCODING_UTF8) + 1;
+                if max_bytes > 1 {
+                    let mut buf = vec![0u8; max_bytes as usize];
+                    if CFStringGetCString(
+                        first,
+                        buf.as_mut_ptr() as *mut c_char,
+                        max_bytes,
+                        K_CF_STRING_ENCODING_UTF8,
+                    ) {
+                        if let Ok(s) = CStr::from_bytes_until_nul(&buf) {
+                            let lower = s.to_string_lossy().to_ascii_lowercase();
+                            resolved = Some(if lower.starts_with("zh") {
+                                Locale::ZhCn
+                            } else {
+                                Locale::En
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        CFRelease(langs);
+        resolved
+    }
+}
+
 pub fn detect_system_locale() -> Locale {
     #[cfg(windows)]
     {
@@ -44,6 +107,10 @@ pub fn detect_system_locale() -> Locale {
                     Locale::En
                 };
             }
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(locale) = detect_macos_preferred_locale() {
+            return locale;
         }
         Locale::En
     }

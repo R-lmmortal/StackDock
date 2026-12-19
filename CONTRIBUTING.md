@@ -32,13 +32,26 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D w
 .\frontend\node_modules\.bin\tauri.cmd dev
 ```
 
-请先在本地完成检查。针对 `main` 的 Pull Request 和推送会触发 Windows CI。依赖变更需复核[第三方许可](THIRD_PARTY_NOTICES.md)，安全问题请按[安全说明](SECURITY.md)私下反馈。
+请先在本地完成检查。针对 `main` 的 Pull Request 和推送会触发 Windows 与 macOS CI。依赖变更需复核[第三方许可](THIRD_PARTY_NOTICES.md)，安全问题请按[安全说明](SECURITY.md)私下反馈。
 
 ## 发布验证
 
-- 在仓库根目录运行 `.\scripts\build-release.ps1 -OutputDirectory .release`，再运行 `.\scripts\test-release.ps1 -OutputDirectory .release` 核对三个文件的 SHA256 和许可内容。
+- **Windows**：在仓库根目录运行 `.\scripts\build-release.ps1 -OutputDirectory .release`，再运行 `.\scripts\test-release.ps1 -OutputDirectory .release` 核对三个文件的 SHA256 和许可内容。
+- **macOS** 在仓库根目录运行 `./scripts/build-release-macos.sh -o .release-macos`，再运行 `./scripts/test-release-macos.sh -o .release-macos --test-app` 核对 DMG、校验和、许可内容、应用签名及隔离数据目录的冷启动。默认使用 ad hoc 签名，只验证本地完整性，不能证明开发者身份或通过 Apple 公证。
 - 在未安装或运行 StackDock 的一次性 Windows 环境中，可给验证命令追加 `-TestInstaller`。它会启动便携版、静默安装、比对程序文件、启动安装版并卸载。启动检查使用隔离的数据目录，验证 SQLite 文件与 WebView2 进程。
 - 手动触发 GitHub Actions 的 **Release** 工作流可以演练上述步骤并下载产物。只有推送与三个版本字段一致的 `v<版本>` 标签且所有检查成功后才会公开发布。发布前请确认变更记录中的日期、私密漏洞报告入口和版本号。
+
+### macOS 正式签名与公证
+
+在钥匙串中安装带私钥的 Developer ID Application 证书，通过 `security find-identity -v -p codesigning` 确认身份。使用 `xcrun notarytool store-credentials StackDock` 交互式保存公证凭据。请勿把密码、证书或私钥写入仓库。
+
+```bash
+export APPLE_SIGNING_IDENTITY="Developer ID Application: Your Name (TEAMID)"
+./scripts/build-release-macos.sh -o .release-macos --notarize StackDock
+./scripts/test-release-macos.sh -o .release-macos --require-notarized --test-app
+```
+
+`--notarize` 将签名后的 DMG 提交给 Apple，等待公证并附加凭票，再生成 SHA-256 清单。`--require-notarized` 会验证凭票，并对镜像及其中的应用执行 Gatekeeper 评估。当前 GitHub Actions 默认走本地签名流程。
 
 ## 开源协议约定
 

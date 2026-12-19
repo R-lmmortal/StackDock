@@ -18,15 +18,16 @@ import {
   type Appearance,
 } from '../utils/appearance';
 import { useI18n, type LocaleSetting, type MessageKey } from '../i18n';
+import { MOD_KEY } from '../utils/platform';
 
 const SHORTCUTS: Array<{ keys: string[]; labelKey: MessageKey }> = [
-  { keys: ['Ctrl', '1'], labelKey: 'settings.scDock' },
-  { keys: ['Ctrl', '2'], labelKey: 'settings.scOverview' },
-  { keys: ['Ctrl', '3'], labelKey: 'settings.scPorts' },
-  { keys: ['Ctrl', '4'], labelKey: 'settings.scToolchains' },
-  { keys: ['Ctrl', '5'], labelKey: 'settings.scSettings' },
-  { keys: ['Ctrl', 'O'], labelKey: 'settings.scImport' },
-  { keys: ['Ctrl', 'R'], labelKey: 'settings.scRefresh' },
+  { keys: [MOD_KEY, '1'], labelKey: 'settings.scDock' },
+  { keys: [MOD_KEY, '2'], labelKey: 'settings.scOverview' },
+  { keys: [MOD_KEY, '3'], labelKey: 'settings.scPorts' },
+  { keys: [MOD_KEY, '4'], labelKey: 'settings.scToolchains' },
+  { keys: [MOD_KEY, '5'], labelKey: 'settings.scSettings' },
+  { keys: [MOD_KEY, 'O'], labelKey: 'settings.scImport' },
+  { keys: [MOD_KEY, 'R'], labelKey: 'settings.scRefresh' },
   { keys: ['Esc'], labelKey: 'settings.scEsc' },
 ];
 
@@ -539,7 +540,7 @@ export function SettingsPage({
         <div className="mx-auto flex max-w-[700px] items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="font-mono-code text-xs text-[var(--ds-fg-3)]">
-              StackDock v{settings?.app_version ?? '0.1.0'}
+              StackDock v{settings?.app_version ?? '0.2.0'}
             </span>
             <LicenseNotices />
             {isDirty && (

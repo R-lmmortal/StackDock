@@ -19,9 +19,10 @@ pub(super) fn ensure_gradle_init_script(support_dir: &Path) -> AppResult<PathBuf
 
 /// Where Gradle writes the command that runs a service's application; see `gradle_run.init.gradle`.
 pub(super) fn gradle_launch_script(support_dir: &Path, service_id: &str) -> PathBuf {
+    let ext = if cfg!(windows) { "cmd" } else { "sh" };
     support_dir
         .join("gradle-launch")
-        .join(format!("{service_id}.cmd"))
+        .join(format!("{service_id}.{ext}"))
 }
 
 pub(super) fn remove_gradle_launch_files(script: &Path) -> AppResult<()> {

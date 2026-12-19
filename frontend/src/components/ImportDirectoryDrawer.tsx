@@ -33,6 +33,7 @@ import {
 } from './UiPrimitives';
 import { RescanDiffView } from './RescanDiffView';
 import { useI18n } from '../i18n';
+import { IS_MAC } from '../utils/platform';
 
 function kindLabel(kind: ServiceKind): string {
   switch (kind) {
@@ -411,7 +412,9 @@ export function ImportDirectoryDrawer({
                   void runActiveScan(dirPath);
                 }
               }}
-              placeholder={t('import.dirPlaceholder')}
+              placeholder={t('import.dirPlaceholder', {
+                path: IS_MAC ? '~/Projects/mall-platform' : 'E:\\Project\\mall-platform',
+              })}
               className={`${inputClass} font-mono-code`}
             />
             <Button type="button" size="md" variant="secondary" onClick={handleBrowseDir}>

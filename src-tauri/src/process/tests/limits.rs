@@ -1,12 +1,16 @@
 use super::*;
-#[cfg(windows)]
 #[tokio::test]
 async fn stop_modes_cancel_build_handoff_and_allow_manual_start() {
     let tmp = tempfile::tempdir().unwrap();
     let db = Arc::new(Database::open_in_memory().unwrap());
     let secrets: Arc<dyn SecretStore> = Arc::new(InMemorySecretStore::new());
     let pm = ProcessManager::new(500, tmp.path().into());
-    let svc = test_service(&db, tmp.path(), "custom", "ping -n 30 127.0.0.1", "");
+    let cmd = if cfg!(windows) {
+        "ping -n 30 127.0.0.1"
+    } else {
+        "sleep 30"
+    };
+    let svc = test_service(&db, tmp.path(), "custom", cmd, "");
     for mode in 0..3 {
         pm.append_log_line(&svc.id, "system", "build".into());
         let token = pm.next_run_id.fetch_add(1, Ordering::AcqRel);
@@ -47,20 +51,18 @@ async fn stop_modes_cancel_build_handoff_and_allow_manual_start() {
     }
 }
 
-#[cfg(windows)]
 #[tokio::test]
 async fn retry_has_a_hard_limit_and_uses_environment() {
     let tmp = tempfile::tempdir().unwrap();
     let db = Arc::new(Database::open_in_memory().unwrap());
     let secrets: Arc<dyn SecretStore> = Arc::new(InMemorySecretStore::new());
     let pm = ProcessManager::new(500, tmp.path().into());
-    let svc = test_service(
-        &db,
-        tmp.path(),
-        "custom",
-        "echo %DOCK_TEST%>>retry.txt& exit 7",
-        "",
-    );
+    let cmd = if cfg!(windows) {
+        "echo %DOCK_TEST%>>retry.txt& exit 7"
+    } else {
+        "printf '%s\\n' \"$DOCK_TEST\" >> retry.txt; exit 7"
+    };
+    let svc = test_service(&db, tmp.path(), "custom", cmd, "");
     let mut w = crate::workflow::Workflow::default();
     w.retries.insert(svc.id.clone(), 1);
     w.active = "dev".into();
@@ -97,7 +99,6 @@ async fn huge_lines_keep_the_following_line() {
 }
 
 /// A slow pre-start build must neither use up the port-ready timeout nor count as ready.
-#[cfg(windows)]
 #[tokio::test]
 async fn ordered_start_does_not_count_build_time_towards_port_timeout() {
     let tmp = tempfile::tempdir().unwrap();
@@ -107,21 +108,40 @@ async fn ordered_start_does_not_count_build_time_towards_port_timeout() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     drop(listener);
-    fs::write(tmp.path().join("server.ps1"), format!(
-        "$l=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,{port}); $l.Start(); Start-Sleep 30"
-    )).unwrap();
-    let svc = test_service(
-        &db,
-        tmp.path(),
-        "custom",
-        "powershell -NoProfile -ExecutionPolicy Bypass -File server.ps1",
-        "",
-    );
+    #[cfg(windows)]
+    let (run_cmd, pre_cmd) = {
+        fs::write(
+            tmp.path().join("server.ps1"),
+            format!(
+                "$l=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,{port}); $l.Start(); Start-Sleep 30"
+            ),
+        )
+        .unwrap();
+        (
+            "powershell -NoProfile -ExecutionPolicy Bypass -File server.ps1",
+            "ping -n 4 127.0.0.1",
+        )
+    };
+    #[cfg(not(windows))]
+    let (run_cmd, pre_cmd) = {
+        fs::write(
+            tmp.path().join("server.mjs"),
+            format!(
+                "import net from 'node:net';\n\
+                 const s = net.createServer();\n\
+                 s.listen({port}, '127.0.0.1');\n\
+                 setTimeout(() => s.close(), 30000);\n"
+            ),
+        )
+        .unwrap();
+        ("node server.mjs", "sleep 3")
+    };
+    let svc = test_service(&db, tmp.path(), "custom", run_cmd, "");
     let svc = db
         .update_service(
             &svc.id,
             serde_json::from_value(json!({
-                "pre_command": "ping -n 4 127.0.0.1", // ~3s
+                "pre_command": pre_cmd,
                 "auto_build_before_start": true,
                 "expected_port": port,
             }))

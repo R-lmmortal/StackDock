@@ -109,10 +109,13 @@ fn gradle_run_passes_jvm_args_to_application_process() {
     // The application must stay inside the service's own process tree.
     assert!(command.contains(":api:bootRun --no-daemon "));
     assert!(has_gradle_daemon_flag("gradlew.bat bootRun --daemon"));
-    // ... and run without Gradle in between, so that it can be stopped with Ctrl+C.
+    // ... and run without Gradle in between, so that it can be stopped cleanly.
     if cfg!(windows) {
         assert!(command.ends_with("call \"%STACKDOCK_LAUNCH_SCRIPT%\""));
         assert!(env["STACKDOCK_LAUNCH_SCRIPT"].ends_with(&format!("{}.cmd", svc.id)));
+    } else {
+        assert!(command.ends_with("exec /bin/sh \"$STACKDOCK_LAUNCH_SCRIPT\"; fi"));
+        assert!(env["STACKDOCK_LAUNCH_SCRIPT"].ends_with(&format!("{}.sh", svc.id)));
     }
 
     // Build actions do not fork the application, so they are left alone.

@@ -151,6 +151,9 @@ pub(crate) fn quit_gracefully(app: &AppHandle, state: &Arc<AppState>) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(target_os = "macos")]
+    toolchain::hydrate_macos_login_path();
+
     let _ = tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::from_default_env().add_directive(
@@ -202,6 +205,8 @@ pub fn run() {
             }
 
             config_guard::install(&handle);
+            #[cfg(target_os = "macos")]
+            tray::refresh_macos_app_menu(&handle);
             tray::setup_tray(&handle, st.clone())?;
 
             let start_minimized = st.db.get_setting("start_minimized", "true") != "false";
@@ -245,6 +250,23 @@ pub fn run() {
             });
 
             Ok(())
+        })
+        .on_menu_event(|app_handle, event| {
+            #[cfg(target_os = "macos")]
+            if event.id().as_ref() == "app_quit" {
+                let intercepted = app_handle
+                    .get_webview_window("main")
+                    .is_some_and(|win| config_guard::intercept(&win.as_ref().window(), true));
+                if !intercepted {
+                    if let Some(st) = app_handle.try_state::<Arc<AppState>>() {
+                        quit_gracefully(app_handle, &st);
+                    } else {
+                        app_handle.exit(0);
+                    }
+                }
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app_handle, event);
         })
         .on_window_event(|window, event| match event {
             WindowEvent::CloseRequested { api, .. } => {
@@ -343,6 +365,20 @@ pub fn run() {
         RunEvent::Exit => {
             if let Some(st) = app_handle.try_state::<Arc<AppState>>() {
                 st.processes.stop_all_blocking();
+            }
+        }
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen {
+            has_visible_windows,
+            ..
+        } => {
+            if !has_visible_windows {
+                tray::reveal_main_window(app_handle);
+            } else if let Some(win) = app_handle.get_webview_window("main") {
+                let _ = win.unminimize();
+                let _ = win.show();
+                let _ = app_handle.show();
+                let _ = win.set_focus();
             }
         }
         _ => {}
