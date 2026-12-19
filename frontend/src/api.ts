@@ -163,6 +163,46 @@ export interface ScanResult {
   warnings: string[];
 }
 
+export interface RescanFieldDiff {
+  field: 'command' | 'pre_command' | 'expected_port' | string;
+  current: string;
+  scanned: string;
+}
+
+export interface RescanChangedItem {
+  service_id: string;
+  service_name: string;
+  candidate: ScannedServiceCandidate;
+  diffs: RescanFieldDiff[];
+}
+
+export interface RescanUnchangedItem {
+  service_id: string;
+  service_name: string;
+  candidate: ScannedServiceCandidate;
+}
+
+export interface RescanMissingItem {
+  service_id: string;
+  service_name: string;
+  kind: ServiceKind;
+  module_name: string;
+  working_dir: string;
+  dir_exists: boolean;
+  is_running: boolean;
+}
+
+export interface ProjectRescanResult {
+  project_id: string;
+  project_name: string;
+  scan_dir: string;
+  warnings: string[];
+  added: ScannedServiceCandidate[];
+  changed: RescanChangedItem[];
+  unchanged: RescanUnchangedItem[];
+  missing: RescanMissingItem[];
+}
+
 export interface LogEntry {
   sourceId?: string;
   seq: number;
@@ -444,6 +484,11 @@ export const api = {
 
   // Services & Scanner
   scanDirectory: (path: string) => call<ScanResult>('scan_directory', { path }),
+  rescanProject: (projectId: string, overrideDir?: string | null) =>
+    call<ProjectRescanResult>('rescan_project', {
+      projectId,
+      overrideDir: overrideDir ?? null,
+    }),
   listServices: (projectId?: string) =>
     call<Service[]>('list_services', projectId ? { projectId } : {}),
   createService: (input: ServiceCreateIn) => call<Service>('create_service', { input }),

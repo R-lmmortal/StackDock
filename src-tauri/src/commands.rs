@@ -19,6 +19,7 @@ use crate::models::{
     SettingsUpdateIn, SystemFont, Toolchain, ToolchainUpsertIn,
 };
 use crate::ports;
+use crate::rescan::{self, ProjectRescanResult};
 use crate::scanner;
 use crate::state::AppState;
 use crate::toolchain;
@@ -366,6 +367,25 @@ pub async fn scan_directory(path: String) -> AppResult<ScanResult> {
     tokio::task::spawn_blocking(move || scanner::scan_directory(&pb))
         .await
         .map_err(|e| AppError::Internal(crate::tf!("扫描任务异常：{e}", "Scan task failed: {e}")))?
+}
+
+#[tauri::command]
+pub async fn rescan_project(
+    state: State<'_, Arc<AppState>>,
+    project_id: String,
+    override_dir: Option<String>,
+) -> AppResult<ProjectRescanResult> {
+    let shared = state.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        rescan::rescan_project(
+            &shared.db,
+            &shared.processes,
+            &project_id,
+            override_dir.as_deref(),
+        )
+    })
+    .await
+    .map_err(|e| AppError::Internal(crate::tf!("扫描任务异常：{e}", "Scan task failed: {e}")))?
 }
 
 #[tauri::command]

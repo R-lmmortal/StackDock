@@ -14,9 +14,11 @@ import {
   isTauriRuntime,
   pickDirectory,
   type Project,
+  type ProjectRescanResult,
   type ScanResult,
   type ServiceCreateIn,
   type ServiceKind,
+  type ServiceUpdateIn,
   type Toolchain,
 } from '../api';
 import {
@@ -29,6 +31,7 @@ import {
   SlideDrawer,
   Tag,
 } from './UiPrimitives';
+import { RescanDiffView } from './RescanDiffView';
 import { useI18n } from '../i18n';
 
 function kindLabel(kind: ServiceKind): string {
@@ -69,34 +72,24 @@ export function ImportDirectoryDrawer({
   const [dirPath, setDirPath] = React.useState('');
   const [scanning, setScanning] = React.useState(false);
   const [importing, setImporting] = React.useState(false);
+
+  // Fresh import state
   const [scanResult, setScanResult] = React.useState<ScanResult | null>(null);
   const [selectedIdx, setSelectedIdx] = React.useState<Set<number>>(new Set());
   const [showOtherModules, setShowOtherModules] = React.useState(false);
+
+  // Incremental rescan state (when targetMode === 'existing')
+  const [rescanResult, setRescanResult] = React.useState<ProjectRescanResult | null>(null);
+  const [selectedAddedIdx, setSelectedAddedIdx] = React.useState<Set<number>>(new Set());
+  const [selectedChangedIds, setSelectedChangedIds] = React.useState<Set<string>>(new Set());
+  const [selectedMissingIds, setSelectedMissingIds] = React.useState<Set<string>>(new Set());
 
   const [targetMode, setTargetMode] = React.useState<'new' | 'existing'>('new');
   const [projectName, setProjectName] = React.useState('');
   const [existingProjectId, setExistingProjectId] = React.useState('');
   const [defaultJdkId, setDefaultJdkId] = React.useState('');
 
-  React.useEffect(() => {
-    if (!open) return;
-    setScanResult(null);
-    setSelectedIdx(new Set());
-    if (initialProjectId && projects.some((p) => p.id === initialProjectId)) {
-      setTargetMode('existing');
-      setExistingProjectId(initialProjectId);
-      const proj = projects.find((p) => p.id === initialProjectId);
-      setDirPath(proj?.root_dir ?? '');
-    } else {
-      setTargetMode('new');
-      setExistingProjectId(projects[0]?.id ?? '');
-      setDirPath('');
-    }
-    setProjectName('');
-    setDefaultJdkId('');
-  }, [open, initialProjectId, projects]);
-
-  const runScan = React.useCallback(
+  const runFreshScan = React.useCallback(
     async (pathToScan: string) => {
       const clean = pathToScan.trim();
       if (!clean) {
@@ -107,6 +100,7 @@ export function ImportDirectoryDrawer({
       try {
         const res = await api.scanDirectory(clean);
         setScanResult(res);
+        setRescanResult(null);
         setShowOtherModules(false);
         setProjectName((prev) => prev.trim() || res.suggested_project_name);
         const initial = new Set<number>();
@@ -126,17 +120,113 @@ export function ImportDirectoryDrawer({
     [onToast, t],
   );
 
+  const runRescan = React.useCallback(
+    async (projectId: string, overrideDir?: string) => {
+      if (!projectId) {
+        onToast(t('import.selectProjectRequired'), 'error');
+        return;
+      }
+      setScanning(true);
+      try {
+        const res = await api.rescanProject(projectId, overrideDir?.trim() || null);
+        setRescanResult(res);
+        setScanResult(null);
+        setDirPath(res.scan_dir);
+        const initialAdded = new Set<number>();
+        res.added.forEach((c, idx) => {
+          if (c.recommended) initialAdded.add(idx);
+        });
+        if (initialAdded.size === 0 && res.added.length > 0) {
+          res.added.forEach((_, idx) => initialAdded.add(idx));
+        }
+        setSelectedAddedIdx(initialAdded);
+        setSelectedChangedIds(new Set());
+        setSelectedMissingIds(new Set());
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : t('import.scanFailed'), 'error');
+      } finally {
+        setScanning(false);
+      }
+    },
+    [onToast, t],
+  );
+
+  React.useEffect(() => {
+    if (!open) return;
+    setScanResult(null);
+    setRescanResult(null);
+    setSelectedIdx(new Set());
+    setSelectedAddedIdx(new Set());
+    setSelectedChangedIds(new Set());
+    setSelectedMissingIds(new Set());
+    setProjectName('');
+    setDefaultJdkId('');
+
+    if (initialProjectId && projects.some((p) => p.id === initialProjectId)) {
+      const proj = projects.find((p) => p.id === initialProjectId);
+      setTargetMode('existing');
+      setExistingProjectId(initialProjectId);
+      const root = proj?.root_dir ?? '';
+      setDirPath(root);
+      if (root.trim()) {
+        void runRescan(initialProjectId, root);
+      }
+    } else {
+      setTargetMode('new');
+      setExistingProjectId(projects[0]?.id ?? '');
+      setDirPath('');
+    }
+  }, [open, initialProjectId, projects, runRescan]);
+
+  const runActiveScan = React.useCallback(
+    async (pathToScan: string, mode = targetMode, projId = existingProjectId) => {
+      if (mode === 'existing' && projId) {
+        await runRescan(projId, pathToScan);
+      } else {
+        await runFreshScan(pathToScan);
+      }
+    },
+    [existingProjectId, runFreshScan, runRescan, targetMode],
+  );
+
   async function handleBrowseDir() {
     if (!isTauriRuntime()) {
       const demoPath = 'E:\\work\\mall-stack';
       setDirPath(demoPath);
-      await runScan(demoPath);
+      await runActiveScan(demoPath);
       return;
     }
     const picked = await pickDirectory(t('import.pickRootTitle'));
     if (picked) {
       setDirPath(picked);
-      await runScan(picked);
+      await runActiveScan(picked);
+    }
+  }
+
+  function handleModeChange(next: 'new' | 'existing') {
+    if (next === 'existing' && projects.length === 0) return;
+    setTargetMode(next);
+    if (next === 'existing') {
+      const pid = existingProjectId || projects[0]?.id || '';
+      setExistingProjectId(pid);
+      const proj = projects.find((p) => p.id === pid);
+      const targetDir = dirPath.trim() || proj?.root_dir || '';
+      if (pid && targetDir) {
+        setDirPath(targetDir);
+        void runRescan(pid, targetDir);
+      }
+    } else if (dirPath.trim()) {
+      void runFreshScan(dirPath);
+    }
+  }
+
+  function handleExistingProjectChange(nextProjectId: string) {
+    setExistingProjectId(nextProjectId);
+    const proj = projects.find((p) => p.id === nextProjectId);
+    const nextDir = proj?.root_dir.trim() || dirPath.trim();
+    if (nextDir) {
+      setDirPath(nextDir);
+      void runRescan(nextProjectId, nextDir);
     }
   }
 
@@ -149,35 +239,54 @@ export function ImportDirectoryDrawer({
     });
   }
 
-  async function handleImport() {
+  function toggleAdded(idx: number) {
+    setSelectedAddedIdx((prev) => {
+      const next = new Set(prev);
+      if (next.has(idx)) next.delete(idx);
+      else next.add(idx);
+      return next;
+    });
+  }
+
+  function toggleChanged(serviceId: string) {
+    setSelectedChangedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(serviceId)) next.delete(serviceId);
+      else next.add(serviceId);
+      return next;
+    });
+  }
+
+  function toggleMissing(serviceId: string) {
+    setSelectedMissingIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(serviceId)) next.delete(serviceId);
+      else next.add(serviceId);
+      return next;
+    });
+  }
+
+  async function handleImportNew() {
     if (!scanResult || selectedIdx.size === 0) return;
 
-    let targetProjectId = existingProjectId;
-    if (targetMode === 'new') {
-      const name = projectName.trim() || scanResult.suggested_project_name;
-      if (!name) {
-        onToast(t('import.projectNameRequired'), 'error');
-        return;
-      }
-      setImporting(true);
-      try {
-        const createdProj = await api.createProject({
-          name,
-          root_dir: scanResult.root_dir,
-          default_jdk_id: defaultJdkId || null,
-        });
-        targetProjectId = createdProj.id;
-      } catch (err) {
-        setImporting(false);
-        onToast(err instanceof Error ? err.message : t('import.createProjectFailed'), 'error');
-        return;
-      }
-    } else {
-      if (!targetProjectId) {
-        onToast(t('import.selectProjectRequired'), 'error');
-        return;
-      }
-      setImporting(true);
+    const name = projectName.trim() || scanResult.suggested_project_name;
+    if (!name) {
+      onToast(t('import.projectNameRequired'), 'error');
+      return;
+    }
+    setImporting(true);
+    let targetProjectId: string;
+    try {
+      const createdProj = await api.createProject({
+        name,
+        root_dir: scanResult.root_dir,
+        default_jdk_id: defaultJdkId || null,
+      });
+      targetProjectId = createdProj.id;
+    } catch (err) {
+      setImporting(false);
+      onToast(err instanceof Error ? err.message : t('import.createProjectFailed'), 'error');
+      return;
     }
 
     try {
@@ -206,11 +315,81 @@ export function ImportDirectoryDrawer({
     }
   }
 
+  async function handleApplyRescan() {
+    if (!rescanResult) return;
+    const addedList = rescanResult.added.filter((_, idx) => selectedAddedIdx.has(idx));
+    const changedList = rescanResult.changed.filter((item) =>
+      selectedChangedIds.has(item.service_id),
+    );
+    const missingList = rescanResult.missing.filter(
+      (item) => !item.is_running && selectedMissingIds.has(item.service_id),
+    );
+    if (addedList.length + changedList.length + missingList.length === 0) return;
+
+    setImporting(true);
+    try {
+      let firstCreatedId: string | undefined;
+      if (addedList.length > 0) {
+        const baseSort =
+          rescanResult.unchanged.length + rescanResult.changed.length + rescanResult.missing.length;
+        const inputs: ServiceCreateIn[] = addedList.map((c, idx) => ({
+          project_id: rescanResult.project_id,
+          name: c.name,
+          kind: c.kind,
+          root_dir: c.root_dir,
+          working_dir: c.working_dir,
+          module_name: c.module_name,
+          command: c.command,
+          pre_command: c.pre_command,
+          expected_port: c.expected_port,
+          auto_start_order: c.kind.startsWith('java_') ? idx : idx + 10,
+          sort_order: baseSort + idx,
+        }));
+        const created = await api.batchCreateServices(inputs);
+        firstCreatedId = created[0]?.id;
+      }
+
+      for (const item of changedList) {
+        const patch: ServiceUpdateIn = {};
+        for (const diff of item.diffs) {
+          if (diff.field === 'command') patch.command = item.candidate.command;
+          else if (diff.field === 'pre_command') patch.pre_command = item.candidate.pre_command;
+          else if (diff.field === 'expected_port')
+            patch.expected_port = item.candidate.expected_port;
+        }
+        await api.updateService(item.service_id, patch);
+      }
+
+      for (const item of missingList) {
+        await api.deleteService(item.service_id);
+      }
+
+      onToast(
+        t('import.rescanAppliedToast', {
+          added: addedList.length,
+          updated: changedList.length,
+          removed: missingList.length,
+        }),
+      );
+      onClose();
+      onImported(firstCreatedId);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : t('import.importFailed'), 'error');
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  const totalRescanOps =
+    selectedAddedIdx.size + selectedChangedIds.size + selectedMissingIds.size;
+  const hasResult = targetMode === 'existing' ? Boolean(rescanResult) : Boolean(scanResult);
+  const isRescanDrawer = Boolean(initialProjectId) || targetMode === 'existing';
+
   return (
     <SlideDrawer
       open={open}
-      title={t('import.drawerTitle')}
-      subtitle={t('import.drawerSubtitle')}
+      title={isRescanDrawer ? t('import.rescanTitle') : t('import.drawerTitle')}
+      subtitle={isRescanDrawer ? t('import.rescanSubtitle') : t('import.drawerSubtitle')}
       widthClass="max-w-[580px]"
       onClose={onClose}
     >
@@ -223,7 +402,7 @@ export function ImportDirectoryDrawer({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
-                  runScan(dirPath);
+                  void runActiveScan(dirPath);
                 }
               }}
               placeholder={t('import.dirPlaceholder')}
@@ -237,8 +416,8 @@ export function ImportDirectoryDrawer({
               type="button"
               size="md"
               variant="accent"
-              disabled={scanning || !dirPath.trim()}
-              onClick={() => runScan(dirPath)}
+              disabled={scanning || (!dirPath.trim() && targetMode === 'new')}
+              onClick={() => void runActiveScan(dirPath)}
             >
               {scanning ? (
                 <RefreshCw className="h-3.5 w-3.5 animate-spin" />
@@ -250,7 +429,7 @@ export function ImportDirectoryDrawer({
           </div>
         </FieldLabel>
 
-        {!scanResult && (
+        {!hasResult && !scanning && (
           <button
             type="button"
             onClick={handleBrowseDir}
@@ -262,15 +441,12 @@ export function ImportDirectoryDrawer({
             <p className="mt-3 text-sm font-semibold text-[var(--ds-fg)]">
               {t('import.dropTitle')}
             </p>
-            <p className="mt-1 text-xs text-[var(--ds-fg-3)]">
-              {t('import.dropDesc')}
-            </p>
+            <p className="mt-1 text-xs text-[var(--ds-fg-3)]">{t('import.dropDesc')}</p>
           </button>
         )}
 
-        {scanResult && (
+        {hasResult && (
           <>
-            {/* Target Project Section */}
             <div className="rounded-xl bg-[var(--ds-surface)]/55 p-4 ring-1 ring-inset ring-[var(--ds-hairline)] space-y-3.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-semibold text-[var(--ds-fg)]">
@@ -279,10 +455,7 @@ export function ImportDirectoryDrawer({
                 <SegmentedControl
                   size="xs"
                   value={targetMode}
-                  onChange={(v) => {
-                    if (v === 'existing' && projects.length === 0) return;
-                    setTargetMode(v);
-                  }}
+                  onChange={handleModeChange}
                   options={[
                     { value: 'new', label: t('import.modeNew') },
                     { value: 'existing', label: t('import.modeExisting') },
@@ -318,7 +491,7 @@ export function ImportDirectoryDrawer({
                 <FieldLabel label={t('import.selectExistingProject')}>
                   <SelectField
                     value={existingProjectId}
-                    onChange={(e) => setExistingProjectId(e.target.value)}
+                    onChange={(e) => handleExistingProjectChange(e.target.value)}
                   >
                     {projects.map((p) => (
                       <option key={p.id} value={p.id}>
@@ -330,154 +503,185 @@ export function ImportDirectoryDrawer({
               )}
             </div>
 
-            {/* Warnings */}
-            {scanResult.warnings.length > 0 && (
-              <div className="rounded-lg bg-[var(--ds-warn-soft)] px-4 py-3 text-xs text-[var(--ds-warn-text)] space-y-1">
-                {scanResult.warnings.map((w, idx) => (
-                  <div key={idx} className="flex items-start gap-2">
-                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    <span>{w}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Candidates */}
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-[var(--ds-fg)]">
-                  {t('import.detectedServices', { count: scanResult.candidates.length })}
-                </span>
-                {scanResult.candidates.length > 0 && (
-                  <div className="flex items-center gap-1">
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      onClick={() =>
-                        setSelectedIdx(new Set(scanResult.candidates.map((_, i) => i)))
-                      }
-                    >
-                      {t('import.selectAll')}
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      onClick={() =>
-                        setSelectedIdx(
-                          new Set(
-                            scanResult.candidates
-                              .map((c, i) => (c.recommended ? i : -1))
-                              .filter((i) => i >= 0),
-                          ),
-                        )
-                      }
-                    >
-                      {t('import.onlyRecommended')}
-                    </Button>
-                    <Button size="xs" variant="ghost" onClick={() => setSelectedIdx(new Set())}>
-                      {t('common.clear')}
-                    </Button>
-                  </div>
-                )}
-              </div>
-
-              {scanResult.candidates.length === 0 ? (
-                <div className="rounded-lg bg-[var(--ds-surface)]/45 p-5 text-sm text-[var(--ds-fg-3)]">
-                  {t('import.noneFound')}
-                </div>
-              ) : (
-                (() => {
-                  const indexed = scanResult.candidates.map((cand, idx) => ({ cand, idx }));
-                  const runnable = indexed.filter((x) => x.cand.recommended);
-                  const others = indexed.filter((x) => !x.cand.recommended);
-
-                  const renderRow = ({ cand, idx }: { cand: (typeof scanResult.candidates)[number]; idx: number }) => {
-                    const checked = selectedIdx.has(idx);
-                    return (
-                      <div
-                        key={`${cand.kind}-${cand.name}-${idx}`}
-                        onClick={() => toggleCandidate(idx)}
-                        className={`flex items-start gap-3 rounded-lg p-3.5 cursor-pointer transition-[background-color,box-shadow] duration-150 ${
-                          checked
-                            ? 'bg-[var(--ds-surface-raised)] ring-1 ring-inset ring-[var(--ds-accent)]/45'
-                            : 'bg-[var(--ds-surface)]/40 ring-1 ring-inset ring-[var(--ds-hairline)] [@media(hover:hover)]:hover:bg-[var(--ds-surface)]/75'
-                        }`}
-                      >
-                        <span className="mt-1 shrink-0">
-                          {checked ? (
-                            <CheckCircle2 className="h-4 w-4 text-[var(--ds-accent)]" />
-                          ) : (
-                            <Circle className="h-4 w-4 text-[var(--ds-fg-3)]" />
-                          )}
-                        </span>
-                        <ServiceIconBadge kind={cand.kind} size="sm" />
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-semibold text-[var(--ds-fg)]">
-                              {cand.name}
-                            </span>
-                            <Tag
-                              tone={
-                                cand.kind === 'node'
-                                  ? 'ok'
-                                  : cand.kind === 'python' || cand.kind === 'java_jar'
-                                    ? 'accent'
-                                    : 'warn'
-                              }
-                            >
-                              {kindLabel(cand.kind)}
-                            </Tag>
-                            {cand.expected_port && (
-                              <span className="font-mono-code text-2xs text-[var(--ds-fg-2)]">
-                                :{cand.expected_port}
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-xs text-[var(--ds-fg-3)]">{cand.description}</div>
-                          <div className="truncate rounded-sm bg-[var(--ds-canvas)] px-2.5 py-1 font-mono-code text-2xs text-[var(--ds-fg-2)]">
-                            {cand.command}
-                          </div>
+            {targetMode === 'existing' && rescanResult ? (
+              <RescanDiffView
+                result={rescanResult}
+                selectedAddedIdx={selectedAddedIdx}
+                selectedChangedIds={selectedChangedIds}
+                selectedMissingIds={selectedMissingIds}
+                onToggleAdded={toggleAdded}
+                onSelectAddedBatch={setSelectedAddedIdx}
+                onToggleChanged={toggleChanged}
+                onToggleMissing={toggleMissing}
+              />
+            ) : (
+              scanResult && (
+                <>
+                  {scanResult.warnings.length > 0 && (
+                    <div className="rounded-lg bg-[var(--ds-warn-soft)] px-4 py-3 text-xs text-[var(--ds-warn-text)] space-y-1">
+                      {scanResult.warnings.map((w, idx) => (
+                        <div key={idx} className="flex items-start gap-2">
+                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <span>{w}</span>
                         </div>
-                      </div>
-                    );
-                  };
+                      ))}
+                    </div>
+                  )}
 
-                  return (
-                    <div className="space-y-3">
-                      {runnable.length > 0 && (
-                        <div className="space-y-2">{runnable.map(renderRow)}</div>
-                      )}
-
-                      {others.length > 0 && (
-                        <div className="space-y-2 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => setShowOtherModules((v) => !v)}
-                            className="flex w-full items-center justify-between rounded-md bg-[var(--ds-surface)]/45 px-3.5 py-2 text-xs text-[var(--ds-fg-2)] ring-1 ring-inset ring-[var(--ds-hairline)] [@media(hover:hover)]:hover:bg-[var(--ds-surface)] cursor-pointer"
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-semibold text-[var(--ds-fg)]">
+                        {t('import.detectedServices', { count: scanResult.candidates.length })}
+                      </span>
+                      {scanResult.candidates.length > 0 && (
+                        <div className="flex items-center gap-1">
+                          <Button
+                            size="xs"
+                            variant="ghost"
+                            onClick={() =>
+                              setSelectedIdx(new Set(scanResult.candidates.map((_, i) => i)))
+                            }
                           >
-                            <span className="flex items-center gap-1.5">
-                              {showOtherModules ? (
-                                <ChevronDown className="h-3.5 w-3.5" />
-                              ) : (
-                                <ChevronRight className="h-3.5 w-3.5" />
-                              )}
-                              <span>{t('import.otherModules', { count: others.length })}</span>
-                            </span>
-                            <span className="text-2xs text-[var(--ds-fg-3)]">
-                              {showOtherModules ? t('import.collapse') : t('import.expand')}
-                            </span>
-                          </button>
-
-                          {showOtherModules && (
-                            <div className="space-y-2">{others.map(renderRow)}</div>
-                          )}
+                            {t('import.selectAll')}
+                          </Button>
+                          <Button
+                            size="xs"
+                            variant="ghost"
+                            onClick={() =>
+                              setSelectedIdx(
+                                new Set(
+                                  scanResult.candidates
+                                    .map((c, i) => (c.recommended ? i : -1))
+                                    .filter((i) => i >= 0),
+                                ),
+                              )
+                            }
+                          >
+                            {t('import.onlyRecommended')}
+                          </Button>
+                          <Button
+                            size="xs"
+                            variant="ghost"
+                            onClick={() => setSelectedIdx(new Set())}
+                          >
+                            {t('common.clear')}
+                          </Button>
                         </div>
                       )}
                     </div>
-                  );
-                })()
-              )}
-            </div>
+
+                    {scanResult.candidates.length === 0 ? (
+                      <div className="rounded-lg bg-[var(--ds-surface)]/45 p-5 text-sm text-[var(--ds-fg-3)]">
+                        {t('import.noneFound')}
+                      </div>
+                    ) : (
+                      (() => {
+                        const indexed = scanResult.candidates.map((cand, idx) => ({ cand, idx }));
+                        const runnable = indexed.filter((x) => x.cand.recommended);
+                        const others = indexed.filter((x) => !x.cand.recommended);
+
+                        const renderRow = ({
+                          cand,
+                          idx,
+                        }: {
+                          cand: (typeof scanResult.candidates)[number];
+                          idx: number;
+                        }) => {
+                          const checked = selectedIdx.has(idx);
+                          return (
+                            <div
+                              key={`${cand.kind}-${cand.name}-${idx}`}
+                              onClick={() => toggleCandidate(idx)}
+                              className={`flex items-start gap-3 rounded-lg p-3.5 cursor-pointer transition-[background-color,box-shadow] duration-150 ${
+                                checked
+                                  ? 'bg-[var(--ds-surface-raised)] ring-1 ring-inset ring-[var(--ds-accent)]/45'
+                                  : 'bg-[var(--ds-surface)]/40 ring-1 ring-inset ring-[var(--ds-hairline)] [@media(hover:hover)]:hover:bg-[var(--ds-surface)]/75'
+                              }`}
+                            >
+                              <span className="mt-1 shrink-0">
+                                {checked ? (
+                                  <CheckCircle2 className="h-4 w-4 text-[var(--ds-accent)]" />
+                                ) : (
+                                  <Circle className="h-4 w-4 text-[var(--ds-fg-3)]" />
+                                )}
+                              </span>
+                              <ServiceIconBadge kind={cand.kind} size="sm" />
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-sm font-semibold text-[var(--ds-fg)]">
+                                    {cand.name}
+                                  </span>
+                                  <Tag
+                                    tone={
+                                      cand.kind === 'node'
+                                        ? 'ok'
+                                        : cand.kind === 'python' || cand.kind === 'java_jar'
+                                          ? 'accent'
+                                          : 'warn'
+                                    }
+                                  >
+                                    {kindLabel(cand.kind)}
+                                  </Tag>
+                                  {cand.expected_port && (
+                                    <span className="font-mono-code text-2xs text-[var(--ds-fg-2)]">
+                                      :{cand.expected_port}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-xs text-[var(--ds-fg-3)]">
+                                  {cand.description}
+                                </div>
+                                <div className="truncate rounded-sm bg-[var(--ds-canvas)] px-2.5 py-1 font-mono-code text-2xs text-[var(--ds-fg-2)]">
+                                  {cand.command}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        };
+
+                        return (
+                          <div className="space-y-3">
+                            {runnable.length > 0 && (
+                              <div className="space-y-2">{runnable.map(renderRow)}</div>
+                            )}
+
+                            {others.length > 0 && (
+                              <div className="space-y-2 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setShowOtherModules((v) => !v)}
+                                  className="flex w-full items-center justify-between rounded-md bg-[var(--ds-surface)]/45 px-3.5 py-2 text-xs text-[var(--ds-fg-2)] ring-1 ring-inset ring-[var(--ds-hairline)] [@media(hover:hover)]:hover:bg-[var(--ds-surface)] cursor-pointer"
+                                >
+                                  <span className="flex items-center gap-1.5">
+                                    {showOtherModules ? (
+                                      <ChevronDown className="h-3.5 w-3.5" />
+                                    ) : (
+                                      <ChevronRight className="h-3.5 w-3.5" />
+                                    )}
+                                    <span>
+                                      {t('import.otherModules', { count: others.length })}
+                                    </span>
+                                  </span>
+                                  <span className="text-2xs text-[var(--ds-fg-3)]">
+                                    {showOtherModules
+                                      ? t('import.collapse')
+                                      : t('import.expand')}
+                                  </span>
+                                </button>
+
+                                {showOtherModules && (
+                                  <div className="space-y-2">{others.map(renderRow)}</div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()
+                    )}
+                  </div>
+                </>
+              )
+            )}
           </>
         )}
 
@@ -485,14 +689,29 @@ export function ImportDirectoryDrawer({
           <Button type="button" variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button
-            type="button"
-            variant="accent"
-            disabled={!scanResult || selectedIdx.size === 0 || importing}
-            onClick={handleImport}
-          >
-            {importing ? t('import.importing') : t('import.submitBtn', { count: selectedIdx.size })}
-          </Button>
+          {targetMode === 'existing' ? (
+            <Button
+              type="button"
+              variant="accent"
+              disabled={!rescanResult || totalRescanOps === 0 || importing}
+              onClick={() => void handleApplyRescan()}
+            >
+              {importing
+                ? t('import.rescanApplying')
+                : t('import.rescanApplyBtn', { count: totalRescanOps })}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="accent"
+              disabled={!scanResult || selectedIdx.size === 0 || importing}
+              onClick={() => void handleImportNew()}
+            >
+              {importing
+                ? t('import.importing')
+                : t('import.submitBtn', { count: selectedIdx.size })}
+            </Button>
+          )}
         </div>
       </div>
     </SlideDrawer>

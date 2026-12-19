@@ -6,6 +6,7 @@ import {
   ListOrdered,
   Play,
   Plus,
+  RefreshCw,
   Search,
   Settings2,
   Square,
@@ -136,6 +137,15 @@ export function ServiceTree(props: DockState) {
                         <Play className="h-3 w-3 fill-current" />
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => onOpenImport(project.id)}
+                      title={t('tree.rescanProjectTitle')}
+                      aria-label={t('tree.rescanProjectAria')}
+                      className="flex h-6 w-6 items-center justify-center rounded-sm text-[var(--ds-fg-3)] [@media(hover:hover)]:hover:bg-[var(--ds-hover)] [@media(hover:hover)]:hover:text-[var(--ds-fg)] cursor-pointer"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                    </button>
                     <button
                       type="button"
                       onClick={() => onOpenNewService(project.id)}

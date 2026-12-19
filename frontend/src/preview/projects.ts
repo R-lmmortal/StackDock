@@ -1,6 +1,7 @@
 import type {
   Project,
   ProjectCreateIn,
+  ProjectRescanResult,
   ProjectUpdateIn,
   Service,
   ServiceCreateIn,
@@ -194,5 +195,72 @@ export const projects: PreviewHandlers = {
       ],
       warnings: [],
     } satisfies ScanResult;
+  },
+  rescan_project({ args }) {
+    const projectId = String(args?.projectId ?? '');
+    const project = previewState.projects.find((p) => p.id === projectId);
+    if (!project) throw new Error(t('preview.projectNotFound'));
+    const scanDir = String(args?.overrideDir || project.root_dir || 'E:\\work\\demo');
+    const existing = previewState.services.filter((s) => s.project_id === projectId);
+    return {
+      project_id: project.id,
+      project_name: project.name,
+      scan_dir: scanDir,
+      warnings: [],
+      added: [
+        {
+          name: 'analytics-worker',
+          kind: 'python',
+          root_dir: `${scanDir}\\analytics`,
+          working_dir: `${scanDir}\\analytics`,
+          module_name: 'analytics',
+          command: 'uvicorn app.main:app --reload --port 8092',
+          pre_command: '',
+          expected_port: 8092,
+          description: 'Python · FastAPI / Uvicorn',
+          recommended: true,
+        },
+      ],
+      changed: existing.slice(0, 1).map((svc) => ({
+        service_id: svc.id,
+        service_name: svc.name,
+        candidate: {
+          name: svc.name,
+          kind: svc.kind,
+          root_dir: svc.root_dir,
+          working_dir: svc.working_dir,
+          module_name: svc.module_name,
+          command: svc.command,
+          pre_command: svc.pre_command,
+          expected_port: (svc.expected_port ?? 8080) + 1,
+          description: svc.kind,
+          recommended: true,
+        },
+        diffs: [
+          {
+            field: 'expected_port',
+            current: svc.expected_port ? String(svc.expected_port) : '',
+            scanned: String((svc.expected_port ?? 8080) + 1),
+          },
+        ],
+      })),
+      unchanged: existing.slice(1).map((svc) => ({
+        service_id: svc.id,
+        service_name: svc.name,
+        candidate: {
+          name: svc.name,
+          kind: svc.kind,
+          root_dir: svc.root_dir,
+          working_dir: svc.working_dir,
+          module_name: svc.module_name,
+          command: svc.command,
+          pre_command: svc.pre_command,
+          expected_port: svc.expected_port,
+          description: svc.kind,
+          recommended: true,
+        },
+      })),
+      missing: [],
+    } satisfies ProjectRescanResult;
   },
 };

@@ -8,7 +8,7 @@ StackDock 在本机启动和管理开发服务。React 界面通过 Tauri IPC �
 
 以启动一个依赖 Java 网关的前端服务为例，假设启动集合只选了前端，网关的预期端口为 `8080`。
 
-1. **扫描与导入**　[扫描器](../src-tauri/src/scanner.rs)读取项目清单和构建文件，返回候选服务。用户在[导入窗口](../frontend/src/components/ImportDirectoryDrawer.tsx)确认后，应用才把选中的配置写入本机数据库。扫描不会向项目目录写入 StackDock 配置。
+1. **扫描与导入**　[扫描器](../src-tauri/src/scanner.rs)读取项目清单和构建文件，返回候选服务。用户在[导入窗口](../frontend/src/components/ImportDirectoryDrawer.tsx)确认后，应用才把选中的配置写入本机数据库。已有项目可通过[增量重扫描](../src-tauri/src/rescan.rs)对比新增、变更和疑似失效模块。扫描不会向项目目录写入 StackDock 配置。
 2. **展开依赖**　[编排模块](../src-tauri/src/workflow.rs)补齐网关依赖、校验引用和循环依赖，再按依赖关系和启动顺序分批。同一批服务可以并行启动。
 3. **准备命令**　[启动器](../src-tauri/src/process/launcher.rs)根据服务类型、工作目录、工具链和环境变量准备子进程。Maven 多模块使用 `-pl`，Gradle 多项目使用模块任务路径。扫描器优先识别仓库内的构建工具包装脚本。
 4. **等待依赖**　[批量启动逻辑](../src-tauri/src/process/orchestration.rs)等待网关监听端口。Windows 上会核对监听 PID 是否属于受管进程树，除非配置允许外部监听。已有其他程序占用 `8080` 时，默认不会启动下一批。

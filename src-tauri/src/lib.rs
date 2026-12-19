@@ -10,6 +10,7 @@ pub mod inspector;
 pub mod models;
 pub mod ports;
 pub mod process;
+pub mod rescan;
 pub mod scanner;
 pub mod secrets;
 pub mod state;
@@ -288,6 +289,7 @@ pub fn run() {
             commands::update_project,
             commands::delete_project,
             commands::scan_directory,
+            commands::rescan_project,
             commands::list_services,
             commands::create_service,
             commands::batch_create_services,
