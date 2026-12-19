@@ -45,10 +45,9 @@ pub fn detect_service_staleness(
     match service.kind.as_str() {
         "java_jar" => {
             // Check exact jar mentioned in command first, then any jar in working_dir
-            let tokens: Vec<&str> = service.command.split_whitespace().collect();
-            if let Some(pos) = tokens.iter().position(|&t| t == "-jar") {
-                if let Some(raw_jar) = tokens.get(pos + 1) {
-                    let jar_name = raw_jar.trim_matches(['"', '\'']);
+            let tokens = split_jvm_args(&service.command);
+            if let Some(pos) = tokens.iter().position(|t| t == "-jar") {
+                if let Some(jar_name) = tokens.get(pos + 1) {
                     let jar_path = cwd.join(jar_name);
                     if is_file_newer_than(&jar_path, threshold) {
                         return Some((

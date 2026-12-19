@@ -1155,14 +1155,19 @@ fn scan_maven_root(
             )
         };
 
+        let pl_arg = if rel_path.chars().any(char::is_whitespace) {
+            format!("\"{rel_path}\"")
+        } else {
+            rel_path.clone()
+        };
         candidates.push(ScannedServiceCandidate {
             name,
             kind: "java_maven".into(),
             root_dir: root_str.clone(),
             working_dir: root_str.clone(),
             module_name: rel_path.clone(),
-            command: format!("{mvn_cmd} -pl {rel_path} spring-boot:run"),
-            pre_command: format!("{mvn_cmd} -pl {rel_path} -am install -DskipTests"),
+            command: format!("{mvn_cmd} -pl {pl_arg} spring-boot:run"),
+            pre_command: format!("{mvn_cmd} -pl {pl_arg} -am install -DskipTests"),
             expected_port: port,
             description: desc,
             recommended: is_runnable,
@@ -1592,7 +1597,11 @@ fn scan_jars_in_dir(
                 continue;
             }
 
-            let stem = fname.trim_end_matches(".jar").to_string();
+            let stem = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or(fname)
+                .to_string();
             let working_dir = display_path(&jar_dir);
             let root_dir = display_path(project_root);
             let cmd = if fname.contains(' ') {
@@ -2472,5 +2481,88 @@ dependencies = ["fastapi>=0.115", "uvicorn[standard]"]
             res.candidates.iter().all(|c| c.name != "py-lib"),
             "non-runnable Python library must not pollute candidates"
         );
+    }
+
+    #[test]
+    fn scans_spaced_paths_uppercase_jar_yaml_placeholders_and_python_frameworks() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("项目 空间");
+        fs::create_dir_all(&root).unwrap();
+
+        // 1. Maven multi-module with space in module path + uppercase .JAR in target
+        let mvn = root.join("java backend");
+        fs::create_dir_all(mvn.join("order api/src/main/java/com/demo")).unwrap();
+        fs::create_dir_all(mvn.join("order api/src/main/resources")).unwrap();
+        fs::create_dir_all(mvn.join("order api/target")).unwrap();
+        fs::write(
+            mvn.join("pom.xml"),
+            "<project><artifactId>root</artifactId><packaging>pom</packaging><modules><module>order api</module></modules></project>",
+        )
+        .unwrap();
+        fs::write(
+            mvn.join("order api/pom.xml"),
+            "<project><artifactId>order-api</artifactId><build><plugins><plugin><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins></build></project>",
+        )
+        .unwrap();
+        fs::write(
+            mvn.join("order api/src/main/java/com/demo/OrderApp.java"),
+            "@SpringBootApplication\npublic class OrderApp {}",
+        )
+        .unwrap();
+        fs::write(
+            mvn.join("order api/src/main/resources/application.yml"),
+            "server:\n  port: ${PORT:8091} # inline comment\n---\nspring:\n  application:\n    name: order-core\n",
+        )
+        .unwrap();
+        fs::write(mvn.join("order api/target/My Service.JAR"), b"jar").unwrap();
+
+        // 2. Python Flask & Streamlit services
+        let flask = root.join("flask-web");
+        fs::create_dir_all(&flask).unwrap();
+        fs::write(flask.join("requirements.txt"), "Flask==3.0\n").unwrap();
+        fs::write(flask.join("app.py"), "from flask import Flask\n").unwrap();
+
+        let st = root.join("dash-ui");
+        fs::create_dir_all(&st).unwrap();
+        fs::write(st.join("requirements.txt"), "streamlit==1.40\n").unwrap();
+        fs::write(st.join("Home.py"), "import streamlit as st\n").unwrap();
+
+        let res = scan_directory(&root).unwrap();
+
+        let order = res
+            .candidates
+            .iter()
+            .find(|c| c.kind == "java_maven" && c.module_name == "order api")
+            .expect("spaced Maven module must be scanned");
+        assert_eq!(order.name, "order-core");
+        assert_eq!(order.expected_port, Some(8091));
+        assert!(order.command.contains("-pl \"order api\""));
+        assert!(order.pre_command.contains("-pl \"order api\""));
+
+        let jar = res
+            .candidates
+            .iter()
+            .find(|c| c.kind == "java_jar")
+            .expect("uppercase .JAR must be scanned");
+        assert_eq!(jar.name, "My Service (JAR)");
+        assert_eq!(jar.command, "java -jar \"My Service.JAR\"");
+
+        let flask_svc = res
+            .candidates
+            .iter()
+            .find(|c| c.name == "flask-web")
+            .expect("Flask app must be scanned");
+        assert_eq!(flask_svc.expected_port, Some(5000));
+        assert!(flask_svc.command.contains("flask --app app run"));
+
+        let st_svc = res
+            .candidates
+            .iter()
+            .find(|c| c.name == "dash-ui")
+            .expect("Streamlit app must be scanned");
+        assert_eq!(st_svc.expected_port, Some(8501));
+        assert!(st_svc
+            .command
+            .contains("streamlit run Home.py --server.port 8501"));
     }
 }

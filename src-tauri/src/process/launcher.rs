@@ -197,12 +197,22 @@ pub fn prepare_service_launch(
                         .cloned()
                         .or_else(|| env::var("MAVEN_OPTS").ok())
                         .unwrap_or_default();
-                    let merged = if cur.trim().is_empty() {
-                        jvm_args.clone()
+                    let extra = if cur.contains("-Dfile.encoding=") {
+                        jvm_args
+                            .strip_prefix("-Dfile.encoding=UTF-8")
+                            .map(str::trim)
+                            .unwrap_or(jvm_args.as_str())
                     } else {
-                        format!("{cur} {jvm_args}")
+                        jvm_args.as_str()
                     };
-                    env_map.insert("MAVEN_OPTS".into(), merged);
+                    if !extra.is_empty() {
+                        let merged = if cur.trim().is_empty() {
+                            extra.to_string()
+                        } else {
+                            format!("{cur} {extra}")
+                        };
+                        env_map.insert("MAVEN_OPTS".into(), merged);
+                    }
                 }
             }
             "java_gradle" => {
@@ -287,19 +297,37 @@ pub fn prepare_service_launch(
     }
 
     // 6. User-defined env_json overrides (with {{secret:KEY}} expansion)
-    if let Ok(Value::Object(map)) = serde_json::from_str::<Value>(&service.env_json) {
-        for (k, v) in map {
-            let key = k.trim();
-            if key.is_empty() {
-                continue;
+    let env_trimmed = service.env_json.trim();
+    if !env_trimmed.is_empty() {
+        match serde_json::from_str::<Value>(env_trimmed) {
+            Ok(Value::Object(map)) => {
+                for (k, v) in map {
+                    let key = k.trim();
+                    if key.is_empty() {
+                        continue;
+                    }
+                    let raw_val = match v {
+                        Value::String(s) => s,
+                        Value::Null => String::new(),
+                        other => other.to_string(),
+                    };
+                    let expanded = expand_secret_placeholders(&raw_val, secrets);
+                    env_map.insert(key.to_string(), expanded);
+                }
             }
-            let raw_val = match v {
-                Value::String(s) => s,
-                Value::Null => String::new(),
-                other => other.to_string(),
-            };
-            let expanded = expand_secret_placeholders(&raw_val, secrets);
-            env_map.insert(key.to_string(), expanded);
+            Ok(_) => {
+                warn!(
+                    service_id = %service.id,
+                    "ignoring non-object env_json during service launch"
+                );
+            }
+            Err(err) => {
+                warn!(
+                    service_id = %service.id,
+                    error = %err,
+                    "ignoring malformed env_json during service launch"
+                );
+            }
         }
     }
 

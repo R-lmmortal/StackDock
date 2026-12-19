@@ -1269,12 +1269,23 @@ impl Database {
                 )
                 .optional()?;
             if let Some(raw) = raw {
-                let mut flow: crate::workflow::Workflow = serde_json::from_str(&raw)?;
-                flow.remove_service(id);
-                tx.execute(
-                    "UPDATE settings SET value=?1 WHERE key=?2",
-                    params![serde_json::to_string(&flow)?, key],
-                )?;
+                match serde_json::from_str::<crate::workflow::Workflow>(&raw) {
+                    Ok(mut flow) => {
+                        flow.remove_service(id);
+                        tx.execute(
+                            "UPDATE settings SET value=?1 WHERE key=?2",
+                            params![serde_json::to_string(&flow)?, key],
+                        )?;
+                    }
+                    Err(err) => {
+                        tracing::warn!(
+                            project_id = %project,
+                            error = %err,
+                            "corrupted workflow JSON encountered while deleting service; clearing key"
+                        );
+                        tx.execute("DELETE FROM settings WHERE key=?1", params![key])?;
+                    }
+                }
             }
         }
         let affected = tx.execute("DELETE FROM services WHERE id = ?1", params![id])?;
@@ -1499,5 +1510,52 @@ mod tests {
         // 6. Delete project -> all child services deleted via ON DELETE CASCADE
         db.delete_project(&project.id).unwrap();
         assert!(db.list_services(None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn delete_service_recovers_from_corrupted_workflow_json() {
+        let db = Database::open_in_memory().unwrap();
+        let project = db
+            .create_project(ProjectCreateIn {
+                name: "CorruptFlow".into(),
+                root_dir: ".".into(),
+                default_jdk_id: None,
+                default_maven_id: None,
+                default_gradle_id: None,
+                wait_for_port_ready: false,
+                notes: String::new(),
+                sort_order: 0,
+            })
+            .unwrap();
+        let svc = db
+            .create_service(ServiceCreateIn {
+                project_id: project.id.clone(),
+                name: "api".into(),
+                kind: "custom".into(),
+                root_dir: ".".into(),
+                working_dir: ".".into(),
+                module_name: String::new(),
+                command: "echo ok".into(),
+                pre_command: String::new(),
+                jdk_id: None,
+                jvm_args: String::new(),
+                spring_profile: String::new(),
+                env_json: "{}".into(),
+                expected_port: None,
+                auto_start_order: 0,
+                auto_build_before_start: false,
+                sort_order: 0,
+            })
+            .unwrap();
+
+        db.set_setting(&crate::workflow::key(&project.id), "{broken json")
+            .unwrap();
+        db.delete_service(&svc.id)
+            .expect("corrupted workflow JSON must not block service deletion");
+        assert!(db.get_service(&svc.id).unwrap().is_none());
+        assert_eq!(
+            db.get_setting(&crate::workflow::key(&project.id), "{}"),
+            "{}"
+        );
     }
 }

@@ -11,7 +11,7 @@ const rules = [
   ['nacos', /NacosException|nacos.{0,120}(?:fail|refused|unavailable|not connected|timeout)|failed to connect to nacos/i],
   ['database', /Communications link failure|CannotGetJdbcConnection|PSQLException|Access denied for user|SQLNonTransientConnection|failed to configure a datasource|(?:database|mysql|postgres|jdbc).{0,90}(?:refused|unreachable|failed)/i],
   ['build', /Could not resolve (?:all |dependencies|artifact)|Could not (?:find|transfer) artifact|Non-resolvable parent POM|Plugin .{0,80} was not found|Could not download .{0,80}gradle/i],
-  ['tool', /command not found|is not recognized as an internal|不是内部或外部命令|No such file or directory|工作目录不存在|找不到指定的文件|executable file not found/i],
+  ['tool', /command not found|is not recognized as an internal|不是内部或外部命令|No such file or directory|工作目录不存在|working directory does not exist|找不到指定的文件|executable file not found/i],
   ['connection', /ECONNREFUSED|connection refused|connect timed out|connection timed out/i],
 ] as const;
 

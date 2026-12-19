@@ -96,6 +96,17 @@ fn available(dir: &Path, name: &str) -> bool {
     })
 }
 
+fn first_shell_token(command: &str) -> &str {
+    let trimmed = command.trim_start();
+    if let Some(quote) = trimmed.chars().next().filter(|&c| c == '"' || c == '\'') {
+        let rest = &trimmed[quote.len_utf8()..];
+        if let Some(end) = rest.find(quote) {
+            return &rest[..end];
+        }
+    }
+    trimmed.split_whitespace().next().unwrap_or("")
+}
+
 fn check_tools(svc: &Service, project: &Project, tools: &[Toolchain], issues: &mut Vec<String>) {
     let dir = Path::new(&svc.working_dir);
     if svc.kind.starts_with("java_") {
@@ -126,23 +137,38 @@ fn check_tools(svc: &Service, project: &Project, tools: &[Toolchain], issues: &m
         _ => return,
     };
     let selected = crate::toolchain::resolve_build_toolchain(kind, Some(project), tools).toolchain;
-    let first = svc
-        .command
-        .split_whitespace()
-        .next()
-        .unwrap_or("")
-        .trim_matches('"');
+    let first = first_shell_token(&svc.command);
     if first.contains("mvnw") || first.contains("gradlew") {
-        if !dir.join(first).is_file() {
+        let wrapper_path = Path::new(first);
+        let exists = if wrapper_path.is_absolute() {
+            wrapper_path.is_file()
+        } else {
+            dir.join(wrapper_path).is_file()
+        };
+        if !exists {
             issues.push(tf!("项目缺少 {first}", "Missing wrapper script {first}"));
         }
     } else if kind == "python" {
-        let has_venv =
-            crate::toolchain::find_local_python_venv(dir, Path::new(&svc.root_dir)).is_some();
+        let local_venv = crate::toolchain::find_local_python_venv(dir, Path::new(&svc.root_dir));
+        let has_venv = local_venv.is_some();
         let has_tc = selected.as_ref().is_some_and(|t| {
             crate::toolchain::python_executable_in_dir(Path::new(&t.home_path)).is_some()
         });
-        let has_runner = matches!(first, "uv" | "poetry") && available(dir, first);
+        let runner_in_env = |name: &str| {
+            available(dir, name)
+                || local_venv.as_ref().is_some_and(|venv| {
+                    available(&venv.join("bin"), name)
+                        || available(&venv.join("Scripts"), name)
+                        || available(venv, name)
+                })
+                || selected.as_ref().is_some_and(|t| {
+                    let home = Path::new(&t.home_path);
+                    available(&home.join("bin"), name)
+                        || available(&home.join("Scripts"), name)
+                        || available(home, name)
+                })
+        };
+        let has_runner = matches!(first, "uv" | "poetry") && runner_in_env(first);
         if !has_venv
             && !has_tc
             && !has_runner
@@ -157,7 +183,7 @@ fn check_tools(svc: &Service, project: &Project, tools: &[Toolchain], issues: &m
                 .into(),
             );
         }
-        if matches!(first, "uv" | "poetry") && !available(dir, first) {
+        if matches!(first, "uv" | "poetry") && !runner_in_env(first) {
             issues.push(tf!(
                 "未找到 Python 包管理器 {first}",
                 "Python package manager {first} not found"
@@ -457,5 +483,64 @@ mod tests {
         );
         assert!(launch_plan(&state, &p.id, Some("gone"), true).is_err());
         assert!(state.processes.get_snapshots().is_empty());
+    }
+
+    #[test]
+    fn check_tools_handles_quoted_wrapper_paths_with_spaces() {
+        let tmp = tempfile::tempdir().unwrap();
+        let proj_dir = tmp.path().join("my java app");
+        std::fs::create_dir_all(&proj_dir).unwrap();
+        let wrapper = proj_dir.join("gradlew");
+        std::fs::write(&wrapper, "#!/bin/sh\n").unwrap();
+
+        let project = Project {
+            id: "p1".into(),
+            name: "demo".into(),
+            root_dir: proj_dir.to_string_lossy().into_owned(),
+            default_jdk_id: None,
+            default_maven_id: None,
+            default_gradle_id: None,
+            wait_for_port_ready: false,
+            notes: String::new(),
+            sort_order: 0,
+            created_at: String::new(),
+            updated_at: String::new(),
+        };
+        let mut svc = Service {
+            id: "s1".into(),
+            project_id: "p1".into(),
+            name: "api".into(),
+            kind: "java_gradle".into(),
+            root_dir: proj_dir.to_string_lossy().into_owned(),
+            working_dir: proj_dir.to_string_lossy().into_owned(),
+            module_name: String::new(),
+            command: format!("\"{}\" bootRun", wrapper.display()),
+            pre_command: String::new(),
+            jdk_id: None,
+            jvm_args: String::new(),
+            spring_profile: String::new(),
+            env_json: "{}".into(),
+            expected_port: None,
+            auto_start_order: 0,
+            auto_build_before_start: false,
+            sort_order: 0,
+            created_at: String::new(),
+            updated_at: String::new(),
+        };
+
+        let mut issues = Vec::new();
+        check_tools(&svc, &project, &[], &mut issues);
+        assert!(
+            !issues.iter().any(|m| m.contains("gradlew")),
+            "existing quoted wrapper with spaces must not be reported missing: {issues:?}"
+        );
+
+        svc.command = format!("\"{}\" bootRun", proj_dir.join("missing/gradlew").display());
+        issues.clear();
+        check_tools(&svc, &project, &[], &mut issues);
+        assert!(
+            issues.iter().any(|m| m.contains("gradlew")),
+            "missing quoted wrapper with spaces should be reported: {issues:?}"
+        );
     }
 }

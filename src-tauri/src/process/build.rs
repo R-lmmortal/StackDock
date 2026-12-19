@@ -10,11 +10,28 @@ pub(super) fn build_action_label(kind: &str) -> &'static str {
 }
 
 fn extract_tool_prefix<'a>(command: &'a str, fallback: &'a str) -> &'a str {
-    command
+    let trimmed = command.trim_start();
+    if let Some(quote) = trimmed.chars().next().filter(|&c| c == '"' || c == '\'') {
+        if let Some(end) = trimmed[quote.len_utf8()..].find(quote) {
+            let token = &trimmed[..quote.len_utf8() + end + quote.len_utf8()];
+            if token.len() > 2 {
+                return token;
+            }
+        }
+    }
+    trimmed
         .split_whitespace()
         .next()
         .filter(|s| !s.is_empty())
         .unwrap_or(fallback)
+}
+
+fn quote_if_whitespace(arg: &str) -> String {
+    if arg.chars().any(char::is_whitespace) && !(arg.starts_with('"') && arg.ends_with('"')) {
+        format!("\"{arg}\"")
+    } else {
+        arg.to_string()
+    }
 }
 
 /// Derives the concrete shell command for multi-module Java / Node build actions.
@@ -30,7 +47,7 @@ pub fn derive_build_command(service: &Service, action: &str) -> Option<String> {
             let pl = if mod_name.is_empty() {
                 String::new()
             } else {
-                format!(" -pl {mod_name} -am")
+                format!(" -pl {} -am", quote_if_whitespace(mod_name))
             };
             match action {
                 "prebuild" => Some(format!("{mvn}{pl} install -DskipTests")),

@@ -394,7 +394,14 @@ export function App() {
     subscribeServiceStatus((snap) => {
       if (cancelled || (validIds.current && !validIds.current.has(snap.service_id))) return;
       latestStatus.current.set(snap.service_id, snap);
-      setSnapshots((prev) => ({ ...prev, [snap.service_id]: snap }));
+      setSnapshots((prev) => {
+        const existing = prev[snap.service_id];
+        const merged =
+          snap.log_stats || snap.status === 'starting' || !existing?.log_stats
+            ? snap
+            : { ...snap, log_stats: existing.log_stats };
+        return { ...prev, [snap.service_id]: merged };
+      });
       if (snap.status === 'starting') {
         setTelemetryByService((prev) => ({ ...prev, [snap.service_id]: [] }));
       }

@@ -182,8 +182,12 @@ impl Workflow {
             return Ok(());
         };
         validate_env(values)?;
-        let mut env: serde_json::Map<String, serde_json::Value> =
-            serde_json::from_str(&service.env_json)?;
+        let env_raw = if service.env_json.trim().is_empty() {
+            "{}"
+        } else {
+            service.env_json.as_str()
+        };
+        let mut env: serde_json::Map<String, serde_json::Value> = serde_json::from_str(env_raw)?;
         for (k, v) in values {
             env.retain(|name, _| !name.eq_ignore_ascii_case(k));
             env.insert(k.clone(), v.clone().into());
@@ -383,5 +387,47 @@ mod tests {
         let mut cleaned = loaded;
         cleaned.remove_service(&a.id);
         assert!(cleaned.probes.is_empty());
+    }
+
+    #[test]
+    fn apply_handles_empty_env_json_and_overrides_spring_profile_case_insensitively() {
+        let mut svc = Service {
+            id: "s1".into(),
+            project_id: "p1".into(),
+            name: "api".into(),
+            kind: "java_maven".into(),
+            root_dir: ".".into(),
+            working_dir: ".".into(),
+            module_name: String::new(),
+            command: "mvn spring-boot:run".into(),
+            pre_command: String::new(),
+            jdk_id: None,
+            jvm_args: String::new(),
+            spring_profile: "dev".into(),
+            env_json: "   ".into(),
+            expected_port: None,
+            auto_start_order: 0,
+            auto_build_before_start: false,
+            sort_order: 0,
+            created_at: String::new(),
+            updated_at: String::new(),
+        };
+        let mut flow = Workflow {
+            active: "staging".into(),
+            ..Default::default()
+        };
+        flow.environments.insert(
+            "staging".into(),
+            [
+                ("SPRING_PROFILES_ACTIVE".into(), "staging".into()),
+                ("API_KEY".into(), "k1".into()),
+            ]
+            .into(),
+        );
+        flow.apply(&mut svc).unwrap();
+        assert!(svc.spring_profile.is_empty());
+        let env: serde_json::Value = serde_json::from_str(&svc.env_json).unwrap();
+        assert_eq!(env["SPRING_PROFILES_ACTIVE"], "staging");
+        assert_eq!(env["API_KEY"], "k1");
     }
 }
