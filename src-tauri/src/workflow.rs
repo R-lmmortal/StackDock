@@ -4,6 +4,68 @@ use crate::models::Service;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
+#[derive(Serialize, Deserialize, Clone, Default, Debug, PartialEq, Eq)]
+#[serde(default)]
+pub struct ReadinessProbe {
+    pub http_path: String,
+    pub log_pattern: String,
+}
+
+pub const MAX_PROBE_LEN: usize = 256;
+const PROBE_REGEX_SIZE_LIMIT: usize = 1 << 18;
+
+impl ReadinessProbe {
+    pub fn is_empty(&self) -> bool {
+        self.http_path.trim().is_empty() && self.log_pattern.trim().is_empty()
+    }
+
+    pub fn normalized(&self) -> Self {
+        Self {
+            http_path: self.http_path.trim().to_string(),
+            log_pattern: self.log_pattern.trim().to_string(),
+        }
+    }
+
+    pub fn validate(&self) -> AppResult<()> {
+        let http = self.http_path.trim();
+        if !http.is_empty()
+            && (!http.starts_with('/')
+                || http.len() > MAX_PROBE_LEN
+                || http.chars().any(|c| c.is_whitespace() || c.is_control()))
+        {
+            return Err(invalid(
+                "HTTP 就绪路径必须以 / 开头，长度不超过 256，且不能包含空白或控制字符",
+                "HTTP readiness path must start with /, be at most 256 chars, and contain no whitespace or control characters",
+            ));
+        }
+        let _ = self.compile_log_regex()?;
+        Ok(())
+    }
+
+    pub fn compile_log_regex(&self) -> AppResult<Option<regex::Regex>> {
+        let pat = self.log_pattern.trim();
+        if pat.is_empty() {
+            return Ok(None);
+        }
+        if pat.len() > MAX_PROBE_LEN {
+            return Err(invalid(
+                "日志就绪正则不能超过 256 个字符",
+                "Log readiness regex cannot exceed 256 characters",
+            ));
+        }
+        regex::RegexBuilder::new(pat)
+            .size_limit(PROBE_REGEX_SIZE_LIMIT)
+            .build()
+            .map(Some)
+            .map_err(|e| {
+                AppError::BadRequest(crate::tf!(
+                    "日志就绪正则无效：{e}",
+                    "Invalid log readiness regex: {e}"
+                ))
+            })
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Default, Debug)]
 #[serde(default)]
 pub struct Workflow {
@@ -13,6 +75,7 @@ pub struct Workflow {
     pub environments: BTreeMap<String, BTreeMap<String, String>>,
     pub active: String,
     pub retries: BTreeMap<String, u8>,
+    pub probes: BTreeMap<String, ReadinessProbe>,
 }
 
 pub const MAX_RETRIES: u8 = 3;
@@ -29,16 +92,28 @@ impl Workflow {
         Ok(serde_json::from_str(&db.get_setting(&key(project), "{}"))?)
     }
 
+    pub(crate) fn cleaned(&self) -> Self {
+        let mut cleaned = self.clone();
+        cleaned.probes = cleaned
+            .probes
+            .into_iter()
+            .map(|(k, v)| (k, v.normalized()))
+            .filter(|(_, v)| !v.is_empty())
+            .collect();
+        cleaned
+    }
+
     pub fn save(&self, db: &Database, project: &str) -> AppResult<()> {
         if db.get_project(project)?.is_none() {
             return Err(invalid("项目不存在", "Project does not exist"));
         }
         let services = db.list_services(Some(project))?;
-        self.validate(&services)?;
-        db.set_setting(&key(project), &serde_json::to_string(self)?)
+        let cleaned = self.cleaned();
+        cleaned.validate(&services)?;
+        db.set_setting(&key(project), &serde_json::to_string(&cleaned)?)
     }
 
-    fn validate(&self, services: &[Service]) -> AppResult<()> {
+    pub(crate) fn validate(&self, services: &[Service]) -> AppResult<()> {
         let ids: HashSet<_> = services.iter().map(|s| &s.id).collect();
         let mut refs = self
             .requires
@@ -46,12 +121,16 @@ impl Workflow {
             .chain(self.requires.values().flatten())
             .chain(self.sets.values().flatten())
             .chain(self.external.iter())
-            .chain(self.retries.keys());
+            .chain(self.retries.keys())
+            .chain(self.probes.keys());
         if refs.any(|s| !ids.contains(s)) {
             return Err(invalid(
                 "包含已删除或不属于本项目的服务",
                 "Contains a deleted service or a service outside this project",
             ));
+        }
+        for probe in self.probes.values() {
+            probe.validate()?;
         }
         if self.retries.values().any(|&n| n > MAX_RETRIES) {
             return Err(invalid(
@@ -90,6 +169,7 @@ impl Workflow {
         self.requires.remove(id);
         self.external.retain(|s| s != id);
         self.retries.remove(id);
+        self.probes.remove(id);
         for list in self.requires.values_mut().chain(self.sets.values_mut()) {
             list.retain(|s| s != id);
         }
@@ -234,5 +314,70 @@ mod tests {
         assert!(w.save(&db, &p.id).is_err());
         w.remove_service(&a.id);
         assert!(w.requires.is_empty());
+    }
+
+    #[test]
+    fn readiness_probe_validation_and_cleanup() {
+        let db = Database::open_in_memory().unwrap();
+        let p = db
+            .create_project(serde_json::from_value(json!({"name":"probe-test"})).unwrap())
+            .unwrap();
+        let a = db
+            .create_service(
+                serde_json::from_value(json!({
+                    "name":"api","kind":"custom","command":"echo","project_id":p.id,"working_dir":".","root_dir":"."
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+
+        let mut w = Workflow::default();
+        w.probes.insert(
+            a.id.clone(),
+            ReadinessProbe {
+                http_path: " /actuator/health ".into(),
+                log_pattern: "Started .* in".into(),
+            },
+        );
+        w.save(&db, &p.id).unwrap();
+        let loaded = Workflow::load(&db, &p.id).unwrap();
+        assert_eq!(loaded.probes[&a.id].http_path, "/actuator/health");
+
+        // Invalid HTTP path (no leading slash / contains space)
+        let mut bad_http = Workflow::default();
+        bad_http.probes.insert(
+            a.id.clone(),
+            ReadinessProbe {
+                http_path: "actuator/health".into(),
+                log_pattern: String::new(),
+            },
+        );
+        assert!(bad_http.save(&db, &p.id).is_err());
+
+        let mut bad_crlf = Workflow::default();
+        bad_crlf.probes.insert(
+            a.id.clone(),
+            ReadinessProbe {
+                http_path: "/health HTTP/1.1\r\n".into(),
+                log_pattern: String::new(),
+            },
+        );
+        assert!(bad_crlf.save(&db, &p.id).is_err());
+
+        // Invalid regex
+        let mut bad_re = Workflow::default();
+        bad_re.probes.insert(
+            a.id.clone(),
+            ReadinessProbe {
+                http_path: String::new(),
+                log_pattern: "[unclosed".into(),
+            },
+        );
+        assert!(bad_re.save(&db, &p.id).is_err());
+
+        // Cleanup on remove_service
+        let mut cleaned = loaded;
+        cleaned.remove_service(&a.id);
+        assert!(cleaned.probes.is_empty());
     }
 }

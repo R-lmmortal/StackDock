@@ -90,6 +90,29 @@ impl RingLogBuffer {
     pub fn len(&self) -> usize {
         self.entries.len()
     }
+
+    pub(super) fn next_seq(&self) -> u64 {
+        self.next_seq
+    }
+
+    /// Scans buffered non-system log entries with `seq >= min_seq`, returning `(matched, last_seen_seq)`.
+    pub(super) fn scan_pattern_since(&self, min_seq: u64, re: &regex::Regex) -> (bool, u64) {
+        let mut last = min_seq.saturating_sub(1);
+        for entry in &self.entries {
+            if entry.seq < min_seq {
+                continue;
+            }
+            last = entry.seq;
+            if entry.stream == "system" {
+                continue;
+            }
+            let plain = strip_ansi(&entry.text);
+            if re.is_match(&plain) {
+                return (true, last);
+            }
+        }
+        (false, last)
+    }
 }
 #[derive(Default)]
 pub(super) struct LogInterest {

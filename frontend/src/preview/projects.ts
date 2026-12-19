@@ -23,6 +23,7 @@ export const projects: PreviewHandlers = {
         environments: {},
         active: '',
         retries: {},
+        probes: {},
       }
     );
   },

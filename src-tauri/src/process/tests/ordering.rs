@@ -143,3 +143,140 @@ async fn foreign_listener_does_not_release_an_ordered_tier() {
     assert!(matches!(result, TierWaitOutcome::Conflict(_)));
     assert_eq!(allowed, TierWaitOutcome::Ready);
 }
+
+#[cfg(windows)]
+#[tokio::test]
+async fn http_readiness_probe_waits_for_2xx_and_rejects_503() {
+    use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let secrets: Arc<dyn SecretStore> = Arc::new(InMemorySecretStore::new());
+    let pm = ProcessManager::new(500, tmp.path().into());
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let healthy = Arc::new(AtomicBool::new(false));
+    let healthy_srv = Arc::clone(&healthy);
+    let server = tokio::spawn(async move {
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                break;
+            };
+            let is_ok = healthy_srv.load(AtomicOrdering::Acquire);
+            tokio::spawn(async move {
+                let mut req = [0u8; 512];
+                let _ = sock.read(&mut req).await;
+                let resp = if is_ok {
+                    "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK"
+                } else {
+                    "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 4\r\nConnection: close\r\n\r\nDOWN"
+                };
+                let _ = sock.write_all(resp.as_bytes()).await;
+            });
+        }
+    });
+
+    let svc = test_service(&db, tmp.path(), "custom", "ping -n 30 127.0.0.1", "");
+    pm.start_service(&db, &secrets, &svc.id).await.unwrap();
+    let gen = pm.bump_project_batch_gen(&svc.project_id);
+
+    let target = orchestration::TierTarget {
+        service_id: svc.id.clone(),
+        service_name: svc.name.clone(),
+        expected_port: Some(port),
+        allow_external: true,
+        http_path: Some("/actuator/health".into()),
+        log_regex: None,
+    };
+
+    // While server returns 503, probe must time out with HTTP 503 detail.
+    let pending = pm
+        .wait_for_tier_ready(
+            &svc.project_id,
+            gen,
+            std::slice::from_ref(&target),
+            Duration::from_millis(900),
+        )
+        .await;
+    match &pending {
+        TierWaitOutcome::TimedOut(Some(detail)) => {
+            assert!(detail.contains("503"), "expected 503 detail, got: {detail}");
+        }
+        other => panic!("expected TimedOut with 503 detail, got {other:?}"),
+    }
+
+    // Flip server to 200 OK -> probe must succeed immediately.
+    healthy.store(true, AtomicOrdering::Release);
+    let ready = pm
+        .wait_for_tier_ready(
+            &svc.project_id,
+            gen,
+            std::slice::from_ref(&target),
+            Duration::from_secs(3),
+        )
+        .await;
+    server.abort();
+    pm.stop_all_blocking();
+    assert_eq!(ready, TierWaitOutcome::Ready);
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn log_pattern_probe_waits_for_ansi_line_and_ignores_previous_run() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let secrets: Arc<dyn SecretStore> = Arc::new(InMemorySecretStore::new());
+    let pm = ProcessManager::new(500, tmp.path().into());
+
+    let svc = test_service(&db, tmp.path(), "custom", "ping -n 30 127.0.0.1", "");
+    let re = Regex::new(r"Worker\s+READY\s+v\d+").unwrap();
+
+    // First run: emit readiness line wrapped in ANSI color codes.
+    pm.start_service(&db, &secrets, &svc.id).await.unwrap();
+    let gen = pm.bump_project_batch_gen(&svc.project_id);
+    let target = orchestration::TierTarget {
+        service_id: svc.id.clone(),
+        service_name: svc.name.clone(),
+        expected_port: None,
+        allow_external: false,
+        http_path: None,
+        log_regex: Some(re),
+    };
+
+    let pm_bg = Arc::clone(&pm);
+    let sid_bg = svc.id.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        pm_bg.append_log_line(&sid_bg, "stdout", "\x1b[32mWorker READY v2\x1b[0m".into());
+    });
+
+    let first_ok = pm
+        .wait_for_tier_ready(
+            &svc.project_id,
+            gen,
+            std::slice::from_ref(&target),
+            Duration::from_secs(3),
+        )
+        .await;
+    assert_eq!(first_ok, TierWaitOutcome::Ready);
+
+    // Restart service: old run's log line must NOT mark the new run ready!
+    pm.stop_service(&db, &svc.id).await.unwrap();
+    pm.start_service(&db, &secrets, &svc.id).await.unwrap();
+    let gen2 = pm.bump_project_batch_gen(&svc.project_id);
+    let second_timeout = pm
+        .wait_for_tier_ready(
+            &svc.project_id,
+            gen2,
+            std::slice::from_ref(&target),
+            Duration::from_millis(800),
+        )
+        .await;
+    pm.stop_all_blocking();
+    assert!(
+        matches!(second_timeout, TierWaitOutcome::TimedOut(_)),
+        "restarted service must not reuse old run log match; got {second_timeout:?}"
+    );
+}

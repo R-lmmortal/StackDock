@@ -76,6 +76,7 @@ pub use staleness::detect_service_staleness;
 
 struct RunningProcess {
     run_id: u64,
+    start_seq: u64,
     handle: Arc<ProcessTreeHandle>,
     exit_rx: Mutex<Option<oneshot::Receiver<Option<i32>>>>,
     started_at_sys: SystemTime,
@@ -232,7 +233,7 @@ impl ProcessManager {
 #[derive(Debug, PartialEq, Eq)]
 enum TierWaitOutcome {
     Ready,
-    TimedOut,
+    TimedOut(Option<String>),
     Conflict(String),
     Cancelled,
     /// Name of a service in the tier that crashed
@@ -268,6 +269,61 @@ async fn is_local_tcp_port_open(port: u16) -> bool {
         }
     }
     false
+}
+
+async fn probe_local_http(port: u16, path: &str) -> Result<u16, String> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let addrs = [
+        SocketAddr::from(([127, 0, 0, 1], port)),
+        SocketAddr::from(([0, 0, 0, 0, 0, 0, 0, 1], port)),
+    ];
+    let mut last_err = String::from("connection refused");
+    for addr in addrs {
+        let attempt = tokio::time::timeout(Duration::from_secs(2), async {
+            let mut stream = TcpStream::connect(addr).await.map_err(|e| e.to_string())?;
+            let host = if addr.is_ipv6() {
+                format!("[::1]:{port}")
+            } else {
+                format!("127.0.0.1:{port}")
+            };
+            let req = format!(
+                "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: StackDock-Probe/1\r\nAccept: */*\r\nConnection: close\r\n\r\n"
+            );
+            stream
+                .write_all(req.as_bytes())
+                .await
+                .map_err(|e| e.to_string())?;
+            let mut buf = [0u8; 4096];
+            let mut read = 0usize;
+            while read < buf.len() {
+                let n = stream
+                    .read(&mut buf[read..])
+                    .await
+                    .map_err(|e| e.to_string())?;
+                if n == 0 {
+                    break;
+                }
+                read += n;
+                if buf[..read].contains(&b'\n') {
+                    break;
+                }
+            }
+            let head = String::from_utf8_lossy(&buf[..read]);
+            let status_line = head.lines().next().unwrap_or("");
+            status_line
+                .split_whitespace()
+                .nth(1)
+                .and_then(|s| s.parse::<u16>().ok())
+                .ok_or_else(|| format!("invalid HTTP status line: {status_line}"))
+        })
+        .await;
+        match attempt {
+            Ok(Ok(code)) => return Ok(code),
+            Ok(Err(e)) => last_err = e,
+            Err(_) => last_err = "request timed out".into(),
+        }
+    }
+    Err(last_err)
 }
 
 impl Drop for ProcessManager {

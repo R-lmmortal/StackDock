@@ -133,8 +133,10 @@ impl ProcessManager {
                 stale_kind: None,
                 stale_reason: None,
             };
+            let start_seq = entry.logs.next_seq();
             entry.active = Some(RunningProcess {
                 run_id,
+                start_seq,
                 handle: Arc::clone(&tree_handle),
                 exit_rx: Mutex::new(Some(exit_rx)),
                 started_at_sys,

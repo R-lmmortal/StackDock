@@ -14,8 +14,22 @@ tokio::task_local! {
 }
 
 type Snapshots = Vec<ServiceRuntimeSnapshot>;
+#[cfg(test)]
 type Target = (String, String, Option<u16>, bool);
-type Probe<'a> = (ServiceRuntimeSnapshot, &'a String, Option<u16>, bool);
+
+pub(super) struct TierTarget {
+    pub service_id: String,
+    pub service_name: String,
+    pub expected_port: Option<u16>,
+    pub allow_external: bool,
+    pub http_path: Option<String>,
+    pub log_regex: Option<Regex>,
+}
+
+struct TargetProbeState {
+    log_matched: bool,
+    log_cursor: u64,
+}
 
 impl ProcessManager {
     pub async fn start_project(
@@ -52,8 +66,9 @@ impl ProcessManager {
             AppError::NotFound(crate::i18n::tr("项目已删除", "Project was deleted").into())
         })?;
         let flow = Workflow::load(batch.db, batch.project)?;
-        let ordered =
-            batch.wait.unwrap_or(project.wait_for_port_ready) || !flow.requires.is_empty();
+        let ordered = batch.wait.unwrap_or(project.wait_for_port_ready)
+            || !flow.requires.is_empty()
+            || !flow.probes.is_empty();
         let tiers = flow.tiers(batch.db.list_services(Some(batch.project))?, batch.subset)?;
         let mut results = vec![];
         for (index, tier) in tiers.iter().enumerate() {
@@ -137,20 +152,28 @@ impl ProcessManager {
         gen: u64,
         flow: &Workflow,
     ) -> TierWaitOutcome {
-        let targets = tier
-            .iter()
-            .map(|s| {
-                (
-                    s.id.clone(),
-                    s.name.clone(),
-                    s.expected_port,
-                    flow.external.contains(&s.id),
-                )
-            })
-            .collect::<Vec<_>>();
+        let mut targets = Vec::with_capacity(tier.len());
+        for s in tier {
+            let probe = flow.probes.get(&s.id);
+            let http_path = probe
+                .map(|p| p.http_path.trim().to_string())
+                .filter(|p| !p.is_empty());
+            let log_regex = match probe.map(|p| p.compile_log_regex()).transpose() {
+                Ok(re) => re.flatten(),
+                Err(err) => return TierWaitOutcome::Failed(format!("{}: {err}", s.name)),
+            };
+            targets.push(TierTarget {
+                service_id: s.id.clone(),
+                service_name: s.name.clone(),
+                expected_port: s.expected_port,
+                allow_external: flow.external.contains(&s.id),
+                http_path,
+                log_regex,
+            });
+        }
         let start = Instant::now();
         let outcome = self
-            .wait_for_tier_ports_ready(
+            .wait_for_tier_ready(
                 batch.project,
                 gen,
                 &targets,
@@ -173,42 +196,156 @@ impl ProcessManager {
         outcome
     }
 
-    async fn check_ports(&self, probes: &[Probe<'_>]) -> Option<TierWaitOutcome> {
-        let needs_ports = probes
-            .iter()
-            .any(|(s, _, expected, _)| expected.is_some() || !s.detected_ports.is_empty());
+    async fn check_tier_ready(
+        &self,
+        targets: &[TierTarget],
+        snaps: &[ServiceRuntimeSnapshot],
+        states: &mut [TargetProbeState],
+    ) -> Result<Option<TierWaitOutcome>, String> {
+        // Always advance log-pattern cursors first so chatty sibling services never lose matches.
+        {
+            let entries = self.entries.lock().unwrap_or_else(|p| p.into_inner());
+            for (target, state) in targets.iter().zip(states.iter_mut()) {
+                if state.log_matched {
+                    continue;
+                }
+                let Some(re) = target.log_regex.as_ref() else {
+                    state.log_matched = true;
+                    continue;
+                };
+                if let Some(entry) = entries.get(&target.service_id) {
+                    let start_seq = entry.active.as_ref().map(|a| a.start_seq).unwrap_or(1);
+                    let scan_from = state.log_cursor.max(start_seq);
+                    let (matched, last_seen) = entry.logs.scan_pattern_since(scan_from, re);
+                    if last_seen >= scan_from {
+                        state.log_cursor = last_seen.saturating_add(1);
+                    }
+                    if matched {
+                        state.log_matched = true;
+                    }
+                }
+            }
+        }
+
+        let needs_ports = targets.iter().zip(snaps.iter()).any(|(t, s)| {
+            t.expected_port.is_some() || !s.detected_ports.is_empty() || t.http_path.is_some()
+        });
         let listeners = if needs_ports {
-            crate::ports::listener_pids_by_port().ok()?
+            match crate::ports::listener_pids_by_port() {
+                Ok(map) => map,
+                Err(_) => return Err(String::new()),
+            }
         } else {
             HashMap::new()
         };
         let managed = self.all_managed_pids();
-        for (snap, name, expected, external) in probes {
+        let mut first_pending: Option<String> = None;
+
+        for ((target, snap), state) in targets.iter().zip(snaps.iter()).zip(states.iter()) {
             if matches!(snap.status.as_str(), "stopping" | "stopped") {
-                return Some(TierWaitOutcome::Cancelled);
+                return Ok(Some(TierWaitOutcome::Cancelled));
             }
-            snap.pid?;
-            let Some(port) = expected.or_else(|| snap.detected_ports.first().copied()) else {
+            if snap.pid.is_none() {
+                first_pending.get_or_insert_with(|| {
+                    crate::tf!(
+                        "{} 尚未创建进程",
+                        "{}: waiting for process spawn",
+                        target.service_name
+                    )
+                });
                 continue;
-            };
-            let pids = listeners.get(&port)?;
-            let own = pids
-                .iter()
-                .any(|pid| managed.get(pid) == Some(&snap.service_id));
-            let outside = *external && pids.iter().all(|pid| !managed.contains_key(pid));
-            if !own && !outside {
-                return Some(TierWaitOutcome::Conflict(crate::tf!(
-                    "{name} 端口 {port} 被其他进程占用",
-                    "{name}: port {port} is already in use by another process"
-                )));
             }
-            if !is_local_tcp_port_open(port).await {
-                return None;
+
+            let port = target
+                .expected_port
+                .or_else(|| snap.detected_ports.first().copied());
+            if let Some(port) = port {
+                let Some(pids) = listeners.get(&port) else {
+                    first_pending.get_or_insert_with(|| {
+                        crate::tf!(
+                            "{} 端口 {port} 尚未监听",
+                            "{}: port {port} is not listening yet",
+                            target.service_name
+                        )
+                    });
+                    continue;
+                };
+                let own = pids
+                    .iter()
+                    .any(|pid| managed.get(pid) == Some(&snap.service_id));
+                let outside =
+                    target.allow_external && pids.iter().all(|pid| !managed.contains_key(pid));
+                if !own && !outside {
+                    return Ok(Some(TierWaitOutcome::Conflict(crate::tf!(
+                        "{} 端口 {port} 被其他进程占用",
+                        "{}: port {port} is already in use by another process",
+                        target.service_name
+                    ))));
+                }
+                if !is_local_tcp_port_open(port).await {
+                    first_pending.get_or_insert_with(|| {
+                        crate::tf!(
+                            "{} 端口 {port} 连接未就绪",
+                            "{}: port {port} is not accepting connections yet",
+                            target.service_name
+                        )
+                    });
+                    continue;
+                }
+                if let Some(path) = target.http_path.as_deref() {
+                    match probe_local_http(port, path).await {
+                        Ok(code) if (200..=399).contains(&code) => {}
+                        Ok(code) => {
+                            first_pending.get_or_insert_with(|| {
+                                crate::tf!(
+                                    "{} HTTP {path} 返回 {code}",
+                                    "{}: HTTP {path} returned {code}",
+                                    target.service_name
+                                )
+                            });
+                            continue;
+                        }
+                        Err(err) => {
+                            first_pending.get_or_insert_with(|| {
+                                crate::tf!(
+                                    "{} HTTP {path} 探测未就绪（{err}）",
+                                    "{}: HTTP {path} probe failed ({err})",
+                                    target.service_name
+                                )
+                            });
+                            continue;
+                        }
+                    }
+                }
+            } else if let Some(path) = target.http_path.as_deref() {
+                first_pending.get_or_insert_with(|| {
+                    crate::tf!(
+                        "{} 等待端口以执行 HTTP {path} 探测",
+                        "{}: waiting for port to probe HTTP {path}",
+                        target.service_name
+                    )
+                });
+                continue;
+            }
+
+            if !state.log_matched {
+                first_pending.get_or_insert_with(|| {
+                    crate::tf!(
+                        "{} 尚未匹配到就绪日志",
+                        "{}: readiness log pattern not matched yet",
+                        target.service_name
+                    )
+                });
             }
         }
-        Some(TierWaitOutcome::Ready)
+
+        match first_pending {
+            Some(reason) => Err(reason),
+            None => Ok(Some(TierWaitOutcome::Ready)),
+        }
     }
 
+    #[cfg(test)]
     pub(super) async fn wait_for_tier_ports_ready(
         &self,
         project: &str,
@@ -216,25 +353,68 @@ impl ProcessManager {
         targets: &[Target],
         timeout: Duration,
     ) -> TierWaitOutcome {
+        let converted: Vec<TierTarget> = targets
+            .iter()
+            .map(|(id, name, port, external)| TierTarget {
+                service_id: id.clone(),
+                service_name: name.clone(),
+                expected_port: *port,
+                allow_external: *external,
+                http_path: None,
+                log_regex: None,
+            })
+            .collect();
+        self.wait_for_tier_ready(project, gen, &converted, timeout)
+            .await
+    }
+
+    pub(super) async fn wait_for_tier_ready(
+        &self,
+        project: &str,
+        gen: u64,
+        targets: &[TierTarget],
+        timeout: Duration,
+    ) -> TierWaitOutcome {
+        let mut states: Vec<TargetProbeState> = targets
+            .iter()
+            .map(|t| TargetProbeState {
+                log_matched: t.log_regex.is_none(),
+                log_cursor: 0,
+            })
+            .collect();
+        let mut last_pending: Option<String> = None;
         let mut deadline = Instant::now() + timeout;
+
         loop {
             if !self.is_project_batch_current(project, gen) {
                 return TierWaitOutcome::Cancelled;
             }
-            let probes = targets
+            let snaps: Vec<ServiceRuntimeSnapshot> = targets
                 .iter()
-                .map(|(id, name, port, external)| (self.get_snapshot(id), name, *port, *external))
-                .collect::<Vec<_>>();
-            if let Some((_, name, _, _)) = probes.iter().find(|(s, _, _, _)| s.status == "crashed")
+                .map(|t| self.get_snapshot(&t.service_id))
+                .collect();
+            if let Some((target, _)) = targets
+                .iter()
+                .zip(snaps.iter())
+                .find(|(_, s)| s.status == "crashed")
             {
-                return TierWaitOutcome::Failed((*name).clone());
+                return TierWaitOutcome::Failed(target.service_name.clone());
             }
-            if probes.iter().any(|(s, _, _, _)| s.is_prebuilding) {
+            if snaps.iter().any(|s| s.is_prebuilding) {
                 deadline = Instant::now() + timeout;
-            } else if let Some(result) = self.check_ports(&probes).await {
-                return result;
-            } else if Instant::now() >= deadline {
-                return TierWaitOutcome::TimedOut;
+            } else {
+                match self.check_tier_ready(targets, &snaps, &mut states).await {
+                    Ok(Some(result)) => return result,
+                    Ok(None) => {}
+                    Err(reason) => {
+                        if !reason.is_empty() {
+                            last_pending = Some(reason);
+                        }
+                    }
+                }
+                if Instant::now() >= deadline {
+                    return TierWaitOutcome::TimedOut(last_pending);
+                }
             }
             tokio::time::sleep(Duration::from_millis(350)).await;
         }
@@ -272,7 +452,11 @@ impl ProcessManager {
 
 fn failure(outcome: TierWaitOutcome) -> Option<String> {
     match outcome {
-        TierWaitOutcome::TimedOut => Some(crate::tf!(
+        TierWaitOutcome::TimedOut(Some(detail)) => Some(crate::tf!(
+            "等待就绪超时（{PORT_READY_TIMEOUT_SECS}s）：{detail}",
+            "timed out waiting for readiness ({PORT_READY_TIMEOUT_SECS}s): {detail}"
+        )),
+        TierWaitOutcome::TimedOut(None) => Some(crate::tf!(
             "等待端口超时（{PORT_READY_TIMEOUT_SECS}s）",
             "timed out waiting for port ({PORT_READY_TIMEOUT_SECS}s)"
         )),

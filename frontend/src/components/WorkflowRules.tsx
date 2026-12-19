@@ -1,6 +1,6 @@
 import React from 'react';
 import { api } from '../api';
-import { Button, selectClass } from './UiPrimitives';
+import { Button, FieldLabel, inputClass, selectClass } from './UiPrimitives';
 import { toggle } from '../utils/workflows';
 import { useI18n } from '../i18n';
 
@@ -36,6 +36,8 @@ function Rule({ id, flow, save, services, toast }: SectionProps & { id: string }
   const [deps, setDeps] = React.useState(flow.requires[id] ?? []);
   const [external, setExternal] = React.useState(flow.external.includes(id));
   const [retry, setRetry] = React.useState(flow.retries[id] ?? 0);
+  const [httpPath, setHttpPath] = React.useState(flow.probes?.[id]?.http_path ?? '');
+  const [logPattern, setLogPattern] = React.useState(flow.probes?.[id]?.log_pattern ?? '');
   const [result, setResult] = React.useState<string[]>();
   async function diagnose() {
     try {
@@ -67,6 +69,26 @@ function Rule({ id, flow, save, services, toast }: SectionProps & { id: string }
           ))}
         </select>
       </label>
+      <div className="space-y-2.5 rounded-lg bg-[var(--ds-surface)]/55 p-3.5 ring-1 ring-inset ring-[var(--ds-hairline)]">
+        <p className="text-xs font-semibold text-[var(--ds-fg)]">{t('rules.probeTitle')}</p>
+        <FieldLabel label={t('rules.httpProbeLabel')} hint={t('common.optional')}>
+          <input
+            value={httpPath}
+            onChange={(e) => setHttpPath(e.target.value)}
+            placeholder={t('rules.httpProbePlaceholder')}
+            className={`${inputClass} font-mono-code`}
+          />
+        </FieldLabel>
+        <FieldLabel label={t('rules.logProbeLabel')} hint={t('common.optional')}>
+          <input
+            value={logPattern}
+            onChange={(e) => setLogPattern(e.target.value)}
+            placeholder={t('rules.logProbePlaceholder')}
+            className={`${inputClass} font-mono-code`}
+          />
+        </FieldLabel>
+        <p className="text-xs leading-5 text-[var(--ds-fg-3)]">{t('rules.probeHint')}</p>
+      </div>
       <div className="flex gap-2">
         <Button
           variant="primary"
@@ -74,9 +96,18 @@ function Rule({ id, flow, save, services, toast }: SectionProps & { id: string }
             const requires = { ...flow.requires };
             if (deps.length) requires[id] = deps;
             else delete requires[id];
+            const probes = { ...(flow.probes ?? {}) };
+            const cleanHttp = httpPath.trim();
+            const cleanLog = logPattern.trim();
+            if (cleanHttp || cleanLog) {
+              probes[id] = { http_path: cleanHttp, log_pattern: cleanLog };
+            } else {
+              delete probes[id];
+            }
             void save({
               ...flow,
               requires,
+              probes,
               retries: { ...flow.retries, [id]: retry },
               external:
                 flow.external.includes(id) === external ? flow.external : toggle(flow.external, id),

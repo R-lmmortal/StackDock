@@ -451,6 +451,11 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
   }
 }
 
+export interface ReadinessProbe {
+  http_path: string;
+  log_pattern: string;
+}
+
 export interface Workflow {
   sets: Record<string, string[]>;
   requires: Record<string, string[]>;
@@ -458,6 +463,7 @@ export interface Workflow {
   active: string;
   external: string[];
   retries: Record<string, number>;
+  probes?: Record<string, ReadinessProbe>;
 }
 
 export const api = {

@@ -225,6 +225,19 @@ fn diagnose(state: &AppState, id: &str) -> AppResult<Vec<String>> {
             }
         }
     }
+    if let Some(probe) = flow.probes.get(id) {
+        if let Err(err) = probe.validate() {
+            issues.push(err.to_string());
+        } else if !probe.http_path.trim().is_empty() && svc.expected_port.is_none() {
+            issues.push(
+                tr(
+                    "已配置 HTTP 就绪路径但未填写预期端口，建议填写预期端口以稳定探测",
+                    "HTTP readiness path is set without an expected port; set expected port for reliable probing",
+                )
+                .into(),
+            );
+        }
+    }
     Ok(issues)
 }
 
