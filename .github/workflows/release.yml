@@ -133,6 +133,8 @@ jobs:
         with:
           name: stackdock-macos-arm64
           if-no-files-found: error
+          # The three allowlisted files live under the hidden .release-macos directory.
+          include-hidden-files: true
           path: |
             .release-macos/StackDock_*_aarch64.dmg
             .release-macos/THIRD_PARTY_NOTICES.txt
