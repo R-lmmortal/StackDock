@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::{utc_now_iso, Database};
 use crate::error::{AppError, AppResult};
-use crate::models::{Project, ProjectCreateIn, Service, ServiceCreateIn, Toolchain};
+use crate::models::{Project, ProjectCreateIn, Service, ServiceCreateIn, Toolchain, SERVICE_KINDS};
 use crate::rescan::normalize_compare_path;
 use crate::secrets::SecretStore;
 use crate::workflow::{ReadinessProbe, Workflow};
@@ -171,11 +171,38 @@ fn is_sensitive_env(key: &str, value: &str) -> bool {
         return true;
     }
     // Catch connection URLs containing embedded credentials like mysql://user:pass@host
+    // or sensitive query parameters like jdbc:mysql://localhost:3306/db?password=123
     if let Some((_, rest)) = trimmed.split_once("://") {
-        let authority = rest.split('/').next().unwrap_or("");
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
         if let Some((userinfo, _)) = authority.split_once('@') {
             if userinfo.contains(':') {
                 return true;
+            }
+        }
+        if let Some((_, query_part)) = rest.split_once('?') {
+            let query = query_part.split('#').next().unwrap_or(query_part);
+            for pair in query.split('&') {
+                if let Some((param, val)) = pair.split_once('=') {
+                    let val = val.trim();
+                    if val.is_empty() || val.contains("{{secret:") {
+                        continue;
+                    }
+                    let p = param.trim().to_ascii_lowercase();
+                    if matches!(
+                        p.as_str(),
+                        "password"
+                            | "passwd"
+                            | "pwd"
+                            | "secret"
+                            | "token"
+                            | "api_key"
+                            | "apikey"
+                            | "access_token"
+                            | "auth"
+                    ) {
+                        return true;
+                    }
+                }
             }
         }
     }
@@ -239,13 +266,14 @@ fn relativize_path(project_root: &str, target: &str) -> Option<String> {
     }
     let rest = target_trimmed.strip_prefix(root_trimmed)?;
     let rel = rest.strip_prefix('/')?;
-    // Recover original casing from raw path suffix when possible
+    // Recover original casing from raw path suffix when possible (guard UTF-8 char boundary).
     let raw_slash = target.trim().replace('\\', "/");
     let raw_trimmed = raw_slash.trim_end_matches('/');
-    if raw_trimmed.len() >= rel.len() {
-        let suffix = &raw_trimmed[raw_trimmed.len() - rel.len()..];
-        if suffix.eq_ignore_ascii_case(rel) {
-            return Some(suffix.to_string());
+    if let Some(start) = raw_trimmed.len().checked_sub(rel.len()) {
+        if let Some(suffix) = raw_trimmed.get(start..) {
+            if suffix.eq_ignore_ascii_case(rel) {
+                return Some(suffix.to_string());
+            }
         }
     }
     Some(rel.to_string())
@@ -640,6 +668,22 @@ fn validate_bundle_structure(bundle: &ProjectBundle) -> AppResult<()> {
             return Err(AppError::BadRequest(crate::tf!(
                 "服务「{}」缺少名称或启动命令",
                 "Service \"{}\" is missing a name or command",
+                svc.key
+            )));
+        }
+        let kind_norm = svc.kind.trim().to_ascii_lowercase();
+        if !SERVICE_KINDS.contains(&kind_norm.as_str()) {
+            return Err(AppError::BadRequest(crate::tf!(
+                "服务「{}」包含不支持的服务类型：{}",
+                "Service \"{}\" has an unsupported service kind: {}",
+                svc.key,
+                svc.kind
+            )));
+        }
+        if svc.expected_port == Some(0) {
+            return Err(AppError::BadRequest(crate::tf!(
+                "服务「{}」的预期端口无效（必须为 1-65535）",
+                "Service \"{}\" has an invalid expected_port (must be 1-65535)",
                 svc.key
             )));
         }
@@ -1155,5 +1199,87 @@ mod tests {
         .unwrap();
         assert!(import_project_bundle(&db, &secrets, &traversal, dir.path(), None).is_err());
         assert!(db.list_projects().unwrap().is_empty());
+
+        // Preview must fail fast on unsupported service kind or port 0.
+        let bad_kind = dir.path().join("bad-kind.json");
+        fs::write(
+            &bad_kind,
+            r#"{
+                "schema_version": 1,
+                "exported_at": "",
+                "project": {"name": "bad"},
+                "services": [{
+                    "key": "s1",
+                    "name": "s1",
+                    "kind": "ruby",
+                    "root_rel": ".",
+                    "working_rel": ".",
+                    "command": "bundle exec rails s"
+                }]
+            }"#,
+        )
+        .unwrap();
+        assert!(preview_project_bundle(&db, &secrets, &bad_kind).is_err());
+
+        let bad_port = dir.path().join("bad-port.json");
+        fs::write(
+            &bad_port,
+            r#"{
+                "schema_version": 1,
+                "exported_at": "",
+                "project": {"name": "bad"},
+                "services": [{
+                    "key": "s1",
+                    "name": "s1",
+                    "kind": "custom",
+                    "root_rel": ".",
+                    "working_rel": ".",
+                    "command": "echo hi",
+                    "expected_port": 0
+                }]
+            }"#,
+        )
+        .unwrap();
+        assert!(preview_project_bundle(&db, &secrets, &bad_port).is_err());
+    }
+
+    #[test]
+    fn relativize_path_handles_multibyte_paths_without_panicking_and_redacts_jdbc_query_passwords()
+    {
+        // Multi-byte UTF-8 paths where byte-length difference could land mid-character must never panic.
+        let tmp = tempfile::tempdir().unwrap();
+        let proj = tmp.path().join("项目根");
+        let sub = proj.join("前端服务/web");
+        fs::create_dir_all(&sub).unwrap();
+        let rel = relativize_path(&proj.to_string_lossy(), &sub.to_string_lossy());
+        assert_eq!(rel.as_deref(), Some("前端服务/web"));
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let short_link = tmp.path().join("中");
+            symlink(&proj, &short_link).unwrap();
+            let via_link = short_link.join("前端服务/web");
+            let rel_link = relativize_path(&proj.to_string_lossy(), &via_link.to_string_lossy());
+            assert_eq!(rel_link.as_deref(), Some("前端服务/web"));
+        }
+
+        // URL query credentials and authority credentials are redacted, benign URLs are preserved.
+        assert!(is_sensitive_env(
+            "SPRING_DATASOURCE_URL",
+            "jdbc:mysql://127.0.0.1:3306/app?useSSL=false&password=plain123"
+        ));
+        assert!(is_sensitive_env(
+            "MONGO_URI",
+            "mongodb+srv://admin:s3cr3t@cluster.local?retryWrites=true"
+        ));
+        assert!(!is_sensitive_env(
+            "SPRING_DATASOURCE_URL",
+            "jdbc:mysql://127.0.0.1:3306/app?useSSL=false&password={{secret:DB_PW}}"
+        ));
+        assert!(!is_sensitive_env(
+            "CALLBACK_URL",
+            "https://example.com?email=a:b@example.com"
+        ));
     }
 }
