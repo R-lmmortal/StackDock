@@ -527,13 +527,20 @@ mod platform {
     }
 }
 
-/// Maps each locally listening TCP port to the PIDs that hold it.
+/// Maps each locally listening TCP port to the unique PIDs that hold it.
 pub fn listener_pids_by_port() -> AppResult<HashMap<u16, Vec<u32>>> {
+    Ok(group_listener_pids(platform::scan_raw_tcp_listeners()?))
+}
+
+fn group_listener_pids(entries: Vec<RawSocketEntry>) -> HashMap<u16, Vec<u32>> {
     let mut by_port: HashMap<u16, Vec<u32>> = HashMap::new();
-    for entry in platform::scan_raw_tcp_listeners()? {
-        by_port.entry(entry.port).or_default().push(entry.pid);
+    for entry in entries {
+        let pids = by_port.entry(entry.port).or_default();
+        if !pids.contains(&entry.pid) {
+            pids.push(entry.pid);
+        }
     }
-    Ok(by_port)
+    by_port
 }
 
 /// Scans all locally listening TCP ports (IPv4 + IPv6) and correlates each entry with:
@@ -732,5 +739,27 @@ mod tests {
             assert!(kill_unmanaged_pid((i32::MAX as u32) + 1).is_err());
         }
         assert!(kill_unmanaged_pid(std::process::id()).is_err());
+    }
+
+    #[test]
+    fn group_listener_pids_deduplicates_dual_stack_sockets() {
+        let grouped = group_listener_pids(vec![
+            RawSocketEntry {
+                port: 8080,
+                local_addr: "0.0.0.0".into(),
+                pid: 4242,
+            },
+            RawSocketEntry {
+                port: 8080,
+                local_addr: "::".into(),
+                pid: 4242,
+            },
+            RawSocketEntry {
+                port: 8080,
+                local_addr: "127.0.0.1".into(),
+                pid: 9999,
+            },
+        ]);
+        assert_eq!(grouped.get(&8080), Some(&vec![4242, 9999]));
     }
 }

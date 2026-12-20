@@ -61,8 +61,12 @@ export function BundleImportDrawer({
   const [preview, setPreview] = React.useState<BundleImportPreview | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [importing, setImporting] = React.useState(false);
+  const previewSeqRef = React.useRef(0);
+  const openRef = React.useRef(open);
+  openRef.current = open;
 
   React.useEffect(() => {
+    previewSeqRef.current += 1;
     if (!open) return;
     setBundlePath('');
     setTargetRootDir('');
@@ -76,16 +80,21 @@ export function BundleImportDrawer({
     async (filePath: string) => {
       const clean = filePath.trim();
       if (!clean) return;
+      const seq = ++previewSeqRef.current;
       setLoading(true);
       try {
         const res = await api.previewProjectBundle(clean);
+        if (!openRef.current || seq !== previewSeqRef.current) return;
         setPreview(res);
         setProjectName(res.project_name);
       } catch (err) {
+        if (!openRef.current || seq !== previewSeqRef.current) return;
         setPreview(null);
         onToast(err instanceof Error ? err.message : t('bundle.previewFailed'), 'error');
       } finally {
-        setLoading(false);
+        if (openRef.current && seq === previewSeqRef.current) {
+          setLoading(false);
+        }
       }
     },
     [onToast, t],

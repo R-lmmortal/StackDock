@@ -19,6 +19,7 @@ import {
   Tag,
 } from '../components/UiPrimitives';
 import { formatLocaleClock, useI18n } from '../i18n';
+import { IS_MAC } from '../utils/platform';
 
 const COMMON_DEV_PORTS = new Set([80, 443, 3306, 5432, 6379, 27017, 15672]);
 
@@ -43,7 +44,8 @@ function isConflict(entry: PortEntry): boolean {
 }
 
 function isProtectedPid(entry: PortEntry): boolean {
-  return entry.is_self || entry.pid === 0 || entry.pid === 4;
+  if (entry.is_self || entry.pid === 0) return true;
+  return IS_MAC ? entry.pid === 1 : entry.pid === 4;
 }
 
 export function PortsPage({
@@ -60,17 +62,36 @@ export function PortsPage({
   const [query, setQuery] = React.useState('');
   const [lastScannedAt, setLastScannedAt] = React.useState<string>('');
   const [killingPid, setKillingPid] = React.useState<number | null>(null);
+  const reqSeqRef = React.useRef(0);
+  const mountedRef = React.useRef(true);
+  const rescanTimerRef = React.useRef<number | null>(null);
+
+  React.useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (rescanTimerRef.current !== null) {
+        window.clearTimeout(rescanTimerRef.current);
+        rescanTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const runScan = React.useCallback(async () => {
+    const seq = ++reqSeqRef.current;
     setLoading(true);
     try {
       const list = await api.scanListeningPorts();
+      if (!mountedRef.current || seq !== reqSeqRef.current) return;
       setEntries(list);
       setLastScannedAt(formatLocaleClock(new Date()));
     } catch (err) {
+      if (!mountedRef.current || seq !== reqSeqRef.current) return;
       onToast(err instanceof Error ? err.message : t('ports.scanFailed'), 'error');
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === reqSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [onToast, t]);
 
@@ -111,6 +132,7 @@ export function PortsPage({
     setKillingPid(entry.pid);
     try {
       await api.killPortProcess(entry.pid);
+      if (!mountedRef.current) return;
       onToast(
         entry.managed_service_name
           ? t('ports.stoppedManaged', { name: entry.managed_service_name, port: entry.port })
@@ -120,11 +142,19 @@ export function PortsPage({
               port: entry.port,
             }),
       );
-      window.setTimeout(() => runScan(), 280);
+      if (rescanTimerRef.current !== null) window.clearTimeout(rescanTimerRef.current);
+      rescanTimerRef.current = window.setTimeout(() => {
+        rescanTimerRef.current = null;
+        if (mountedRef.current) void runScan();
+      }, 280);
     } catch (err) {
-      onToast(err instanceof Error ? err.message : t('ports.killFailed'), 'error');
+      if (mountedRef.current) {
+        onToast(err instanceof Error ? err.message : t('ports.killFailed'), 'error');
+      }
     } finally {
-      setKillingPid(null);
+      if (mountedRef.current) {
+        setKillingPid(null);
+      }
     }
   }
 

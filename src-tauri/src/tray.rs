@@ -379,6 +379,23 @@ pub fn reveal_main_window(app: &AppHandle) {
     });
 }
 
+fn rect_has_visible_overlap(win: (i32, i32, u32, u32), monitor: (i32, i32, u32, u32)) -> bool {
+    let (x, y, width, height) = win;
+    let (mon_x, mon_y, mon_w, mon_h) = monitor;
+    let left = i64::from(x);
+    let top = i64::from(y);
+    let right = left.saturating_add(i64::from(width));
+    let bottom = top.saturating_add(i64::from(height));
+
+    let m_left = i64::from(mon_x);
+    let m_top = i64::from(mon_y);
+    let m_right = m_left.saturating_add(i64::from(mon_w));
+    let m_bottom = m_top.saturating_add(i64::from(mon_h));
+
+    // Require at least 100px horizontal and 60px vertical overlap so titlebar stays reachable.
+    (right.min(m_right) - left.max(m_left)) >= 100 && (bottom.min(m_bottom) - top.max(m_top)) >= 60
+}
+
 fn is_position_on_any_monitor(
     win: &tauri::WebviewWindow,
     x: i32,
@@ -392,15 +409,10 @@ fn is_position_on_any_monitor(
     if monitors.is_empty() {
         return true;
     }
-    let right = x.saturating_add(width as i32);
-    let bottom = y.saturating_add(height as i32);
     monitors.into_iter().any(|m| {
         let mp = m.position();
         let ms = m.size();
-        let m_right = mp.x.saturating_add(ms.width as i32);
-        let m_bottom = mp.y.saturating_add(ms.height as i32);
-        // Require at least 100px horizontal and 60px vertical overlap so titlebar stays reachable.
-        (right.min(m_right) - x.max(mp.x)) >= 100 && (bottom.min(m_bottom) - y.max(mp.y)) >= 60
+        rect_has_visible_overlap((x, y, width, height), (mp.x, mp.y, ms.width, ms.height))
     })
 }
 
@@ -429,5 +441,29 @@ pub fn refresh_tray_tooltip(app: &AppHandle, state: &AppState) {
     };
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_tooltip(Some(text));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rect_has_visible_overlap;
+
+    #[test]
+    fn monitor_overlap_handles_negative_and_extreme_coordinates_without_overflow() {
+        // Window on a secondary monitor located to the left of the primary display.
+        assert!(rect_has_visible_overlap(
+            (-1600, 100, 1140, 740),
+            (-1920, 0, 1920, 1080)
+        ));
+        // Completely off-screen extreme negative coordinates must not underflow i32.
+        assert!(!rect_has_visible_overlap(
+            (i32::MIN, i32::MIN, 1140, 740),
+            (0, 0, 1920, 1080)
+        ));
+        // Barely overlapping (< 100px wide) is rejected so titlebar stays reachable.
+        assert!(!rect_has_visible_overlap(
+            (1850, 100, 1140, 740),
+            (0, 0, 1920, 1080)
+        ));
     }
 }
