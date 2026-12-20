@@ -117,6 +117,22 @@ fn macos_live_hardware_full_stack_verification() {
     if backend != BACKEND_OS_KEYRING {
         println!("NOTE: macOS Keychain fell back to {backend}");
     }
+    // Exercise the same undo path used on a metadata failure. The services
+    // below must still receive the original credential after rollback.
+    let (written_to, previous) = secrets
+        .replace(&secret_key, "temporary-replacement", Some(backend))
+        .unwrap();
+    assert_eq!(
+        secrets.try_get(&secret_key).unwrap().as_deref(),
+        Some("temporary-replacement")
+    );
+    secrets
+        .restore(&secret_key, written_to, previous.as_deref())
+        .unwrap();
+    assert_eq!(
+        secrets.try_get(&secret_key).unwrap().as_deref(),
+        Some(secret_val)
+    );
 
     println!("\n========== [4] Live macOS Port Radar ==========");
     let live_ports = ports::scan_listening_ports(&[], &Default::default()).unwrap();

@@ -1447,6 +1447,17 @@ impl Database {
     // Secrets metadata
     // -------------------------------------------------------------------------
 
+    pub(crate) fn secret_backend(&self, key: &str) -> AppResult<Option<String>> {
+        Ok(self
+            .lock_conn()
+            .query_row(
+                "SELECT backend FROM secret_entries WHERE key = ?1",
+                [key],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
     pub fn upsert_secret_meta(
         &self,
         key: &str,

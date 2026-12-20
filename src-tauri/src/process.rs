@@ -103,6 +103,8 @@ struct ServiceRuntimeEntry {
     active: Option<RunningProcess>,
     handoff: Option<u64>,
     last_run: u64,
+    // A manual stop and an early clean exit can both have exit code zero.
+    stop_requested: bool,
     retries_left: u8,
     telemetry: VecDeque<ServiceTelemetryPoint>,
     health_history: VecDeque<crate::models::HealthSample>,
@@ -121,6 +123,7 @@ impl ServiceRuntimeEntry {
             active: None,
             handoff: None,
             last_run: 0,
+            stop_requested: false,
             retries_left: 0,
             telemetry: VecDeque::with_capacity(MAX_TELEMETRY_POINTS),
             health_history: VecDeque::new(),

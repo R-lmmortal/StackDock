@@ -9,7 +9,7 @@ use aes_gcm::{Aes256Gcm, Nonce};
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use rand::RngCore;
-use tracing::{debug, warn};
+use tracing::warn;
 
 use crate::error::{AppError, AppResult};
 
@@ -20,11 +20,42 @@ pub const BACKEND_ENCRYPTED_FILE: &str = "aes-256-gcm-file";
 pub const BACKEND_MEMORY: &str = "in-memory";
 
 pub trait SecretStore: Send + Sync {
-    fn get(&self, key: &str) -> Option<String>;
+    /// Only a confirmed absence is Ok(None). Mutations must propagate read errors.
+    fn try_get(&self, key: &str) -> AppResult<Option<String>>;
+
+    /// Best-effort lookup for optional references and availability checks.
+    fn get(&self, key: &str) -> Option<String> {
+        self.try_get(key).unwrap_or_else(|err| {
+            warn!("Failed to read secret: {err}");
+            None
+        })
+    }
+
     /// Persists a secret and returns the identifier of the backend that stored it
     /// (e.g. `os-keyring`, `aes-256-gcm-file`, or `in-memory`).
     fn set(&self, key: &str, value: &str) -> AppResult<&'static str>;
     fn delete(&self, key: &str) -> AppResult<()>;
+
+    /// Capture the previous value on the same backend that receives the write.
+    fn replace(
+        &self,
+        key: &str,
+        value: &str,
+        _prior_backend: Option<&str>,
+    ) -> AppResult<(&'static str, Option<String>)> {
+        let previous = self.try_get(key)?;
+        Ok((self.set(key, value)?, previous))
+    }
+
+    /// Remove any superseded copy only after metadata persistence succeeds.
+    fn finish_write(&self, _key: &str, _backend: &str) {}
+
+    fn restore(&self, key: &str, _backend: &str, previous: Option<&str>) -> AppResult<()> {
+        match previous {
+            Some(old) => self.set(key, old).map(|_| ()),
+            None => self.delete(key),
+        }
+    }
 }
 
 /// Primary credential store backed by the OS native keyring (Windows Credential Manager,
@@ -209,89 +240,129 @@ impl KeyringSecretStore {
         out.extend_from_slice(&ciphertext);
         Self::write_restricted(&self.vault_path(), &out)
     }
+    fn keyring_error(err: keyring::Error) -> AppError {
+        AppError::Internal(crate::tf!(
+            "系统凭据库操作失败：{err}",
+            "System keyring operation failed: {err}"
+        ))
+    }
+
+    fn file_value(&self, key: &str) -> AppResult<Option<String>> {
+        let _guard = self.vault_lock.lock().unwrap_or_else(|p| p.into_inner());
+        Ok(self.load_vault()?.remove(key))
+    }
+
+    fn update_file(&self, key: &str, value: Option<&str>) -> AppResult<Option<String>> {
+        let _guard = self.vault_lock.lock().unwrap_or_else(|p| p.into_inner());
+        let mut map = self.load_vault()?;
+        let previous = match value {
+            Some(value) => map.insert(key.into(), value.into()),
+            None => map.remove(key),
+        };
+        if value.is_some() || previous.is_some() {
+            self.save_vault(&map)?;
+        }
+        Ok(previous)
+    }
+
+    fn delete_os(key: &str) -> AppResult<()> {
+        match keyring::Entry::new(KEYRING_SERVICE, key).and_then(|entry| entry.delete_credential())
+        {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(err) => Err(Self::keyring_error(err)),
+        }
+    }
 }
 
 impl SecretStore for KeyringSecretStore {
-    fn get(&self, key: &str) -> Option<String> {
+    fn try_get(&self, key: &str) -> AppResult<Option<String>> {
         if self.use_os_keyring {
-            if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, key) {
-                if let Ok(secret) = entry.get_password() {
-                    return Some(secret);
+            match keyring::Entry::new(KEYRING_SERVICE, key).and_then(|entry| entry.get_password()) {
+                Ok(secret) => return Ok(Some(secret)),
+                Err(keyring::Error::NoEntry) => {}
+                Err(err) => {
+                    return self
+                        .file_value(key)?
+                        .map(Some)
+                        .ok_or_else(|| Self::keyring_error(err))
                 }
             }
         }
-        let _g = self
-            .vault_lock
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        match self.load_vault() {
-            Ok(map) => map.get(key).cloned(),
-            Err(err) => {
-                warn!("Failed to read fallback encrypted vault for {key}: {err}");
-                None
+        self.file_value(key)
+    }
+
+    fn set(&self, key: &str, value: &str) -> AppResult<&'static str> {
+        let (backend, _) = self.replace(key, value, None)?;
+        self.finish_write(key, backend);
+        Ok(backend)
+    }
+
+    fn replace(
+        &self,
+        key: &str,
+        value: &str,
+        prior_backend: Option<&str>,
+    ) -> AppResult<(&'static str, Option<String>)> {
+        if self.use_os_keyring {
+            let os = keyring::Entry::new(KEYRING_SERVICE, key).and_then(|entry| {
+                let previous = match entry.get_password() {
+                    Ok(old) => Some(old),
+                    Err(keyring::Error::NoEntry) => None,
+                    Err(err) => return Err(err),
+                };
+                Ok((entry, previous))
+            });
+            match os {
+                Ok((entry, previous)) => match entry.set_password(value) {
+                    Ok(()) => return Ok((BACKEND_OS_KEYRING, previous)),
+                    Err(err) if previous.is_some() => return Err(Self::keyring_error(err)),
+                    Err(err) => warn!("OS keyring write failed ({err}); using file fallback"),
+                },
+                // An inaccessible keyring must never shadow an existing OS
+                // credential with a file update that disappears when it unlocks.
+                Err(
+                    err @ (keyring::Error::NoStorageAccess(_) | keyring::Error::PlatformFailure(_)),
+                ) if prior_backend != Some(BACKEND_OS_KEYRING) => {
+                    warn!("OS keyring unavailable ({err}); using file fallback");
+                }
+                Err(err) => return Err(Self::keyring_error(err)),
+            }
+        }
+        Ok((BACKEND_ENCRYPTED_FILE, self.update_file(key, Some(value))?))
+    }
+
+    fn finish_write(&self, key: &str, backend: &str) {
+        if backend == BACKEND_OS_KEYRING && self.vault_path().exists() {
+            if let Err(err) = self.update_file(key, None) {
+                warn!("Failed to remove superseded file credential: {err}");
             }
         }
     }
 
-    fn set(&self, key: &str, value: &str) -> AppResult<&'static str> {
-        if self.use_os_keyring {
-            match keyring::Entry::new(KEYRING_SERVICE, key) {
-                Ok(entry) => match entry.set_password(value) {
-                    Ok(()) => {
-                        let _g = self
-                            .vault_lock
-                            .lock()
-                            .unwrap_or_else(|poisoned| poisoned.into_inner());
-                        if self.vault_path().exists() {
-                            if let Ok(mut map) = self.load_vault() {
-                                if map.remove(key).is_some() {
-                                    let _ = self.save_vault(&map);
-                                }
-                            }
-                        }
-                        return Ok(BACKEND_OS_KEYRING);
-                    }
-                    Err(err) => {
-                        warn!(
-                            "OS keyring write failed for {key} ({err}); using AES-256-GCM fallback"
-                        );
-                    }
-                },
-                Err(err) => {
-                    warn!("OS keyring init failed for {key} ({err}); using AES-256-GCM fallback");
-                }
-            }
+    fn restore(&self, key: &str, backend: &str, previous: Option<&str>) -> AppResult<()> {
+        if backend == BACKEND_ENCRYPTED_FILE {
+            return self.update_file(key, previous).map(|_| ());
         }
-
-        let _g = self
-            .vault_lock
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let mut map = self.load_vault()?;
-        map.insert(key.to_string(), value.to_string());
-        self.save_vault(&map)?;
-        Ok(BACKEND_ENCRYPTED_FILE)
+        match previous {
+            Some(old) => keyring::Entry::new(KEYRING_SERVICE, key)
+                .and_then(|entry| entry.set_password(old))
+                .map_err(Self::keyring_error),
+            None => Self::delete_os(key),
+        }
     }
 
     fn delete(&self, key: &str) -> AppResult<()> {
         if self.use_os_keyring {
-            if let Ok(entry) = keyring::Entry::new(KEYRING_SERVICE, key) {
-                if let Err(err) = entry.delete_credential() {
-                    debug!("Keyring delete ignored for {key}: {err}");
+            if let Err(err) = Self::delete_os(key) {
+                // A file-only credential must remain removable on a host
+                // without access to a system keyring.
+                if self.file_value(key)?.is_none() {
+                    return Err(err);
                 }
+                warn!("Could not check the OS keyring while deleting a file credential: {err}");
             }
         }
-        let _g = self
-            .vault_lock
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if self.vault_path().exists() {
-            let mut map = self.load_vault()?;
-            if map.remove(key).is_some() {
-                self.save_vault(&map)?;
-            }
-        }
-        Ok(())
+        self.update_file(key, None).map(|_| ())
     }
 }
 
@@ -308,12 +379,13 @@ impl InMemorySecretStore {
 }
 
 impl SecretStore for InMemorySecretStore {
-    fn get(&self, key: &str) -> Option<String> {
-        self.map
+    fn try_get(&self, key: &str) -> AppResult<Option<String>> {
+        Ok(self
+            .map
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .get(key)
-            .cloned()
+            .cloned())
     }
 
     fn set(&self, key: &str, value: &str) -> AppResult<&'static str> {

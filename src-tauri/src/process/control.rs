@@ -33,6 +33,7 @@ impl ProcessManager {
             let Some(entry) = entries.get_mut(service_id) else {
                 return Ok(ServiceRuntimeSnapshot::stopped(service_id));
             };
+            entry.stop_requested = true;
             let Some(ref active) = entry.active else {
                 let cancelled = entry.handoff.take().is_some();
                 entry.snapshot.is_prebuilding = false;

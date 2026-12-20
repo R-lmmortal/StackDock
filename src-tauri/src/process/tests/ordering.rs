@@ -7,6 +7,150 @@ fn sleep_cmd() -> &'static str {
     }
 }
 
+fn add_sibling(db: &Database, svc: &Service, name: &str) -> Service {
+    db.create_service(
+        serde_json::from_value(json!({
+            "project_id": svc.project_id, "name": name, "kind": "custom",
+            "root_dir": svc.root_dir, "working_dir": svc.working_dir, "command": sleep_cmd(),
+            "sort_order": 1,
+        }))
+        .unwrap(),
+    )
+    .unwrap()
+}
+
+#[tokio::test]
+async fn retry_in_same_tier_requires_a_fresh_log_match() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let secrets: Arc<dyn SecretStore> = Arc::new(InMemorySecretStore::new());
+    let pm = ProcessManager::new(500, tmp.path().into());
+    // Let the test trigger the crash only after the first READY was consumed.
+    fs::write(
+        tmp.path().join("worker.cjs"),
+        r#"
+        const fs = require('node:fs');
+        if (!fs.existsSync('retry')) {
+            console.log('READY');
+            setInterval(() => { if (fs.existsSync('retry')) process.exit(1); }, 20);
+        } else {
+            console.log('RESTARTED');
+            setInterval(() => {}, 1000);
+        }
+    "#,
+    )
+    .unwrap();
+    let a = test_service(&db, tmp.path(), "custom", "node worker.cjs", "");
+    let b = add_sibling(&db, &a, "peer");
+    let c = add_sibling(&db, &a, "downstream");
+    let mut flow = crate::workflow::Workflow::default();
+    flow.requires
+        .insert(c.id.clone(), vec![a.id.clone(), b.id.clone()]);
+    flow.retries.insert(a.id.clone(), 1);
+    for id in [&a.id, &b.id] {
+        flow.probes.insert(
+            id.clone(),
+            crate::workflow::ReadinessProbe {
+                log_pattern: "^READY$".into(),
+                ..Default::default()
+            },
+        );
+    }
+    flow.save(&db, &a.project_id).unwrap();
+    let drive = async {
+        let waiting_for = |name: &str| {
+            pm.launch_progress()
+                .iter()
+                .any(|p| p.waiting.as_ref().is_some_and(|s| s.contains(name)))
+        };
+        while !waiting_for(&b.name) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        fs::write(tmp.path().join("retry"), "").unwrap();
+        while !pm
+            .get_logs(&a.id, None)
+            .iter()
+            .any(|line| line.text == "RESTARTED")
+        {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        pm.append_log_line(&b.id, "stdout", "READY".into());
+        while !waiting_for(&crate::tf!(
+            "{} 尚未匹配到就绪日志",
+            "{}: readiness log pattern not matched yet",
+            a.name
+        )) {
+            if pm.launch_progress().is_empty() {
+                return false;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        pm.append_log_line(&a.id, "stdout", "READY".into());
+        true
+    };
+    let result = tokio::time::timeout(Duration::from_secs(12), async {
+        tokio::join!(pm.start_project(&db, &secrets, &a.project_id, None), drive)
+    })
+    .await;
+    let launched = pm.get_snapshot(&c.id).pid.is_some();
+    pm.stop_all_blocking();
+    let (batch, waited) = result.unwrap();
+    assert!(waited, "previous run's READY released the next tier");
+    assert!(batch.is_ok() && launched);
+}
+
+#[tokio::test]
+async fn clean_exit_before_readiness_fails_batch_but_manual_stop_cancels() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let secrets: Arc<dyn SecretStore> = Arc::new(InMemorySecretStore::new());
+    let pm = ProcessManager::new(500, tmp.path().into());
+    let a = test_service(&db, tmp.path(), "custom", "exit 0", "");
+    let b = add_sibling(&db, &a, "downstream");
+    let mut flow = crate::workflow::Workflow::default();
+    flow.requires.insert(b.id.clone(), vec![a.id.clone()]);
+    flow.probes.insert(
+        a.id.clone(),
+        crate::workflow::ReadinessProbe {
+            log_pattern: "^READY$".into(),
+            ..Default::default()
+        },
+    );
+    flow.save(&db, &a.project_id).unwrap();
+    let result = tokio::time::timeout(
+        Duration::from_secs(5),
+        pm.start_project(&db, &secrets, &a.project_id, None),
+    )
+    .await
+    .unwrap();
+    assert_eq!(pm.get_snapshot(&a.id).exit_code, Some(0));
+    assert_eq!(pm.get_snapshot(&b.id).status, "stopped");
+    assert!(result.unwrap_err().to_string().contains(&a.name));
+    assert!(pm
+        .get_logs(&b.id, None)
+        .iter()
+        .any(|line| line.text.contains(&a.name)));
+    assert!(pm.launch_progress().is_empty());
+
+    db.update_service(
+        &a.id,
+        serde_json::from_value(json!({"command":sleep_cmd()})).unwrap(),
+    )
+    .unwrap();
+    pm.start_service(&db, &secrets, &a.id).await.unwrap();
+    let gen = pm.bump_project_batch_gen(&a.project_id);
+    pm.stop_service(&db, &a.id).await.unwrap();
+    let outcome = pm
+        .wait_for_tier_ports_ready(
+            &a.project_id,
+            gen,
+            &[(a.id, a.name, None, false)],
+            Duration::from_secs(1),
+        )
+        .await;
+    assert_eq!(outcome, TierWaitOutcome::Cancelled);
+}
+
 #[tokio::test]
 async fn ordered_start_stops_when_an_earlier_service_crashes() {
     let tmp = tempfile::tempdir().unwrap();

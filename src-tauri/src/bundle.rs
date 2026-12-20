@@ -144,13 +144,18 @@ pub struct BundleImportResult {
     pub warnings: Vec<String>,
 }
 
-fn secret_ref_regex() -> Regex {
-    Regex::new(r"\{\{secret:([A-Za-z0-9_.:-]+)\}\}").unwrap()
+fn secret_ref_regex() -> &'static Regex {
+    static RE: std::sync::LazyLock<Regex> =
+        std::sync::LazyLock::new(|| Regex::new(r"\{\{secret:([A-Za-z0-9_.:-]+)\}\}").unwrap());
+    &RE
 }
 
 fn is_sensitive_env(key: &str, value: &str) -> bool {
-    let trimmed = value.trim();
-    if trimmed.is_empty() || trimmed.contains("{{secret:") {
+    // Ignore only valid references while inspecting the surrounding plaintext.
+    // This also keeps the colon in {{secret:KEY}} out of URL userinfo parsing.
+    let plaintext = secret_ref_regex().replace_all(value, "");
+    let trimmed = plaintext.trim();
+    if trimmed.is_empty() {
         return false;
     }
     let upper = key.trim().to_ascii_uppercase();
@@ -175,7 +180,10 @@ fn is_sensitive_env(key: &str, value: &str) -> bool {
     if let Some((_, rest)) = trimmed.split_once("://") {
         let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
         if let Some((userinfo, _)) = authority.split_once('@') {
-            if userinfo.contains(':') {
+            if userinfo
+                .split_once(':')
+                .is_some_and(|(_, password)| !password.is_empty())
+            {
                 return true;
             }
         }
@@ -184,7 +192,7 @@ fn is_sensitive_env(key: &str, value: &str) -> bool {
             for pair in query.split('&') {
                 if let Some((param, val)) = pair.split_once('=') {
                     let val = val.trim();
-                    if val.is_empty() || val.contains("{{secret:") {
+                    if val.is_empty() {
                         continue;
                     }
                     let p = param.trim().to_ascii_lowercase();
@@ -995,6 +1003,48 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn mixed_secret_references_do_not_hide_plaintext() {
+        let vars = BTreeMap::from([
+            (
+                "DB_URL".into(),
+                "jdbc:mysql://localhost/db?user={{secret:USER}}&password=plain".into(),
+            ),
+            (
+                "AUTH_URL".into(),
+                "mysql://{{secret:USER}}:plain@host/db".into(),
+            ),
+            (
+                "MULTI_URL".into(),
+                "https://host/?token={{secret:T}}&api_key=plain".into(),
+            ),
+            ("TOKEN".into(), "{{secret:T}}plain".into()),
+            (
+                "QUERY".into(),
+                "https://host/?password=plain{{secret:P}}".into(),
+            ),
+            (
+                "SAFE_URL".into(),
+                "mysql://{{secret:USER}}:{{secret:PW}}@host/db?token={{secret:T}}".into(),
+            ),
+            ("PASSWORD".into(), "{{secret:PW}}".into()),
+        ]);
+        let mut redacted = Vec::new();
+        let mut warnings = Vec::new();
+        let clean = sanitize_env_map("local", &vars, true, &mut redacted, &mut warnings);
+        assert_eq!(clean["DB_URL"], "");
+        assert!(!clean.values().any(|value| value.contains("plain")));
+        assert_eq!(clean["SAFE_URL"], vars["SAFE_URL"]);
+        assert_eq!(clean["PASSWORD"], vars["PASSWORD"]);
+        assert_eq!(redacted.len(), 5);
+        assert!(warnings.is_empty());
+        assert_eq!(
+            sanitize_env_map("local", &vars, false, &mut vec![], &mut warnings),
+            vars
+        );
+        assert_eq!(warnings.len(), 5);
+    }
+
+    #[test]
     fn bundle_export_redacts_secrets_and_roundtrips_into_new_root_with_toolchain_match() {
         let src_dir = tempfile::tempdir().unwrap();
         let web_dir = src_dir.path().join("frontend");
@@ -1083,6 +1133,10 @@ mod tests {
             BTreeMap::from([
                 ("JWT_SECRET".into(), "plain-jwt".into()),
                 ("STRIPE_KEY".into(), "{{secret:STRIPE_SK}}".into()),
+                (
+                    "DB_URL".into(),
+                    "jdbc:mysql://localhost/db?user={{secret:USER}}&password=mixed-plain".into(),
+                ),
             ]),
         );
         wf.active = "local".into();
@@ -1093,12 +1147,13 @@ mod tests {
         assert_eq!(report.service_count, 2);
         assert_eq!(report.set_count, 1);
         assert_eq!(report.env_count, 1);
-        assert_eq!(report.redacted_keys.len(), 3);
+        assert_eq!(report.redacted_keys.len(), 4);
 
         let raw = fs::read_to_string(&bundle_file).unwrap();
         assert!(!raw.contains("super-secret"));
         assert!(!raw.contains("pw123"));
         assert!(!raw.contains("plain-jwt"));
+        assert!(!raw.contains("mixed-plain"));
         assert!(!raw.contains(r"C:\jdks\temurin-21"));
         assert!(raw.contains("{{secret:GW_TOKEN}}"));
         assert!(raw.contains("{{secret:STRIPE_SK}}"));

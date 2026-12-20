@@ -44,7 +44,9 @@ pub(super) struct TierTarget {
     pub log_regex: Option<Regex>,
 }
 
+#[derive(Default)]
 struct TargetProbeState {
+    run_id: Option<u64>,
     log_matched: bool,
     log_cursor: u64,
 }
@@ -266,37 +268,61 @@ impl ProcessManager {
         outcome
     }
 
+    // Read the process identity, snapshot and logs under one lock. A retry can
+    // replace a service while a sibling in the same tier is still starting.
+    fn sample_tier(
+        &self,
+        targets: &[TierTarget],
+        states: &mut [TargetProbeState],
+    ) -> Result<Snapshots, TierWaitOutcome> {
+        let entries = self.entries.lock().unwrap_or_else(|p| p.into_inner());
+        let mut snaps = Vec::with_capacity(targets.len());
+        for (target, state) in targets.iter().zip(states) {
+            let Some(entry) = entries.get(&target.service_id) else {
+                return Err(TierWaitOutcome::Cancelled);
+            };
+            if entry.stop_requested || entry.snapshot.status == "stopping" {
+                return Err(TierWaitOutcome::Cancelled);
+            }
+            match entry.snapshot.status.as_str() {
+                "crashed" => return Err(TierWaitOutcome::Failed(target.service_name.clone())),
+                "stopped" => {
+                    return Err(TierWaitOutcome::Failed(crate::tf!(
+                        "{} 在就绪前已退出",
+                        "{} exited before becoming ready",
+                        target.service_name
+                    )))
+                }
+                _ => {}
+            }
+            snaps.push(entry.snapshot.clone());
+            let Some(active) = entry.active.as_ref().filter(|a| !a.is_prebuild) else {
+                // No service log is eligible during a build or retry backoff.
+                *state = TargetProbeState::default();
+                continue;
+            };
+            if state.run_id != Some(active.run_id) {
+                *state = TargetProbeState {
+                    run_id: Some(active.run_id),
+                    log_matched: target.log_regex.is_none(),
+                    log_cursor: active.start_seq,
+                };
+            }
+            if let Some(re) = target.log_regex.as_ref().filter(|_| !state.log_matched) {
+                let (matched, last_seen) = entry.logs.scan_pattern_since(state.log_cursor, re);
+                state.log_matched = matched;
+                state.log_cursor = last_seen.saturating_add(1);
+            }
+        }
+        Ok(snaps)
+    }
+
     async fn check_tier_ready(
         &self,
         targets: &[TierTarget],
         snaps: &[ServiceRuntimeSnapshot],
-        states: &mut [TargetProbeState],
+        states: &[TargetProbeState],
     ) -> Result<Option<TierWaitOutcome>, String> {
-        // Always advance log-pattern cursors first so chatty sibling services never lose matches.
-        {
-            let entries = self.entries.lock().unwrap_or_else(|p| p.into_inner());
-            for (target, state) in targets.iter().zip(states.iter_mut()) {
-                if state.log_matched {
-                    continue;
-                }
-                let Some(re) = target.log_regex.as_ref() else {
-                    state.log_matched = true;
-                    continue;
-                };
-                if let Some(entry) = entries.get(&target.service_id) {
-                    let start_seq = entry.active.as_ref().map(|a| a.start_seq).unwrap_or(1);
-                    let scan_from = state.log_cursor.max(start_seq);
-                    let (matched, last_seen) = entry.logs.scan_pattern_since(scan_from, re);
-                    if last_seen >= scan_from {
-                        state.log_cursor = last_seen.saturating_add(1);
-                    }
-                    if matched {
-                        state.log_matched = true;
-                    }
-                }
-            }
-        }
-
         let needs_ports = targets.iter().zip(snaps.iter()).any(|(t, s)| {
             t.expected_port.is_some() || !s.detected_ports.is_empty() || t.http_path.is_some()
         });
@@ -312,9 +338,6 @@ impl ProcessManager {
         let mut first_pending: Option<String> = None;
 
         for ((target, snap), state) in targets.iter().zip(snaps.iter()).zip(states.iter()) {
-            if matches!(snap.status.as_str(), "stopping" | "stopped") {
-                return Ok(Some(TierWaitOutcome::Cancelled));
-            }
             if snap.pid.is_none() {
                 first_pending.get_or_insert_with(|| {
                     crate::tf!(
@@ -409,10 +432,22 @@ impl ProcessManager {
             }
         }
 
-        match first_pending {
-            Some(reason) => Err(reason),
-            None => Ok(Some(TierWaitOutcome::Ready)),
+        if let Some(reason) = first_pending {
+            return Err(reason);
         }
+        // TCP/HTTP checks can span an exit or a restart. Re-sample on the
+        // next iteration before accepting results from a superseded run.
+        let entries = self.entries.lock().unwrap_or_else(|p| p.into_inner());
+        let current = targets.iter().zip(states).all(|(target, state)| {
+            entries.get(&target.service_id).is_some_and(|entry| {
+                !entry.stop_requested
+                    && entry
+                        .active
+                        .as_ref()
+                        .is_some_and(|active| Some(active.run_id) == state.run_id)
+            })
+        });
+        Ok(current.then_some(TierWaitOutcome::Ready))
     }
 
     #[cfg(test)]
@@ -447,10 +482,7 @@ impl ProcessManager {
     ) -> TierWaitOutcome {
         let mut states: Vec<TargetProbeState> = targets
             .iter()
-            .map(|t| TargetProbeState {
-                log_matched: t.log_regex.is_none(),
-                log_cursor: 0,
-            })
+            .map(|_| TargetProbeState::default())
             .collect();
         let mut last_pending: Option<String> = None;
         let mut deadline = Instant::now() + timeout;
@@ -459,17 +491,10 @@ impl ProcessManager {
             if !self.is_project_batch_current(project, gen) {
                 return TierWaitOutcome::Cancelled;
             }
-            let snaps: Vec<ServiceRuntimeSnapshot> = targets
-                .iter()
-                .map(|t| self.get_snapshot(&t.service_id))
-                .collect();
-            if let Some((target, _)) = targets
-                .iter()
-                .zip(snaps.iter())
-                .find(|(_, s)| s.status == "crashed")
-            {
-                return TierWaitOutcome::Failed(target.service_name.clone());
-            }
+            let snaps = match self.sample_tier(targets, &mut states) {
+                Ok(snaps) => snaps,
+                Err(outcome) => return outcome,
+            };
             if let Some((target, _)) = targets.iter().zip(&snaps).find(|(_, s)| s.is_prebuilding) {
                 self.update_progress(project, gen, |p| {
                     if let Some(p) = p {
@@ -483,7 +508,7 @@ impl ProcessManager {
                 last_pending = None;
                 deadline = Instant::now() + timeout;
             } else {
-                match self.check_tier_ready(targets, &snaps, &mut states).await {
+                match self.check_tier_ready(targets, &snaps, &states).await {
                     Ok(Some(result)) => return result,
                     Ok(None) => {}
                     Err(reason) => {

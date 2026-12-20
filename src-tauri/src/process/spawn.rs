@@ -105,6 +105,7 @@ impl ProcessManager {
                 .or_insert_with(|| ServiceRuntimeEntry::empty(&service.id, buf_cap));
             entry.handoff = None;
             entry.last_run = run_id;
+            entry.stop_requested = false;
             if handoff.is_none() {
                 entry.retries_left = workflow
                     .retries
