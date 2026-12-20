@@ -210,7 +210,8 @@ async fn read_bounded<R: tokio::io::AsyncBufRead + Unpin>(
         let newline = chunk.iter().position(|&b| b == b'\n');
         let len = newline.unwrap_or(chunk.len());
         let keep = len.min(MAX_LINE_BYTES - buf.len());
-        truncated |= keep < len;
+        let only_trailing_cr = newline.is_some() && keep + 1 == len && chunk[keep] == b'\r';
+        truncated |= keep < len && !only_trailing_cr;
         buf.extend_from_slice(&chunk[..keep]);
         let done = chunk.is_empty() || newline.is_some();
         reader.consume(len + usize::from(newline.is_some()));
@@ -218,14 +219,7 @@ async fn read_bounded<R: tokio::io::AsyncBufRead + Unpin>(
             break;
         }
     }
-    if truncated {
-        if let Err(e) = std::str::from_utf8(buf) {
-            if e.error_len().is_none() {
-                buf.truncate(e.valid_up_to());
-            }
-        }
-    }
-    let mut line = decode_output_bytes(buf);
+    let mut line = decode_output_bytes_truncated(buf, truncated);
     if truncated {
         line.push_str(crate::i18n::tr(" …[已截断]", " ...[truncated]"));
     }
@@ -243,7 +237,7 @@ pub(super) async fn read_stream_lines<R: tokio::io::AsyncRead + Unpin>(
         if is_batch_abort_prompt(&text) && pm.get_snapshot(&id).status == "stopping" {
             continue;
         }
-        pm.append_output(&id, stream, text, run);
+        pm.append_stream_output(&id, stream, text, run);
     }
 }
 
@@ -275,5 +269,62 @@ mod tests {
         pm.append_output("a", "stdout", "late".into(), Some(0));
         assert_eq!(pm.get_snapshots().len(), 1);
         assert_eq!(pm.get_logs("b", None)[0].text, "b");
+    }
+
+    #[tokio::test]
+    async fn read_bounded_handles_gbk_mid_char_truncation_and_exact_crlf_boundary() {
+        // 1. GBK Chinese line cut in the middle of a 2-byte character at MAX_LINE_BYTES:
+        //    'a' (1 byte) + 32768 * '中' (0xD6, 0xD0) -> byte index 65535 is dangling lead 0xD6.
+        let mut gbk_raw = Vec::with_capacity(MAX_LINE_BYTES + 16);
+        gbk_raw.push(b'a');
+        for _ in 0..(MAX_LINE_BYTES / 2 + 2) {
+            gbk_raw.extend_from_slice(&[0xD6, 0xD0]); // GBK '中'
+        }
+        gbk_raw.extend_from_slice(b"\r\nnext\n");
+
+        let mut reader = BufReader::new(std::io::Cursor::new(gbk_raw));
+        let mut buf = Vec::new();
+        let line1 = read_bounded(&mut reader, &mut buf).await.unwrap().unwrap();
+        assert!(
+            !line1.contains('\u{FFFD}'),
+            "truncated GBK line must not emit U+FFFD replacement char"
+        );
+        assert!(line1.starts_with("a中中"));
+        assert!(
+            line1.ends_with("…[已截断]") || line1.ends_with("...[truncated]"),
+            "truncated line must include truncation suffix: {line1}"
+        );
+        let line2 = read_bounded(&mut reader, &mut buf).await.unwrap().unwrap();
+        assert_eq!(line2, "next");
+
+        // 2. Exact MAX_LINE_BYTES payload followed immediately by CRLF must NOT be flagged truncated.
+        let mut exact_crlf = vec![b'z'; MAX_LINE_BYTES];
+        exact_crlf.extend_from_slice(b"\r\n");
+        let mut reader2 = BufReader::new(std::io::Cursor::new(exact_crlf));
+        let line_exact = read_bounded(&mut reader2, &mut buf).await.unwrap().unwrap();
+        assert_eq!(line_exact.len(), MAX_LINE_BYTES);
+        assert!(
+            !line_exact.contains("已截断") && !line_exact.contains("truncated"),
+            "exact MAX_LINE_BYTES + CRLF must not falsely truncate"
+        );
+    }
+
+    #[tokio::test]
+    async fn logged_endpoints_are_capped_and_do_not_grow_unbounded() {
+        let pm = ProcessManager::new(500, PathBuf::new());
+        for port in 10000..(10000 + MAX_LOGGED_ENDPOINTS + 40) {
+            pm.append_stream_output(
+                "svc-noisy",
+                "stdout",
+                format!("proxied request to http://127.0.0.1:{port}/health"),
+                None,
+            );
+        }
+        let entries = pm.entries.lock().unwrap();
+        let count = entries["svc-noisy"].logged_endpoints.len();
+        assert_eq!(
+            count, MAX_LOGGED_ENDPOINTS,
+            "logged_endpoints must be capped at MAX_LOGGED_ENDPOINTS"
+        );
     }
 }

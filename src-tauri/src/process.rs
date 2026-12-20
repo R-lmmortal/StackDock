@@ -4,7 +4,7 @@ use std::fs;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -28,6 +28,10 @@ use crate::toolchain::{resolve_build_toolchain, resolve_effective_jdk};
 pub type SharedEmitter = Arc<dyn Fn(&str, Value) + Send + Sync>;
 
 const MAX_LINE_BYTES: usize = 64 * 1024;
+const MAX_LOGGED_ENDPOINTS: usize = 64;
+const ENDPOINT_REFRESH_IDLE: u8 = 0;
+const ENDPOINT_REFRESH_RUNNING: u8 = 1;
+const ENDPOINT_REFRESH_DIRTY: u8 = 2;
 const GRACEFUL_STOP_TIMEOUT_MS: u64 = 3000;
 const LOG_FLUSH_INTERVAL_MS: u64 = 50;
 const PORT_READY_TIMEOUT_SECS: u64 = 60;
@@ -135,6 +139,7 @@ pub struct ProcessManager {
     launch_gate: Mutex<()>,
     next_run_id: AtomicU64,
     flusher_started: AtomicBool,
+    endpoint_refresh_state: AtomicU8,
     paused: AtomicBool,
     default_buffer_lines: Mutex<usize>,
     project_batch_gen: Mutex<HashMap<String, orchestration::ProjectBatch>>,
@@ -153,6 +158,7 @@ impl ProcessManager {
             launch_gate: Mutex::new(()),
             next_run_id: AtomicU64::new(1),
             flusher_started: AtomicBool::new(false),
+            endpoint_refresh_state: AtomicU8::new(ENDPOINT_REFRESH_IDLE),
             paused: AtomicBool::new(false),
             default_buffer_lines: Mutex::new(buffer_lines.clamp(200, 20000)),
             project_batch_gen: Mutex::new(HashMap::new()),

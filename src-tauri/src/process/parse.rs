@@ -2,14 +2,52 @@ use super::*;
 /// Decodes raw process output bytes: strictly tries UTF-8 first, falling back to GBK/CP936
 /// so Chinese Windows tools (`cmd`, `java`, `mvn`, `node`) never emit mojibake or abort streams.
 pub fn decode_output_bytes(bytes: &[u8]) -> String {
-    let trimmed = bytes.strip_suffix(b"\n").unwrap_or(bytes);
-    let trimmed = trimmed.strip_suffix(b"\r").unwrap_or(trimmed);
+    decode_output_bytes_truncated(bytes, false)
+}
 
-    if let Ok(s) = std::str::from_utf8(trimmed) {
-        return s.to_string();
+/// Decodes raw process output bytes, gracefully dropping an incomplete trailing multibyte
+/// character (UTF-8 or GBK/GB18030) when `truncated` indicates the line was cut at a byte cap.
+pub fn decode_output_bytes_truncated(bytes: &[u8], truncated: bool) -> String {
+    let trimmed = if truncated {
+        bytes
+    } else {
+        let no_lf = bytes.strip_suffix(b"\n").unwrap_or(bytes);
+        no_lf.strip_suffix(b"\r").unwrap_or(no_lf)
+    };
+
+    match std::str::from_utf8(trimmed) {
+        Ok(s) => return s.to_string(),
+        Err(err) if truncated && err.error_len().is_none() => {
+            // Valid UTF-8 prefix cut mid-character at MAX_LINE_BYTES.
+            return std::str::from_utf8(&trimmed[..err.valid_up_to()])
+                .unwrap_or_default()
+                .to_string();
+        }
+        Err(_) => {}
     }
-    let (cow, _, _) = encoding_rs::GBK.decode(trimmed);
-    cow.into_owned()
+
+    if !truncated {
+        let (cow, _, _) = encoding_rs::GBK.decode(trimmed);
+        return cow.into_owned();
+    }
+
+    // Use streaming GBK decoder with `last = false` so a trailing incomplete multibyte
+    // sequence cut by the line byte limit is withheld instead of emitting U+FFFD.
+    let mut decoder = encoding_rs::GBK.new_decoder();
+    let mut out = String::with_capacity(trimmed.len().saturating_mul(2).max(16));
+    let mut offset = 0;
+    while offset < trimmed.len() {
+        let (res, read, _) = decoder.decode_to_string(&trimmed[offset..], &mut out, false);
+        offset += read;
+        match res {
+            encoding_rs::CoderResult::InputEmpty => break,
+            encoding_rs::CoderResult::OutputFull => {
+                let remaining = trimmed.len().saturating_sub(offset);
+                out.reserve(remaining.saturating_mul(3).max(64));
+            }
+        }
+    }
+    out
 }
 
 /// Strips ANSI CSI escape sequences for clean log filtering and URL/port matching.

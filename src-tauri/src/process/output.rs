@@ -33,6 +33,32 @@ impl ProcessManager {
         text: String,
         run: Option<u64>,
     ) {
+        if self.append_output_inner(service_id, stream, text, run) {
+            self.refresh_detected_endpoints();
+        }
+    }
+
+    /// Appends a child stdout/stderr log line without blocking the Tokio async reader thread
+    /// on OS port-table scans (`lsof` / IP Helper).
+    pub(super) fn append_stream_output(
+        self: &Arc<Self>,
+        service_id: &str,
+        stream: &str,
+        text: String,
+        run: Option<u64>,
+    ) {
+        if self.append_output_inner(service_id, stream, text, run) {
+            self.schedule_endpoint_refresh();
+        }
+    }
+
+    fn append_output_inner(
+        &self,
+        service_id: &str,
+        stream: &str,
+        text: String,
+        run: Option<u64>,
+    ) -> bool {
         let plain = strip_ansi(&text);
         let level = classify_log_level(stream, &plain);
         let (found_urls, found_ports) = if stream != "system" {
@@ -45,7 +71,7 @@ impl ProcessManager {
         let (updated_snapshot, new_endpoint) = {
             let mut entries = self.entries.lock().unwrap_or_else(|p| p.into_inner());
             if run.is_some_and(|id| entries.get(service_id).map(|e| e.last_run) != Some(id)) {
-                return;
+                return false;
             }
             let entry = entries
                 .entry(service_id.to_string())
@@ -59,6 +85,9 @@ impl ProcessManager {
                 snap_changed = true;
             }
             for port in found_ports {
+                if entry.logged_endpoints.len() >= MAX_LOGGED_ENDPOINTS {
+                    break;
+                }
                 if entry
                     .logged_endpoints
                     .iter()
@@ -87,8 +116,66 @@ impl ProcessManager {
         if let Some(snap) = updated_snapshot {
             self.emit_status(&snap);
         }
-        if new_endpoint {
-            self.refresh_detected_endpoints();
+        new_endpoint
+    }
+
+    fn schedule_endpoint_refresh(self: &Arc<Self>) {
+        loop {
+            match self.endpoint_refresh_state.load(Ordering::Acquire) {
+                ENDPOINT_REFRESH_IDLE => {
+                    if self
+                        .endpoint_refresh_state
+                        .compare_exchange(
+                            ENDPOINT_REFRESH_IDLE,
+                            ENDPOINT_REFRESH_RUNNING,
+                            Ordering::AcqRel,
+                            Ordering::Acquire,
+                        )
+                        .is_ok()
+                    {
+                        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                            let pm = Arc::clone(self);
+                            handle.spawn_blocking(move || loop {
+                                pm.refresh_detected_endpoints();
+                                if pm
+                                    .endpoint_refresh_state
+                                    .compare_exchange(
+                                        ENDPOINT_REFRESH_RUNNING,
+                                        ENDPOINT_REFRESH_IDLE,
+                                        Ordering::AcqRel,
+                                        Ordering::Acquire,
+                                    )
+                                    .is_ok()
+                                {
+                                    break;
+                                }
+                                pm.endpoint_refresh_state
+                                    .store(ENDPOINT_REFRESH_RUNNING, Ordering::Release);
+                            });
+                        } else {
+                            self.endpoint_refresh_state
+                                .store(ENDPOINT_REFRESH_IDLE, Ordering::Release);
+                            self.refresh_detected_endpoints();
+                        }
+                        return;
+                    }
+                }
+                ENDPOINT_REFRESH_RUNNING => {
+                    if self
+                        .endpoint_refresh_state
+                        .compare_exchange(
+                            ENDPOINT_REFRESH_RUNNING,
+                            ENDPOINT_REFRESH_DIRTY,
+                            Ordering::AcqRel,
+                            Ordering::Acquire,
+                        )
+                        .is_ok()
+                    {
+                        return;
+                    }
+                }
+                _ => return,
+            }
         }
     }
 

@@ -294,9 +294,9 @@ impl ProcessManager {
             t.expected_port.is_some() || !s.detected_ports.is_empty() || t.http_path.is_some()
         });
         let listeners = if needs_ports {
-            match crate::ports::listener_pids_by_port() {
-                Ok(map) => map,
-                Err(_) => return Err(String::new()),
+            match tokio::task::spawn_blocking(crate::ports::listener_pids_by_port).await {
+                Ok(Ok(map)) => map,
+                Ok(Err(_)) | Err(_) => return Err(String::new()),
             }
         } else {
             HashMap::new()
