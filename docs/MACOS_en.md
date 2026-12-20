@@ -4,12 +4,12 @@
 
 ## 1. Choose the right download
 
-Open **Apple menu  → About This Mac**. If the chip is an Apple M-series chip and the Mac runs macOS 11 or later, use the disk image below. **There is no Intel Mac installer for v0.2.0.** This release has not been tested on Intel Macs.
+Open **Apple menu  → About This Mac**. If the chip is an Apple M-series chip and the Mac runs macOS 11 or later, use the disk image below. **There is no Intel Mac installer for v0.3.0.** This release has not been tested on Intel Macs.
 
-| Download from [v0.2.0](https://github.com/Venustar-ZL/StackDock/releases/tag/v0.2.0) | Purpose |
+| Download from [v0.3.0](https://github.com/Venustar-ZL/StackDock/releases/tag/v0.3.0) | Purpose |
 | --- | --- |
-| [StackDock_0.2.0_aarch64.dmg](https://github.com/Venustar-ZL/StackDock/releases/download/v0.2.0/StackDock_0.2.0_aarch64.dmg) | Apple Silicon disk image |
-| [SHA256SUMS.txt](https://github.com/Venustar-ZL/StackDock/releases/download/v0.2.0/SHA256SUMS.txt) | Checksums for this release |
+| [StackDock_0.3.0_aarch64.dmg](https://github.com/Venustar-ZL/StackDock/releases/download/v0.3.0/StackDock_0.3.0_aarch64.dmg) | Apple Silicon disk image |
+| [SHA256SUMS.txt](https://github.com/Venustar-ZL/StackDock/releases/download/v0.3.0/SHA256SUMS.txt) | Checksums for this release |
 
 ## 2. Verify the download
 
@@ -17,15 +17,15 @@ Save both files in the same directory. If you used Downloads, run these commands
 
 ```bash
 cd ~/Downloads
-grep -F '  StackDock_0.2.0_aarch64.dmg' SHA256SUMS.txt | shasum -a 256 -c -
+grep -F '  StackDock_0.3.0_aarch64.dmg' SHA256SUMS.txt | shasum -a 256 -c -
 ```
 
-Look for `StackDock_0.2.0_aarch64.dmg: OK`. If there is no output, a file is missing, or the check fails, stop and check the source, version and filenames. A matching checksum only confirms that the file matches the published list.
+Look for `StackDock_0.3.0_aarch64.dmg: OK`. If there is no output, a file is missing, or the check fails, stop and check the source, version and filenames. A matching checksum only confirms that the file matches the published list.
 
 ## 3. Install and open the app
 
 1. Open the DMG. Drag **StackDock** into **Applications**, wait for copying to finish, eject the image and launch StackDock from Applications.
-2. v0.2.0 uses ad hoc signing and has no Apple notarization. If macOS only says it cannot verify the developer or check the app for malware, verify the source and checksum first. Follow [Apple’s instructions](https://support.apple.com/en-us/102445) only if you trust this build and accept the risk.
+2. v0.3.0 uses ad hoc signing and has no Apple notarization. If macOS only says it cannot verify the developer or check the app for malware, verify the source and checksum first. Follow [Apple’s instructions](https://support.apple.com/en-us/102445) only if you trust this build and accept the risk.
 3. After the first attempt, go to **System Settings → Privacy & Security**. Find StackDock in the Security section, click **Open Anyway**, then check the app name before confirming. On older systems, look under **System Preferences → Security & Privacy → General**.
 
 **Stop if macOS reports damage, malware or that the app will harm your computer.** Keep Gatekeeper enabled. On a managed Mac, contact your administrator if necessary.

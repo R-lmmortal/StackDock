@@ -1,6 +1,6 @@
 # 版本记录 · Changelog
 
-## 0.3.0 · 候选版，尚未发布 · Release candidate, unreleased
+## 0.3.0 · 2026-12-20
 
 ### 启动与排错
 
@@ -21,7 +21,7 @@
 
 从 v0.2.0 升级前，请完全退出应用并备份数据目录。备份可能含敏感配置，请妥善保管。分享配置包前仍需检查自定义变量和命令中的敏感信息。
 
-本轮候选包面向 Windows x64 和 Apple Silicon Mac。Windows 程序未签名。macOS 使用 ad hoc 签名，未经 Apple 公证，首次启动可能受 Gatekeeper 限制。
+本版本面向 Windows x64 和 Apple Silicon Mac。Windows 程序未签名。macOS 使用 ad hoc 签名，未经 Apple 公证，首次启动可能受 Gatekeeper 限制。
 
 ### English
 
@@ -44,7 +44,7 @@
 
 Before upgrading from v0.2.0, quit StackDock completely and back up the data directory. Protect the backup as it may contain sensitive settings. Review custom variables and commands before sharing a bundle.
 
-The candidate builds target Windows x64 and Apple Silicon Macs. Windows builds are unsigned. The macOS build uses ad hoc signing without Apple notarization. Gatekeeper may block the first launch.
+This release targets Windows x64 and Apple Silicon Macs. Windows builds are unsigned. The macOS build uses ad hoc signing without Apple notarization. Gatekeeper may block the first launch.
 
 ## 0.2.0 · 2026-12-19
 

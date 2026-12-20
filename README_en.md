@@ -85,8 +85,6 @@ This v0.2.0 session on Apple Silicon runs two Node.js services, one Python servi
 
 ## Key Features
 
-> The source tree contains the v0.3.0 release candidate. Downloads below still point to the v0.2.0 stable release. See the [changelog](CHANGELOG.md) for Preflight, recurring health checks and other changes.
-
 ### 1. Full-Stack Project Discovery & Multi-Module Hosting
 - **Java Multi-Module**: First-class support for **Maven multi-module** (`-pl <module>` / `mvnw.cmd` / `./mvnw`), **Gradle multi-project** (`:<module>:bootRun` / `gradlew.bat` / `./gradlew`), and executable JARs. Automatically extracts `spring.application.name`, main entry classes, COLA / DDD layers, and filters out non-runnable library modules.
 - **Node.js Frontends**: Detects `pnpm` / `yarn` / `npm` / `bun` dev scripts and expected ports automatically.
@@ -115,21 +113,21 @@ This v0.2.0 session on Apple Silicon runs two Node.js services, one Python servi
 
 ## Download & Install
 
-Download the app and checksums from the same [GitHub release](https://github.com/Venustar-ZL/StackDock/releases). For the v0.2.0 files below, use [SHA256SUMS.txt](https://github.com/Venustar-ZL/StackDock/releases/download/v0.2.0/SHA256SUMS.txt).
+Download the app and checksums from the same [GitHub release](https://github.com/Venustar-ZL/StackDock/releases). For the v0.3.0 files below, use [SHA256SUMS.txt](https://github.com/Venustar-ZL/StackDock/releases/download/v0.3.0/SHA256SUMS.txt).
 
 | Platform | File | Installation |
 | --- | --- | --- |
-| macOS 11+ · Apple Silicon | [StackDock_0.2.0_aarch64.dmg](https://github.com/Venustar-ZL/StackDock/releases/download/v0.2.0/StackDock_0.2.0_aarch64.dmg) | [Verify the download](docs/MACOS_en.md), open the image and drag StackDock into Applications |
-| Windows 10/11 x64 · Portable | [stackdock.exe](https://github.com/Venustar-ZL/StackDock/releases/download/v0.2.0/stackdock.exe) | Double-click to launch |
-| Windows 10/11 x64 · Installer | [StackDock_0.2.0_x64-setup.exe](https://github.com/Venustar-ZL/StackDock/releases/download/v0.2.0/StackDock_0.2.0_x64-setup.exe) | Follow the English or Simplified Chinese installation wizard |
+| macOS 11+ · Apple Silicon | [StackDock_0.3.0_aarch64.dmg](https://github.com/Venustar-ZL/StackDock/releases/download/v0.3.0/StackDock_0.3.0_aarch64.dmg) | [Verify the download](docs/MACOS_en.md), open the image and drag StackDock into Applications |
+| Windows 10/11 x64 · Portable | [stackdock.exe](https://github.com/Venustar-ZL/StackDock/releases/download/v0.3.0/stackdock.exe) | Double-click to launch |
+| Windows 10/11 x64 · Installer | [StackDock_0.3.0_x64-setup.exe](https://github.com/Venustar-ZL/StackDock/releases/download/v0.3.0/StackDock_0.3.0_x64-setup.exe) | Follow the English or Simplified Chinese installation wizard |
 
-The **macOS** build of StackDock v0.2.0 is available for Apple Silicon only. It uses ad hoc signing and has no Apple notarization. Gatekeeper may block the [first launch](docs/MACOS_en.md).
+The **macOS** build of StackDock v0.3.0 is available for Apple Silicon only. It uses ad hoc signing and has no Apple notarization. Gatekeeper may block the [first launch](docs/MACOS_en.md).
 
 **Windows** requires the [WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution). Both Windows builds are unsigned and may trigger SmartScreen. Run the matching PowerShell command and compare the output with the same release's checksum list. Stop if the source is uncertain or the hash differs.
 
 ```powershell
 Get-FileHash .\stackdock.exe -Algorithm SHA256
-Get-FileHash .\StackDock_0.2.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\StackDock_0.3.0_x64-setup.exe -Algorithm SHA256
 ```
 
 ## First run
@@ -145,7 +143,7 @@ Get-FileHash .\StackDock_0.2.0_x64-setup.exe -Algorithm SHA256
 
 ## Platform Support & Scope
 
-- v0.2.0 ships Windows x64 builds for Windows 10/11 and a macOS build for Apple Silicon. The macOS deployment target is 11.0. See the [test environment](docs/PERFORMANCE.md).
+- v0.3.0 ships Windows x64 builds for Windows 10/11 and a macOS build for Apple Silicon. The macOS deployment target is 11.0. See the [test environment](docs/PERFORMANCE.md).
 - Intel Macs and Linux remain unverified and have no installers in this release. Share feedback in [#1](https://github.com/Venustar-ZL/StackDock/issues/1).
 - **Explicit Non-Goals**: StackDock is not a code editor, Git client, JVM debugger, or container/Kubernetes orchestrator, and never writes config files into user repos.
 - **Known Limitations**:
