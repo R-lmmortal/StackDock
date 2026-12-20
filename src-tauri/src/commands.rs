@@ -1105,18 +1105,51 @@ pub fn save_secret(
     } else {
         input.label.trim().to_string()
     };
-    let backend = state.secrets.set(&key, &input.value)?;
-    let meta = state.db.upsert_secret_meta(&key, &label, backend)?;
+    let meta = persist_secret(
+        &state.db,
+        state.secrets.as_ref(),
+        &key,
+        &label,
+        &input.value,
+    )?;
     state.db.record_activity(
         "info",
         "vault",
         &crate::tf!(
-            "已写入凭据（{backend}）：{key}",
-            "Saved secret ({backend}): {key}"
+            "已写入凭据（{}）：{key}",
+            "Saved secret ({}): {key}",
+            meta.backend
         ),
     );
     state.emit("state-changed", json!({ "kind": "secrets" }));
     Ok(meta)
+}
+
+/// Writes the secret first, then SQLite metadata. If metadata persistence fails,
+/// restore the previous vault value or delete only a newly created entry.
+pub(crate) fn persist_secret(
+    db: &crate::db::Database,
+    secrets: &dyn crate::secrets::SecretStore,
+    key: &str,
+    label: &str,
+    value: &str,
+) -> AppResult<SecretEntryMeta> {
+    let previous = secrets.get(key);
+    let backend = secrets.set(key, value)?;
+    match db.upsert_secret_meta(key, label, backend) {
+        Ok(meta) => Ok(meta),
+        Err(err) => {
+            match previous {
+                Some(old) => {
+                    let _ = secrets.set(key, &old);
+                }
+                None => {
+                    let _ = secrets.delete(key);
+                }
+            }
+            Err(err)
+        }
+    }
 }
 
 #[tauri::command]
@@ -1145,7 +1178,9 @@ pub fn delete_secret(state: State<'_, Arc<AppState>>, key: String) -> AppResult<
 
 #[cfg(test)]
 mod tests {
-    use super::{validate_font_name, validate_font_size, UI_FONT_SIZES};
+    use super::{persist_secret, validate_font_name, validate_font_size, UI_FONT_SIZES};
+    use crate::db::Database;
+    use crate::secrets::{InMemorySecretStore, SecretStore};
 
     #[test]
     fn font_settings_reject_css_breakouts_and_out_of_range_sizes() {
@@ -1158,5 +1193,38 @@ mod tests {
         assert!(validate_font_size("界面字号", 14, UI_FONT_SIZES).is_ok());
         assert!(validate_font_size("界面字号", 11, UI_FONT_SIZES).is_err());
         assert!(validate_font_size("界面字号", 17, UI_FONT_SIZES).is_err());
+    }
+
+    #[test]
+    fn persist_secret_rolls_back_vault_when_metadata_write_fails() {
+        let db = Database::open_in_memory().unwrap();
+        let secrets = InMemorySecretStore::new();
+
+        persist_secret(&db, &secrets, "api_key", "API", "first-value").unwrap();
+        assert_eq!(secrets.get("api_key").as_deref(), Some("first-value"));
+        assert_eq!(db.list_secret_metas().unwrap().len(), 1);
+
+        db.execute_batch_for_test("DROP TABLE secret_entries;");
+
+        let create_err = persist_secret(&db, &secrets, "new_key", "New", "created-value");
+        assert!(create_err.is_err());
+        assert_eq!(
+            secrets.get("new_key"),
+            None,
+            "a newly written secret must be removed when metadata persistence fails"
+        );
+        assert_eq!(
+            secrets.get("api_key").as_deref(),
+            Some("first-value"),
+            "rollback of a new key must not delete a different existing secret"
+        );
+
+        let update_err = persist_secret(&db, &secrets, "api_key", "API", "second-value");
+        assert!(update_err.is_err());
+        assert_eq!(
+            secrets.get("api_key").as_deref(),
+            Some("first-value"),
+            "updating an existing secret must restore the previous vault value"
+        );
     }
 }

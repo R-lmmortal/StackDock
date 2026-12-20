@@ -1495,6 +1495,13 @@ impl Database {
         Ok(())
     }
 
+    #[cfg(test)]
+    pub(crate) fn execute_batch_for_test(&self, sql: &str) {
+        self.lock_conn()
+            .execute_batch(sql)
+            .expect("test SQL should succeed");
+    }
+
     // -------------------------------------------------------------------------
     // Summary counts
     // -------------------------------------------------------------------------
