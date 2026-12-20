@@ -111,6 +111,26 @@ fn insert_env(env_map: &mut BTreeMap<String, String>, key: impl Into<String>, va
     insert_env_case_aware(env_map, key, value, cfg!(windows));
 }
 
+/// cmd.exe `/C` expands `%VAR%` even inside double quotes, and command-line mode does
+/// not treat `%%` as an escape. Injected values therefore go through the child
+/// environment: cmd substitutes `%NAME%` once and does not re-expand `%` inside the value.
+pub(super) fn append_injected_shell_value(
+    command_line: &mut String,
+    env_map: &mut BTreeMap<String, String>,
+    windows: bool,
+    env_key: &str,
+    env_value: impl Into<String>,
+    unix_fragment: &str,
+    windows_fragment: &str,
+) {
+    if windows {
+        insert_env_case_aware(env_map, env_key, env_value.into(), true);
+        command_line.push_str(windows_fragment);
+    } else {
+        command_line.push_str(unix_fragment);
+    }
+}
+
 pub(super) fn join_paths_resilient(paths: &[PathBuf]) -> Option<String> {
     if let Ok(joined) = env::join_paths(paths) {
         return Some(joined.to_string_lossy().into_owned());
@@ -339,13 +359,27 @@ pub fn prepare_service_launch(
                         && !command_line.contains("spring-boot.run.jvmArguments")
                     {
                         let escaped = escape_double_quoted_arg(&jvm_args);
-                        command_line
-                            .push_str(&format!(" \"-Dspring-boot.run.jvmArguments={escaped}\""));
+                        append_injected_shell_value(
+                            &mut command_line,
+                            &mut env_map,
+                            cfg!(windows),
+                            "STACKDOCK_JVM_ARGUMENTS",
+                            escaped.clone(),
+                            &format!(" \"-Dspring-boot.run.jvmArguments={escaped}\""),
+                            " \"-Dspring-boot.run.jvmArguments=%STACKDOCK_JVM_ARGUMENTS%\"",
+                        );
                     }
                     if !profile.is_empty() && !command_line.contains("spring-boot.run.profiles") {
                         let escaped = escape_double_quoted_arg(profile);
-                        command_line
-                            .push_str(&format!(" \"-Dspring-boot.run.profiles={escaped}\""));
+                        append_injected_shell_value(
+                            &mut command_line,
+                            &mut env_map,
+                            cfg!(windows),
+                            "STACKDOCK_SPRING_PROFILES",
+                            escaped.clone(),
+                            &format!(" \"-Dspring-boot.run.profiles={escaped}\""),
+                            " \"-Dspring-boot.run.profiles=%STACKDOCK_SPRING_PROFILES%\"",
+                        );
                     }
                 } else if !jvm_args.is_empty() {
                     let cur = env_map
@@ -406,8 +440,15 @@ pub fn prepare_service_launch(
                     && !command_line.contains("spring.profiles.active")
                 {
                     let escaped = escape_double_quoted_arg(profile);
-                    command_line
-                        .push_str(&format!(" --args=\"--spring.profiles.active={escaped}\""));
+                    append_injected_shell_value(
+                        &mut command_line,
+                        &mut env_map,
+                        cfg!(windows),
+                        "STACKDOCK_SPRING_PROFILES",
+                        escaped.clone(),
+                        &format!(" --args=\"--spring.profiles.active={escaped}\""),
+                        " --args=\"--spring.profiles.active=%STACKDOCK_SPRING_PROFILES%\"",
+                    );
                 }
                 // A shared daemon, possibly started by an IDE, would fork the application outside this
                 // service's process tree: not stopped, measured or recognized as ours.
@@ -419,7 +460,15 @@ pub fn prepare_service_launch(
                 if exports_launch || (runs_app && !app_args.is_empty()) {
                     let script = ensure_gradle_init_script(support_dir)?;
                     let escaped_script = escape_double_quoted_arg(&script.to_string_lossy());
-                    command_line.push_str(&format!(" --init-script \"{escaped_script}\""));
+                    append_injected_shell_value(
+                        &mut command_line,
+                        &mut env_map,
+                        cfg!(windows),
+                        "STACKDOCK_GRADLE_INIT_SCRIPT",
+                        escaped_script.clone(),
+                        &format!(" --init-script \"{escaped_script}\""),
+                        " --init-script \"%STACKDOCK_GRADLE_INIT_SCRIPT%\"",
+                    );
                 }
                 if runs_app && !app_args.is_empty() {
                     insert_env(&mut env_map, "STACKDOCK_APP_JVM_ARGS", app_args.join("\n"));
@@ -447,34 +496,47 @@ pub fn prepare_service_launch(
                 let has_jar_flag = command_line.find(" -jar ");
                 let mut extra = Vec::new();
                 if !jvm_args.is_empty() {
-                    extra.push(jvm_args);
+                    if cfg!(windows) && has_jar_flag.is_some() {
+                        insert_env(&mut env_map, "STACKDOCK_JAR_JVM_ARGS", jvm_args.clone());
+                        extra.push("%STACKDOCK_JAR_JVM_ARGS%".into());
+                    } else {
+                        extra.push(jvm_args);
+                    }
                 }
                 if !profile.is_empty() && !command_line.contains("spring.profiles.active") {
-                    let needs_quote = profile.chars().any(|c| {
-                        c.is_whitespace()
-                            || matches!(
-                                c,
-                                '"' | '\''
-                                    | '$'
-                                    | '`'
-                                    | '&'
-                                    | '|'
-                                    | ';'
-                                    | '('
-                                    | ')'
-                                    | '<'
-                                    | '>'
-                                    | ','
-                                    | '%'
-                                    | '^'
-                                    | '!'
-                            )
-                    });
-                    if needs_quote {
+                    if cfg!(windows) && has_jar_flag.is_some() {
                         let escaped = escape_double_quoted_arg(profile);
-                        extra.push(format!("\"-Dspring.profiles.active={escaped}\""));
+                        insert_env(&mut env_map, "STACKDOCK_SPRING_PROFILES", escaped);
+                        extra.push(
+                            "\"-Dspring.profiles.active=%STACKDOCK_SPRING_PROFILES%\"".into(),
+                        );
                     } else {
-                        extra.push(format!("-Dspring.profiles.active={profile}"));
+                        let needs_quote = profile.chars().any(|c| {
+                            c.is_whitespace()
+                                || matches!(
+                                    c,
+                                    '"' | '\''
+                                        | '$'
+                                        | '`'
+                                        | '&'
+                                        | '|'
+                                        | ';'
+                                        | '('
+                                        | ')'
+                                        | '<'
+                                        | '>'
+                                        | ','
+                                        | '%'
+                                        | '^'
+                                        | '!'
+                                )
+                        });
+                        if needs_quote {
+                            let escaped = escape_double_quoted_arg(profile);
+                            extra.push(format!("\"-Dspring.profiles.active={escaped}\""));
+                        } else {
+                            extra.push(format!("-Dspring.profiles.active={profile}"));
+                        }
                     }
                 }
                 if !extra.is_empty() {

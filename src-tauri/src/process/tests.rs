@@ -100,7 +100,15 @@ fn gradle_run_passes_jvm_args_to_application_process() {
     let (command, env) = prepare(None);
     let script = tmp.path().join("gradle-run.init.gradle");
     assert!(script.is_file());
-    assert!(command.contains(&format!("--init-script \"{}\"", script.display())));
+    if cfg!(windows) {
+        assert!(command.contains("--init-script \"%STACKDOCK_GRADLE_INIT_SCRIPT%\""));
+        assert_eq!(
+            env["STACKDOCK_GRADLE_INIT_SCRIPT"],
+            escape_windows_double_quoted(&script.to_string_lossy())
+        );
+    } else {
+        assert!(command.contains(&format!("--init-script \"{}\"", script.display())));
+    }
     assert_eq!(
         env["STACKDOCK_APP_JVM_ARGS"],
         "-Dfile.encoding=UTF-8\n-Xmx512m\n-Ddemo=a b"
@@ -443,12 +451,29 @@ fn prepare_launch_assembles_maven_jar_jdk_secrets_and_handles_malformed_env() {
         Some("{{secret:NONE}}")
     );
     assert_eq!(env.get("PORT_NUM").map(String::as_str), Some("8080"));
-    assert!(launch
-        .command_line
-        .contains("\"-Dspring-boot.run.jvmArguments=-Dfile.encoding=UTF-8 -Xmx512m\""));
-    assert!(launch
-        .command_line
-        .contains("-Dspring-boot.run.profiles=dev"));
+    if cfg!(windows) {
+        assert!(launch
+            .command_line
+            .contains("\"-Dspring-boot.run.jvmArguments=%STACKDOCK_JVM_ARGUMENTS%\""));
+        assert_eq!(
+            env.get("STACKDOCK_JVM_ARGUMENTS").map(String::as_str),
+            Some("-Dfile.encoding=UTF-8 -Xmx512m")
+        );
+        assert!(launch
+            .command_line
+            .contains("-Dspring-boot.run.profiles=%STACKDOCK_SPRING_PROFILES%"));
+        assert_eq!(
+            env.get("STACKDOCK_SPRING_PROFILES").map(String::as_str),
+            Some("dev")
+        );
+    } else {
+        assert!(launch
+            .command_line
+            .contains("\"-Dspring-boot.run.jvmArguments=-Dfile.encoding=UTF-8 -Xmx512m\""));
+        assert!(launch
+            .command_line
+            .contains("-Dspring-boot.run.profiles=dev"));
+    }
     assert!(env["PATH"].starts_with(&jdk_home.join("bin").to_string_lossy().to_string()));
 
     // Prebuild must not duplicate -Dfile.encoding=UTF-8 in MAVEN_OPTS
@@ -482,9 +507,24 @@ fn prepare_launch_assembles_maven_jar_jdk_secrets_and_handles_malformed_env() {
     svc.env_json = "{corrupt".into();
     let jar_launch =
         prepare_service_launch(&svc, None, &toolchains, &secrets, true, None, tmp.path()).unwrap();
-    assert!(jar_launch.command_line.contains(
-        "-Dfile.encoding=UTF-8 -Xmx512m -Dspring.profiles.active=dev -jar \"my app 1.0.jar\""
-    ));
+    if cfg!(windows) {
+        let jar_env: HashMap<String, String> = jar_launch.env_overrides.iter().cloned().collect();
+        assert!(jar_launch
+            .command_line
+            .contains("%STACKDOCK_JAR_JVM_ARGS% \"-Dspring.profiles.active=%STACKDOCK_SPRING_PROFILES%\" -jar \"my app 1.0.jar\""));
+        assert_eq!(
+            jar_env.get("STACKDOCK_JAR_JVM_ARGS").map(String::as_str),
+            Some("-Dfile.encoding=UTF-8 -Xmx512m")
+        );
+        assert_eq!(
+            jar_env.get("STACKDOCK_SPRING_PROFILES").map(String::as_str),
+            Some("dev")
+        );
+    } else {
+        assert!(jar_launch.command_line.contains(
+            "-Dfile.encoding=UTF-8 -Xmx512m -Dspring.profiles.active=dev -jar \"my app 1.0.jar\""
+        ));
+    }
 
     let past = SystemTime::now() - Duration::from_secs(10);
     fs::write(tmp.path().join("my app 1.0.jar"), b"jar").unwrap();
@@ -576,18 +616,46 @@ fn prepare_launch_escapes_shell_args_normalizes_homes_and_preserves_valid_path_e
         mvn_env.get("MAVEN_HOME").map(String::as_str),
         Some(mvn_home.to_string_lossy().as_ref())
     );
-    assert!(
-        mvn_launch
-            .command_line
-            .contains("\"-Dspring-boot.run.profiles=dev,local\""),
-        "multi-profile must be quoted to survive Windows cmd.exe comma splitting: {}",
-        mvn_launch.command_line
-    );
-    assert!(
-        mvn_launch.command_line.contains(r#"\"my dir\""#),
-        "embedded quotes in jvmArguments must be escaped: {}",
-        mvn_launch.command_line
-    );
+    if cfg!(windows) {
+        assert!(
+            mvn_launch
+                .command_line
+                .contains("\"-Dspring-boot.run.profiles=%STACKDOCK_SPRING_PROFILES%\""),
+            "Windows profiles must be passed through the environment: {}",
+            mvn_launch.command_line
+        );
+        assert_eq!(
+            mvn_env.get("STACKDOCK_SPRING_PROFILES").map(String::as_str),
+            Some("dev,local")
+        );
+        assert!(
+            mvn_launch
+                .command_line
+                .contains("\"-Dspring-boot.run.jvmArguments=%STACKDOCK_JVM_ARGUMENTS%\""),
+            "Windows JVM args must be passed through the environment: {}",
+            mvn_launch.command_line
+        );
+        assert!(
+            mvn_env
+                .get("STACKDOCK_JVM_ARGUMENTS")
+                .is_some_and(|v| v.contains(r#"\"my dir\""#)),
+            "embedded quotes in jvmArguments must stay escaped in the env value: {:?}",
+            mvn_env.get("STACKDOCK_JVM_ARGUMENTS")
+        );
+    } else {
+        assert!(
+            mvn_launch
+                .command_line
+                .contains("\"-Dspring-boot.run.profiles=dev,local\""),
+            "multi-profile must be quoted to survive Windows cmd.exe comma splitting: {}",
+            mvn_launch.command_line
+        );
+        assert!(
+            mvn_launch.command_line.contains(r#"\"my dir\""#),
+            "embedded quotes in jvmArguments must be escaped: {}",
+            mvn_launch.command_line
+        );
+    }
     #[cfg(not(windows))]
     assert!(
         mvn_launch.command_line.contains(r"\$HOME"),
@@ -615,9 +683,33 @@ fn prepare_launch_escapes_shell_args_normalizes_homes_and_preserves_valid_path_e
         "Gradle --init-script path must escape POSIX $: {}",
         gradle_launch.command_line
     );
-    assert!(gradle_launch
-        .command_line
-        .contains("--args=\"--spring.profiles.active=dev,local\""));
+    if cfg!(windows) {
+        let gradle_env: HashMap<String, String> =
+            gradle_launch.env_overrides.iter().cloned().collect();
+        assert!(gradle_launch
+            .command_line
+            .contains("--init-script \"%STACKDOCK_GRADLE_INIT_SCRIPT%\""));
+        assert!(gradle_launch
+            .command_line
+            .contains("--args=\"--spring.profiles.active=%STACKDOCK_SPRING_PROFILES%\""));
+        assert_eq!(
+            gradle_env
+                .get("STACKDOCK_SPRING_PROFILES")
+                .map(String::as_str),
+            Some("dev,local")
+        );
+        assert!(
+            gradle_env
+                .get("STACKDOCK_GRADLE_INIT_SCRIPT")
+                .is_some_and(|p| p.contains("support $HOME dir")),
+            "init-script path with spaces must be stored verbatim in the environment: {:?}",
+            gradle_env.get("STACKDOCK_GRADLE_INIT_SCRIPT")
+        );
+    } else {
+        assert!(gradle_launch
+            .command_line
+            .contains("--args=\"--spring.profiles.active=dev,local\""));
+    }
 
     // 3. java_jar: multi-profile (`dev,local`) is quoted when spliced before `-jar`.
     svc.kind = "java_jar".into();
@@ -626,13 +718,28 @@ fn prepare_launch_escapes_shell_args_normalizes_homes_and_preserves_valid_path_e
     let jar_launch =
         prepare_service_launch(&svc, None, &toolchains, &secrets, true, None, &support_dir)
             .unwrap();
-    assert!(
-        jar_launch
-            .command_line
-            .contains("\"-Dspring.profiles.active=dev,local\" -jar app.jar"),
-        "java_jar multi-profile must be quoted: {}",
-        jar_launch.command_line
-    );
+    if cfg!(windows) {
+        let jar_env: HashMap<String, String> = jar_launch.env_overrides.iter().cloned().collect();
+        assert!(
+            jar_launch
+                .command_line
+                .contains("\"-Dspring.profiles.active=%STACKDOCK_SPRING_PROFILES%\" -jar app.jar"),
+            "java_jar multi-profile must be quoted: {}",
+            jar_launch.command_line
+        );
+        assert_eq!(
+            jar_env.get("STACKDOCK_SPRING_PROFILES").map(String::as_str),
+            Some("dev,local")
+        );
+    } else {
+        assert!(
+            jar_launch
+                .command_line
+                .contains("\"-Dspring.profiles.active=dev,local\" -jar app.jar"),
+            "java_jar multi-profile must be quoted: {}",
+            jar_launch.command_line
+        );
+    }
 
     // 4. Registered Python venv toolchain sets VIRTUAL_ENV when no local .venv exists.
     svc.kind = "python".into();
@@ -678,6 +785,130 @@ fn prepare_launch_escapes_shell_args_normalizes_homes_and_preserves_valid_path_e
         case_env.get("java_home").map(String::as_str),
         Some("/jdk21")
     );
+}
+
+#[test]
+fn windows_cmd_injected_percent_values_are_passed_through_environment() {
+    // cmd.exe /C expands %VAR% even inside quotes; %% is not an escape in command-line mode.
+    let mut command_line = "mvn spring-boot:run".to_string();
+    let mut env_map = std::collections::BTreeMap::new();
+    append_injected_shell_value(
+        &mut command_line,
+        &mut env_map,
+        true,
+        "STACKDOCK_JVM_ARGUMENTS",
+        r#"-Dapp.dir=C:\opt\%PATH%\app -Dtoken=p%TEMP%ss"#,
+        " unix-unused",
+        " \"-Dspring-boot.run.jvmArguments=%STACKDOCK_JVM_ARGUMENTS%\"",
+    );
+    assert_eq!(
+        command_line,
+        "mvn spring-boot:run \"-Dspring-boot.run.jvmArguments=%STACKDOCK_JVM_ARGUMENTS%\""
+    );
+    assert!(
+        !command_line.contains("%PATH%") && !command_line.contains("%TEMP%"),
+        "literal %VAR% from jvm_args must not appear on the cmd.exe command line: {command_line}"
+    );
+    assert_eq!(
+        env_map.get("STACKDOCK_JVM_ARGUMENTS").map(String::as_str),
+        Some(r#"-Dapp.dir=C:\opt\%PATH%\app -Dtoken=p%TEMP%ss"#)
+    );
+
+    let mut unix_command = "mvn spring-boot:run".to_string();
+    let mut unix_env = std::collections::BTreeMap::new();
+    append_injected_shell_value(
+        &mut unix_command,
+        &mut unix_env,
+        false,
+        "STACKDOCK_JVM_ARGUMENTS",
+        "-Dtoken=p%TEMP%ss",
+        " \"-Dspring-boot.run.jvmArguments=-Dtoken=p%TEMP%ss\"",
+        " windows-unused",
+    );
+    assert!(unix_command.contains("%TEMP%"));
+    assert!(!unix_env.contains_key("STACKDOCK_JVM_ARGUMENTS"));
+
+    let tmp = tempfile::tempdir().unwrap();
+    let support_dir = tmp.path().join("support %PATH% dir");
+    fs::create_dir_all(&support_dir).unwrap();
+    let secrets = InMemorySecretStore::new();
+    let mut svc = Service {
+        id: "svc-pct".into(),
+        project_id: "p1".into(),
+        name: "api".into(),
+        kind: "java_maven".into(),
+        root_dir: tmp.path().to_string_lossy().into_owned(),
+        working_dir: tmp.path().to_string_lossy().into_owned(),
+        module_name: String::new(),
+        command: "mvn spring-boot:run".into(),
+        pre_command: String::new(),
+        jdk_id: None,
+        jvm_args: "-Dtoken=p%TEMP%ss -Dapp.home=%PATH%".into(),
+        spring_profile: "dev%OS%".into(),
+        env_json: r#"{"DB_PASS":"s3%TEMP%cret"}"#.into(),
+        expected_port: None,
+        auto_start_order: 0,
+        auto_build_before_start: false,
+        sort_order: 0,
+        created_at: String::new(),
+        updated_at: String::new(),
+    };
+    let mvn_launch =
+        prepare_service_launch(&svc, None, &[], &secrets, false, None, &support_dir).unwrap();
+    let mvn_env: HashMap<String, String> = mvn_launch.env_overrides.into_iter().collect();
+    assert_eq!(
+        mvn_env.get("DB_PASS").map(String::as_str),
+        Some("s3%TEMP%cret")
+    );
+    if cfg!(windows) {
+        assert!(
+            !mvn_launch.command_line.contains("%TEMP%")
+                && !mvn_launch.command_line.contains("%PATH%")
+                && !mvn_launch.command_line.contains("%OS%"),
+            "Windows command line must not embed expandable %VAR% values: {}",
+            mvn_launch.command_line
+        );
+        assert_eq!(
+            mvn_env.get("STACKDOCK_JVM_ARGUMENTS").map(String::as_str),
+            Some("-Dtoken=p%TEMP%ss -Dapp.home=%PATH%")
+        );
+        assert_eq!(
+            mvn_env.get("STACKDOCK_SPRING_PROFILES").map(String::as_str),
+            Some("dev%OS%")
+        );
+    } else {
+        assert!(mvn_launch.command_line.contains("%TEMP%"));
+        assert!(mvn_launch.command_line.contains("%PATH%"));
+    }
+
+    svc.kind = "java_gradle".into();
+    svc.command = "gradlew.bat bootRun".into();
+    let gradle_launch =
+        prepare_service_launch(&svc, None, &[], &secrets, false, None, &support_dir).unwrap();
+    let gradle_env: HashMap<String, String> = gradle_launch.env_overrides.into_iter().collect();
+    if cfg!(windows) {
+        assert!(
+            !gradle_launch.command_line.contains("support %PATH% dir"),
+            "support_dir with %VAR% must not be expanded by cmd.exe: {}",
+            gradle_launch.command_line
+        );
+        assert!(gradle_launch
+            .command_line
+            .contains("--init-script \"%STACKDOCK_GRADLE_INIT_SCRIPT%\""));
+        assert!(
+            gradle_env
+                .get("STACKDOCK_GRADLE_INIT_SCRIPT")
+                .is_some_and(|p| p.contains("support %PATH% dir")),
+            "init-script path must keep literal %PATH%: {:?}",
+            gradle_env.get("STACKDOCK_GRADLE_INIT_SCRIPT")
+        );
+        assert_eq!(
+            gradle_env.get("STACKDOCK_APP_JVM_ARGS").map(String::as_str),
+            Some("-Dtoken=p%TEMP%ss\n-Dapp.home=%PATH%")
+        );
+    } else {
+        assert!(gradle_launch.command_line.contains("support %PATH% dir"));
+    }
 }
 
 mod graceful;
