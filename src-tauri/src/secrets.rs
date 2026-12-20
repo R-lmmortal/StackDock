@@ -220,7 +220,10 @@ impl SecretStore for KeyringSecretStore {
                 }
             }
         }
-        let _g = self.vault_lock.lock().ok()?;
+        let _g = self
+            .vault_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         match self.load_vault() {
             Ok(map) => map.get(key).cloned(),
             Err(err) => {
@@ -235,12 +238,14 @@ impl SecretStore for KeyringSecretStore {
             match keyring::Entry::new(KEYRING_SERVICE, key) {
                 Ok(entry) => match entry.set_password(value) {
                     Ok(()) => {
-                        if let Ok(_g) = self.vault_lock.lock() {
-                            if self.vault_path().exists() {
-                                if let Ok(mut map) = self.load_vault() {
-                                    if map.remove(key).is_some() {
-                                        let _ = self.save_vault(&map);
-                                    }
+                        let _g = self
+                            .vault_lock
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner());
+                        if self.vault_path().exists() {
+                            if let Ok(mut map) = self.load_vault() {
+                                if map.remove(key).is_some() {
+                                    let _ = self.save_vault(&map);
                                 }
                             }
                         }
@@ -261,7 +266,7 @@ impl SecretStore for KeyringSecretStore {
         let _g = self
             .vault_lock
             .lock()
-            .map_err(|_| AppError::Internal("凭据库锁异常".into()))?;
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut map = self.load_vault()?;
         map.insert(key.to_string(), value.to_string());
         self.save_vault(&map)?;
@@ -279,7 +284,7 @@ impl SecretStore for KeyringSecretStore {
         let _g = self
             .vault_lock
             .lock()
-            .map_err(|_| AppError::Internal("凭据库锁异常".into()))?;
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         if self.vault_path().exists() {
             let mut map = self.load_vault()?;
             if map.remove(key).is_some() {
@@ -304,14 +309,18 @@ impl InMemorySecretStore {
 
 impl SecretStore for InMemorySecretStore {
     fn get(&self, key: &str) -> Option<String> {
-        self.map.lock().ok()?.get(key).cloned()
+        self.map
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(key)
+            .cloned()
     }
 
     fn set(&self, key: &str, value: &str) -> AppResult<&'static str> {
         let mut m = self
             .map
             .lock()
-            .map_err(|_| AppError::Internal("内存凭据锁异常".into()))?;
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         m.insert(key.to_string(), value.to_string());
         Ok(BACKEND_MEMORY)
     }
@@ -320,8 +329,32 @@ impl SecretStore for InMemorySecretStore {
         let mut m = self
             .map
             .lock()
-            .map_err(|_| AppError::Internal("内存凭据锁异常".into()))?;
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         m.remove(key);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn in_memory_secret_store_recovers_after_mutex_poison() {
+        let store = std::sync::Arc::new(InMemorySecretStore::new());
+        store.set("API_KEY", "before").unwrap();
+
+        let store_clone = store.clone();
+        let _ = std::thread::spawn(move || {
+            let _guard = store_clone.map.lock().unwrap();
+            panic!("simulated thread panic while holding secret lock");
+        })
+        .join();
+
+        assert_eq!(store.get("API_KEY").as_deref(), Some("before"));
+        store.set("API_KEY", "after").unwrap();
+        assert_eq!(store.get("API_KEY").as_deref(), Some("after"));
+        store.delete("API_KEY").unwrap();
+        assert_eq!(store.get("API_KEY"), None);
     }
 }

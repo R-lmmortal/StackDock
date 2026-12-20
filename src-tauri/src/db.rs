@@ -1,10 +1,10 @@
 use std::fs;
 use std::ops::RangeInclusive;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
 use chrono::Utc;
-use rusqlite::{params, Connection, OptionalExtension, Row};
+use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
@@ -161,11 +161,115 @@ pub struct Database {
     conn: Mutex<Connection>,
 }
 
+enum OpenFailure {
+    Corrupt(String),
+    Other(AppError),
+}
+
+fn is_sqlite_corruption_error(err: &rusqlite::Error) -> bool {
+    matches!(
+        err.sqlite_error_code(),
+        Some(rusqlite::ErrorCode::DatabaseCorrupt | rusqlite::ErrorCode::NotADatabase)
+    )
+}
+
+fn map_sqlite_open_err(err: rusqlite::Error) -> OpenFailure {
+    if is_sqlite_corruption_error(&err) {
+        OpenFailure::Corrupt(err.to_string())
+    } else {
+        OpenFailure::Other(AppError::Db(err))
+    }
+}
+
+fn append_path_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut os = path.as_os_str().to_os_string();
+    os.push(suffix);
+    PathBuf::from(os)
+}
+
+fn quarantine_corrupt_db_files(path: &Path) -> AppResult<PathBuf> {
+    let base_stamp = Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
+    let mut suffix = format!(".corrupt-{base_stamp}");
+    let mut backup = append_path_suffix(path, &suffix);
+    if backup.exists() {
+        let short_id = &Uuid::new_v4().to_string()[..8];
+        suffix = format!(".corrupt-{base_stamp}-{short_id}");
+        backup = append_path_suffix(path, &suffix);
+    }
+
+    if path.exists() {
+        fs::rename(path, &backup).map_err(|e| {
+            AppError::Internal(crate::tf!(
+                "隔离损坏的数据库文件失败：{e}",
+                "Failed to quarantine corrupted database file: {e}"
+            ))
+        })?;
+    }
+
+    for sidecar in ["-wal", "-shm", "-journal"] {
+        let src = append_path_suffix(path, sidecar);
+        if src.exists() {
+            let dst = append_path_suffix(&backup, sidecar);
+            if let Err(err) = fs::rename(&src, &dst) {
+                tracing::warn!(
+                    source = %src.display(),
+                    dest = %dst.display(),
+                    error = %err,
+                    "failed to move corrupt SQLite sidecar file; attempting removal"
+                );
+                let _ = fs::remove_file(&src);
+            }
+        }
+    }
+
+    Ok(backup)
+}
+
 impl Database {
     fn lock_conn(&self) -> MutexGuard<'_, Connection> {
         self.conn
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn open_and_verify(path: &Path) -> Result<Self, OpenFailure> {
+        let conn = Connection::open(path).map_err(map_sqlite_open_err)?;
+        // Set busy_timeout BEFORE journal_mode=WAL so opening under brief lock contention retries.
+        conn.execute_batch(
+            "PRAGMA busy_timeout = 5000;
+             PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = NORMAL;
+             PRAGMA foreign_keys = ON;",
+        )
+        .map_err(map_sqlite_open_err)?;
+
+        let check_rows: Vec<String> = {
+            let mut stmt = conn
+                .prepare("PRAGMA quick_check")
+                .map_err(map_sqlite_open_err)?;
+            let mapped = stmt
+                .query_map([], |row| row.get::<_, String>(0))
+                .map_err(map_sqlite_open_err)?;
+            mapped
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(map_sqlite_open_err)?
+        };
+        if check_rows.len() != 1 || !check_rows[0].eq_ignore_ascii_case("ok") {
+            return Err(OpenFailure::Corrupt(check_rows.join("; ")));
+        }
+
+        let db = Self {
+            conn: Mutex::new(conn),
+        };
+        if let Err(err) = db.migrate() {
+            return match err {
+                AppError::Db(ref sql_err) if is_sqlite_corruption_error(sql_err) => {
+                    Err(OpenFailure::Corrupt(sql_err.to_string()))
+                }
+                other => Err(OpenFailure::Other(other)),
+            };
+        }
+        Ok(db)
     }
 
     pub fn open(path: &Path) -> AppResult<Self> {
@@ -177,18 +281,39 @@ impl Database {
                 ))
             })?;
         }
-        let conn = Connection::open(path)?;
-        conn.execute_batch(
-            "PRAGMA journal_mode = WAL;
-             PRAGMA synchronous = NORMAL;
-             PRAGMA foreign_keys = ON;
-             PRAGMA busy_timeout = 5000;",
-        )?;
-        let db = Self {
-            conn: Mutex::new(conn),
-        };
-        db.migrate()?;
-        Ok(db)
+        match Self::open_and_verify(path) {
+            Ok(db) => Ok(db),
+            Err(OpenFailure::Other(err)) => Err(err),
+            Err(OpenFailure::Corrupt(reason)) => {
+                let backup = quarantine_corrupt_db_files(path)?;
+                tracing::error!(
+                    path = %path.display(),
+                    backup = %backup.display(),
+                    reason = %reason,
+                    "SQLite database corruption detected; quarantined corrupt file and recreating database"
+                );
+                let db = Self::open_and_verify(path).map_err(|err| match err {
+                    OpenFailure::Other(e) => e,
+                    OpenFailure::Corrupt(r) => AppError::Internal(crate::tf!(
+                        "重建数据库后完整性校验仍失败：{r}",
+                        "Integrity check still failed after recreating database: {r}"
+                    )),
+                })?;
+                let backup_name = backup
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("data.db.corrupt");
+                db.record_activity(
+                    "warn",
+                    "system",
+                    &crate::tf!(
+                        "检测到数据库文件损坏，已备份至 {backup_name} 并自动重建数据库",
+                        "Detected corrupted database file; backed up to {backup_name} and recreated database"
+                    ),
+                );
+                Ok(db)
+            }
+        }
     }
 
     pub fn open_in_memory() -> AppResult<Self> {
@@ -202,8 +327,9 @@ impl Database {
     }
 
     fn migrate(&self) -> AppResult<()> {
-        let conn = self.lock_conn();
-        conn.execute_batch(
+        let mut conn = self.lock_conn();
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute_batch(
             "CREATE TABLE IF NOT EXISTS settings (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
@@ -278,14 +404,14 @@ impl Database {
 
         // Ensure `backend` column exists for older secret_entries schemas
         let has_backend_col = {
-            let mut stmt = conn.prepare("PRAGMA table_info(secret_entries)")?;
+            let mut stmt = tx.prepare("PRAGMA table_info(secret_entries)")?;
             let cols = stmt
                 .query_map([], |row| row.get::<_, String>(1))?
                 .collect::<Result<Vec<_>, _>>()?;
             cols.iter().any(|c| c == "backend")
         };
         if !has_backend_col {
-            conn.execute(
+            tx.execute(
                 "ALTER TABLE secret_entries ADD COLUMN backend TEXT NOT NULL DEFAULT 'os-keyring'",
                 [],
             )?;
@@ -293,14 +419,14 @@ impl Database {
 
         // Ensure `wait_for_port_ready` exists for Phase 1 databases upgrading to Phase 2
         let has_wait_port_col = {
-            let mut stmt = conn.prepare("PRAGMA table_info(projects)")?;
+            let mut stmt = tx.prepare("PRAGMA table_info(projects)")?;
             let cols = stmt
                 .query_map([], |row| row.get::<_, String>(1))?
                 .collect::<Result<Vec<_>, _>>()?;
             cols.iter().any(|c| c == "wait_for_port_ready")
         };
         if !has_wait_port_col {
-            conn.execute(
+            tx.execute(
                 "ALTER TABLE projects ADD COLUMN wait_for_port_ready INTEGER NOT NULL DEFAULT 0",
                 [],
             )?;
@@ -308,14 +434,14 @@ impl Database {
 
         // Ensure `auto_build_before_start` exists for databases created earlier
         let has_auto_build_col = {
-            let mut stmt = conn.prepare("PRAGMA table_info(services)")?;
+            let mut stmt = tx.prepare("PRAGMA table_info(services)")?;
             let cols = stmt
                 .query_map([], |row| row.get::<_, String>(1))?
                 .collect::<Result<Vec<_>, _>>()?;
             cols.iter().any(|c| c == "auto_build_before_start")
         };
         if !has_auto_build_col {
-            conn.execute(
+            tx.execute(
                 "ALTER TABLE services ADD COLUMN auto_build_before_start INTEGER NOT NULL DEFAULT 0",
                 [],
             )?;
@@ -329,11 +455,12 @@ impl Database {
             ("java_default_utf8", "true"),
         ];
         for (k, v) in defaults {
-            conn.execute(
+            tx.execute(
                 "INSERT OR IGNORE INTO settings (key, value) VALUES (?1, ?2)",
                 params![k, v],
             )?;
         }
+        tx.commit()?;
         Ok(())
     }
 
@@ -497,7 +624,7 @@ impl Database {
         let now = utc_now_iso();
 
         let mut conn = self.lock_conn();
-        let tx = conn.transaction()?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
 
         // Check existing by id first, otherwise by (kind, home_path) case-insensitive on Windows
         let existing: Option<Toolchain> = if let Some(ref id) = normalize_opt_id(input.id.clone()) {
@@ -605,7 +732,7 @@ impl Database {
 
     pub fn set_default_toolchain(&self, id: &str) -> AppResult<Toolchain> {
         let mut conn = self.lock_conn();
-        let tx = conn.transaction()?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let mut target = tx
             .query_row(
                 "SELECT id, kind, name, version, home_path, is_default, created_at, updated_at
@@ -795,8 +922,8 @@ impl Database {
     }
 
     pub fn delete_project(&self, id: &str) -> AppResult<()> {
-        let conn = self.lock_conn();
-        let tx = conn.unchecked_transaction()?;
+        let mut conn = self.lock_conn();
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let affected = tx.execute("DELETE FROM projects WHERE id = ?1", params![id])?;
         tx.execute(
             "DELETE FROM settings WHERE key=?1",
@@ -973,7 +1100,7 @@ impl Database {
         }
 
         let mut conn = self.lock_conn();
-        let tx = conn.transaction()?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         for svc in &records {
             tx.execute(
                 "INSERT INTO services (
@@ -1050,7 +1177,7 @@ impl Database {
         let workflow_json = build_workflow(&project.id, &records)?;
 
         let mut conn = self.lock_conn();
-        let tx = conn.transaction()?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         tx.execute(
             "INSERT INTO projects (
                 id, name, root_dir, default_jdk_id, default_maven_id, default_gradle_id,
@@ -1250,8 +1377,8 @@ impl Database {
     }
 
     pub fn delete_service(&self, id: &str) -> AppResult<()> {
-        let conn = self.lock_conn();
-        let tx = conn.unchecked_transaction()?;
+        let mut conn = self.lock_conn();
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let project: Option<String> = tx
             .query_row(
                 "SELECT project_id FROM services WHERE id=?1",
@@ -1305,7 +1432,7 @@ impl Database {
         }
         let now = utc_now_iso();
         let mut conn = self.lock_conn();
-        let tx = conn.transaction()?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         for item in orders {
             tx.execute(
                 "UPDATE services SET auto_start_order = ?1, updated_at = ?2 WHERE id = ?3",
@@ -1557,5 +1684,154 @@ mod tests {
             db.get_setting(&crate::workflow::key(&project.id), "{}"),
             "{}"
         );
+    }
+
+    #[test]
+    fn open_quarantines_corrupt_database_and_sidecars_then_recovers() {
+        let tmp = tempfile::tempdir().unwrap();
+
+        // 1. Direct sidecar quarantine moves main db + -wal / -shm / -journal cleanly.
+        let sidecar_db = tmp.path().join("sidecar.db");
+        fs::write(&sidecar_db, b"corrupt main").unwrap();
+        fs::write(append_path_suffix(&sidecar_db, "-wal"), b"corrupt wal").unwrap();
+        fs::write(append_path_suffix(&sidecar_db, "-shm"), b"corrupt shm").unwrap();
+        fs::write(
+            append_path_suffix(&sidecar_db, "-journal"),
+            b"corrupt journal",
+        )
+        .unwrap();
+        let backup = quarantine_corrupt_db_files(&sidecar_db).unwrap();
+        assert!(!sidecar_db.exists());
+        assert!(backup.is_file());
+        assert!(append_path_suffix(&backup, "-wal").is_file());
+        assert!(append_path_suffix(&backup, "-shm").is_file());
+        assert!(append_path_suffix(&backup, "-journal").is_file());
+
+        // 2. Corrupted (non-SQLite) data.db is automatically quarantined and recreated on open.
+        let db_path = tmp.path().join("data.db");
+        fs::write(&db_path, b"this is definitely not a valid sqlite database").unwrap();
+
+        let db = Database::open(&db_path).expect("corrupt DB should auto-quarantine and recover");
+
+        // Fresh database is fully usable and migrated.
+        let project = db
+            .create_project(ProjectCreateIn {
+                name: "Recovered".into(),
+                root_dir: ".".into(),
+                default_jdk_id: None,
+                default_maven_id: None,
+                default_gradle_id: None,
+                wait_for_port_ready: false,
+                notes: String::new(),
+                sort_order: 0,
+            })
+            .unwrap();
+        assert_eq!(project.name, "Recovered");
+
+        // Original corrupt DB was quarantined to a `.corrupt-*` backup.
+        let entries: Vec<String> = fs::read_dir(tmp.path())
+            .unwrap()
+            .flatten()
+            .filter_map(|e| e.file_name().to_str().map(String::from))
+            .collect();
+        assert!(
+            entries.iter().any(|n| n.starts_with("data.db.corrupt-")
+                && !n.ends_with("-wal")
+                && !n.ends_with("-shm")),
+            "expected quarantined corrupt db backup in {entries:?}"
+        );
+
+        // Activity log records the recovery warning for user visibility.
+        let logs = db.list_activity(10).unwrap();
+        assert!(
+            logs.iter()
+                .any(|l| l.level == "warn" && l.message.contains("data.db.corrupt-")),
+            "expected recovery warning in activity_logs: {logs:?}"
+        );
+
+        // 3. Corrupted B-tree inside a real SQLite file (triggers quick_check / DatabaseCorrupt)
+        //    also quarantines and recovers cleanly.
+        drop(db);
+        let btree_path = tmp.path().join("btree.db");
+        {
+            let real_db = Database::open(&btree_path).unwrap();
+            for i in 0..25 {
+                real_db
+                    .set_setting(&format!("k-{i}"), &"x".repeat(512))
+                    .unwrap();
+            }
+            // Checkpoint WAL into main file before corrupting an interior page.
+            let conn = real_db.lock_conn();
+            let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        }
+        let mut raw = fs::read(&btree_path).unwrap();
+        assert!(raw.len() > 8192);
+        // Zero out interior B-tree page 2 while preserving the valid SQLite header on page 1.
+        for b in &mut raw[4096..8192] {
+            *b = 0xFF;
+        }
+        fs::write(&btree_path, &raw).unwrap();
+
+        let recovered = Database::open(&btree_path)
+            .expect("SQLite B-tree corruption should auto-quarantine and recover");
+        assert!(recovered
+            .list_activity(10)
+            .unwrap()
+            .iter()
+            .any(|l| l.level == "warn" && l.message.contains("btree.db.corrupt-")));
+    }
+
+    #[test]
+    fn concurrent_immediate_transactions_across_connections_succeed_without_busy_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db_path = tmp.path().join("concurrent.db");
+        let seed_db = Database::open(&db_path).unwrap();
+        let project = seed_db
+            .create_project(ProjectCreateIn {
+                name: "Concurrent".into(),
+                root_dir: ".".into(),
+                default_jdk_id: None,
+                default_maven_id: None,
+                default_gradle_id: None,
+                wait_for_port_ready: false,
+                notes: String::new(),
+                sort_order: 0,
+            })
+            .unwrap();
+
+        let mut handles = Vec::new();
+        for worker in 0..4 {
+            let path = db_path.clone();
+            let project_id = project.id.clone();
+            handles.push(std::thread::spawn(move || {
+                let conn_db = Database::open(&path).unwrap();
+                for i in 0..8 {
+                    conn_db
+                        .batch_create_services(vec![ServiceCreateIn {
+                            project_id: project_id.clone(),
+                            name: format!("svc-{worker}-{i}"),
+                            kind: "custom".into(),
+                            root_dir: ".".into(),
+                            working_dir: ".".into(),
+                            module_name: String::new(),
+                            command: "echo ok".into(),
+                            pre_command: String::new(),
+                            jdk_id: None,
+                            jvm_args: String::new(),
+                            spring_profile: String::new(),
+                            env_json: "{}".into(),
+                            expected_port: None,
+                            auto_start_order: 0,
+                            auto_build_before_start: false,
+                            sort_order: 0,
+                        }])
+                        .unwrap();
+                }
+            }));
+        }
+        for handle in handles {
+            handle.join().unwrap();
+        }
+        assert_eq!(seed_db.list_services(Some(&project.id)).unwrap().len(), 32);
     }
 }
