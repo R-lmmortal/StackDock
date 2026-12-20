@@ -28,7 +28,7 @@ StackDock 在本机启动和管理开发服务。React 界面通过 Tauri IPC �
 
 Windows 通过 [Job Object](../src-tauri/src/process/windows.rs) 管理子进程树；服务进程先以挂起状态创建，绑定 Job Object 后才恢复执行。macOS / Unix 通过独立[进程组](../src-tauri/src/process/unix.rs)隔离（`process_group(0)`），在 macOS 上结合 `libproc` 与 `mach_timebase_info` 原生采集进程树 PID、RSS 与 CPU 时间，并通过 POSIX 启动脚本实现 Gradle 去常驻。[停止流程](../src-tauri/src/process/control.rs)对支持优雅停止的进程发送 Ctrl+C（Windows）或 `SIGTERM`（Unix），最多等待 3 秒，超时后清理整棵进程树。完全退出应用时会停止受管服务。
 
-## 启动进度与运行时检查（未发布）
+## 启动进度与运行时检查
 
 - [启动预检](../src-tauri/src/workflow_commands.rs)与实际批量启动共用 `Workflow::tiers` 和 `wait_between_tiers`。项目或启动集合的预览只计算计划，不启动服务、不读取凭据。显式点击“运行预检”后才执行诊断。每次预检复用工具链和端口快照，只缓存每个凭据是否可读。重复端口仅在选定范围及其依赖内比较。预检结果供参考，实际启动时会重新读取已保存的配置。
 - 批量启动按项目和批次编号保存当前阶段。收到 `launch-progress` 后，窗口通过 `get_launch_progress` 获取活动批次，重新打开窗口也会主动读取。等待信息来自实际构建和就绪检查。最后一批进程发出启动命令后，进度提示结束，后续健康状态单独显示。
