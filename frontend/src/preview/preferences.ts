@@ -1,3 +1,4 @@
+import { version as appVersion } from '../../package.json';
 import type { Toolchain, ToolchainUpsertIn, SecretEntryMeta, SettingsUpdateIn } from '../api';
 import { setLocaleSetting, t } from '../i18n';
 import { translate } from '../i18n/core';
@@ -99,7 +100,7 @@ export const preferences: PreviewHandlers = {
       java_default_utf8: previewState.java_default_utf8,
       ...previewState.appearance,
       data_dir: 'C:\\Users\\dev\\AppData\\Local\\venustar\\stackdock\\data',
-      app_version: '0.2.0',
+      app_version: appVersion,
     };
   },
   update_settings({ args, previewCall }) {

@@ -1,40 +1,50 @@
 # 版本记录 · Changelog
 
-## 未发布 · Unreleased
+## 0.3.0 · 候选版，尚未发布 · Release candidate, unreleased
 
-### 功能改进
+### 启动与排错
 
-- 在「项目编排 → 启动预检」查看项目或启动集合的启动顺序、自动加入的依赖和就绪条件。手动运行预检可发现目录、工具链、凭据、端口占用及重复端口问题。
-- 在「运行总览」查看最近未通过检查的服务。服务的「监控」页可回看最近 60 次健康检查、成功率和成功请求的平均延迟。
-- 在设置中启用持续健康检查，查看本机 HTTP 或 TCP 检查的延迟、连续失败次数和恢复状态。可单独开启后台系统通知。
-- 批量启动时显示阶段与等待原因。服务异常退出后，可在服务详情查看本地诊断建议，定位匹配日志并核对已保存配置。
-- 在设置中手动检查 GitHub 正式版，查看发布说明并打开对应发布页。
+- 在「项目编排 → 启动预检」预览项目或启动集合的启动顺序、依赖和就绪条件。手动运行预检可排查目录、工具链、凭据、端口占用与重复端口。
+- 批量启动时显示当前阶段和等待原因。服务异常退出后，可在详情中查看本地诊断建议并定位相关日志。
+- 在「运行总览」查看最近检查失败的服务，在「监控」页回看最近 60 次检查、成功率和成功请求的平均延迟。
+- 在设置中按需启用本机 HTTP 或 TCP 健康检查和后台系统通知。两项默认关闭。也可手动查询 GitHub 正式版、查看说明并打开发布页。
 
-### 稳定性与安全修复
+### 稳定性与数据保护
 
-- **进程树与停止竞态**：加固 Windows Job Object 与 macOS 进程组清理、并发停止互斥及 PID 校验；修复批量启动与启动集合失败时重复提示的问题。
-- **日志管道与 GBK 边界**：超长 GBK 行在 64 KiB 截断边界改为流式解码，避免产生乱码替代符；端口日志探测上限收口并卸载至阻塞线程池，防止高吞吐日志阻塞异步读取。
-- **数据库与凭据容错**：调整 SQLite `busy_timeout` 顺序并将写事务统一为 `BEGIN IMMEDIATE`；检测到损坏数据库时自动隔离备份并重建；凭据元数据写库失败时自动回滚密钥库，并支持中毒锁恢复。
-- **启动参数与环境注入**：规范化工具链目录尾斜杠与畸形 `PATH` 容错；加固 POSIX/Windows 壳参数转义（Windows 经子进程环境变量传递注入值以避开 `cmd /C` 二次 `%VAR%` 展开）；补齐已注册 Python 虚拟环境的 `VIRTUAL_ENV`。
-- **扫描、配置包与界面同步**：修复项目扫描与架构检视在符号链接循环或自引用模块下死循环/重复扫描的问题；修复多字节路径配置包导出切片与 JDBC URL 凭据脱敏；串行化前端状态刷新队列，修复窄事件取消宽刷新、快照丢 `log_stats`、端口雷达 macOS PID 1 防护及异步视图覆盖竞态。
+- 服务自动重试后，重新等待本次运行的就绪信号。依赖在就绪前自行退出时，即使退出码为 0，也会报告启动失败并中止后续阶段。手动停止仍按取消处理。
+- 改进 Windows 和 macOS 的进程树清理、并发停止与 PID 校验，减少重复失败提示。改进启动参数转义、工具链路径处理和 Python 虚拟环境识别。
+- 导出配置包时，继续检查含 `{{secret:KEY}}` 引用的连接串中是否还有明文密码或令牌。保存凭据元数据失败时，在实际写入的凭据库执行回滚。回滚失败时提示用户核对凭据。
+- 改进 SQLite 写入冲突处理。检测到数据库损坏时，隔离原库并新建数据库，活动记录中保留备份文件名。
+- 修复符号链接循环、重复扫描、多字节路径导出和超长 GBK 日志截断问题。减少端口扫描对日志读取的影响，修复界面刷新覆盖较新状态的问题。
+
+### 升级与限制
+
+从 v0.2.0 升级前，请完全退出应用并备份数据目录。备份可能含敏感配置，请妥善保管。分享配置包前仍需检查自定义变量和命令中的敏感信息。
+
+本轮候选包面向 Windows x64 和 Apple Silicon Mac。Windows 程序未签名。macOS 使用 ad hoc 签名，未经 Apple 公证，首次启动可能受 Gatekeeper 限制。
 
 ### English
 
-#### Features
+#### Startup and diagnostics
 
-- Open Preflight in project workflows to review stages, dependencies and readiness checks for a project or launch set. Run checks to find missing directories, tools or secrets and detect occupied or duplicate ports.
-- Overview highlights services whose latest health check failed. The Monitor tab shows the last 60 checks, their success rate and mean latency for successful checks.
-- Enable recurring local HTTP or TCP checks in Settings to track latency, consecutive failures and recovery. Background notifications have their own switch.
-- Follow batch startup stages and see which readiness check is pending. After a crash, review local suggestions, jump to the matching log line and check the saved configuration.
-- Check GitHub for stable updates on demand, read the notes and open the release page.
+- Preview stages, dependencies and readiness checks for a project or launch set. Run Preflight to find missing directories, tools or credentials and detect occupied or duplicate ports.
+- Follow batch startup progress and see why a stage is waiting. After a crash, review local diagnostics and jump to the relevant log line.
+- Overview highlights services whose latest health check failed. Monitor shows the last 60 checks, their success rate and mean latency for successful checks.
+- Enable recurring local HTTP or TCP checks and background notifications independently in Settings. Both default to off. Check GitHub for stable updates on demand, read the notes and open the release page.
 
-#### Fixes & Hardening
+#### Reliability and data protection
 
-- **Process cleanup & orchestration**: Hardened Windows Job Object / macOS process-group teardown, concurrent stop handling, and PID guards; deduplicated batch start failure notifications across foreground and tray triggers.
-- **Log pipeline & GBK boundaries**: Switched truncated GBK lines at the 64 KiB boundary to streaming decode (eliminating trailing `U+FFFD` mojibake), capped tracked log endpoints, and offloaded OS port scans from async stream readers.
-- **SQLite & secret resilience**: Set `busy_timeout` before `WAL`, upgraded write transactions to `BEGIN IMMEDIATE`, added automatic quarantine-and-rebuild recovery for corrupted databases, added vault rollback when secret metadata persistence fails, and recovered cleanly from poisoned locks.
-- **Launcher escaping & toolchains**: Added POSIX/Windows shell-argument escaping (routing Windows injected values through child env vars to avoid `cmd /C` `%VAR%` expansion), normalized trailing slashes in toolchain homes, preserved valid `PATH` entries when a host entry is malformed, and set `VIRTUAL_ENV` for registered Python venv toolchains.
-- **Scanner, bundles & UI sync**: Guarded project scanning and architecture inspection against symlink cycles and duplicate modules; fixed UTF-8 boundary slicing and JDBC query password redaction in project bundles; serialized the frontend refresh queue to stop narrow events from cancelling broader refreshes and guarded async view/drawer races plus macOS PID 1 protection in Port Radar.
+- Retries require a fresh readiness signal. When a dependency exits before it is ready, even with code 0, StackDock reports a startup failure and stops launching subsequent stages. A manual stop still cancels the batch.
+- Improved process cleanup, concurrent stops and PID checks on Windows and macOS. Reduced duplicate failure alerts and improved argument quoting, toolchain paths and Python environment detection.
+- Bundle export checks for plaintext passwords and tokens even when a connection string also contains a `{{secret:KEY}}` reference. If saving credential metadata fails, StackDock rolls back the write on the same backend and reports any rollback failure.
+- Improved SQLite write contention handling. If StackDock detects database corruption, it quarantines the original file, creates a fresh database and records the backup name in Activity.
+- Fixed symlink loops, duplicate scans, multibyte export paths and truncated GBK logs. Port scans now interfere less with log readers. UI refreshes preserve newer state.
+
+#### Upgrading and platform limitations
+
+Before upgrading from v0.2.0, quit StackDock completely and back up the data directory. Protect the backup as it may contain sensitive settings. Review custom variables and commands before sharing a bundle.
+
+The candidate builds target Windows x64 and Apple Silicon Macs. Windows builds are unsigned. The macOS build uses ad hoc signing without Apple notarization. Gatekeeper may block the first launch.
 
 ## 0.2.0 · 2026-12-19
 

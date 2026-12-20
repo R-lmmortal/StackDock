@@ -1,3 +1,4 @@
+import { version as appVersion } from '../package.json';
 import {
   createRefreshScheduler,
   mergeRefreshedSnapshots,
@@ -785,7 +786,7 @@ export function App() {
                   : t('sidebar.engineReady')}
               </span>
               <span className="tabular-nums font-mono-code text-2xs text-[var(--ds-fg-3)]">
-                v{overview?.app_version ?? '0.2.0'}
+                v{overview?.app_version ?? appVersion}
               </span>
             </div>
             <div className="mt-1.5 flex items-center justify-between text-2xs text-[var(--ds-fg-3)]">

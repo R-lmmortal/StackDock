@@ -85,6 +85,8 @@ StackDock 不替代代码编辑器，也不替代 Docker 运行数据库与中�
 
 ## 核心能力
 
+> 当前源码为 v0.3.0 候选版。下方下载链接仍指向 v0.2.0 正式版。启动预检、持续健康检查等变化见[版本记录](CHANGELOG.md)。
+
 ### 1. 全栈项目扫描与多模块托管
 - **Java 多模块**：原生支持 **Maven 多模块**（`-pl <module>` / `mvnw.cmd` / `./mvnw`）、**Gradle 多项目**（`:<module>:bootRun` / `gradlew.bat` / `./gradlew`）与可执行 JAR；自动识别 `spring.application.name`、启动类、COLA / DDD 分层模块与库模块，过滤不可启动的子库。
 - **Node.js 前端**：自动识别 `pnpm` / `yarn` / `npm` / `bun` 脚本与常见开发端口。

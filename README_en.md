@@ -85,6 +85,8 @@ This v0.2.0 session on Apple Silicon runs two Node.js services, one Python servi
 
 ## Key Features
 
+> The source tree contains the v0.3.0 release candidate. Downloads below still point to the v0.2.0 stable release. See the [changelog](CHANGELOG.md) for Preflight, recurring health checks and other changes.
+
 ### 1. Full-Stack Project Discovery & Multi-Module Hosting
 - **Java Multi-Module**: First-class support for **Maven multi-module** (`-pl <module>` / `mvnw.cmd` / `./mvnw`), **Gradle multi-project** (`:<module>:bootRun` / `gradlew.bat` / `./gradlew`), and executable JARs. Automatically extracts `spring.application.name`, main entry classes, COLA / DDD layers, and filters out non-runnable library modules.
 - **Node.js Frontends**: Detects `pnpm` / `yarn` / `npm` / `bun` dev scripts and expected ports automatically.

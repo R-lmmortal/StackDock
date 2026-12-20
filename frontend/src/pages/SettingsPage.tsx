@@ -1,3 +1,4 @@
+import { version as appVersion } from '../../package.json';
 import React from 'react';
 import { FolderOpen } from 'lucide-react';
 import { api, isTauriRuntime, type Settings, type SystemFont } from '../api';
@@ -596,7 +597,7 @@ export function SettingsPage({
         <div className="mx-auto flex max-w-[700px] items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="font-mono-code text-xs text-[var(--ds-fg-3)]">
-              StackDock v{settings?.app_version ?? '0.2.0'}
+              StackDock v{settings?.app_version ?? appVersion}
             </span>
             <LicenseNotices />
             {isDirty && (

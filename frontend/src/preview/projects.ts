@@ -1,3 +1,4 @@
+import { version as appVersion } from '../../package.json';
 import type {
   BundleExportReport,
   BundleImportPreview,
@@ -83,7 +84,7 @@ export const projects: PreviewHandlers = {
       total_jdks: previewState.toolchains.filter((t) => t.kind === 'jdk').length,
       total_toolchains: previewState.toolchains.length,
       total_secrets: previewState.secrets.size,
-      app_version: '0.2.0',
+      app_version: appVersion,
       data_dir: 'C:\\Users\\dev\\AppData\\Local\\venustar\\stackdock\\data',
       recent_logs: [...previewState.activity],
     };
