@@ -29,7 +29,7 @@ const IGNORED_DIRS: [&str; 17] = [
     "eggs",
 ];
 
-fn normalize_path_key(path: &Path) -> String {
+pub(crate) fn normalize_path_key(path: &Path) -> String {
     let raw = fs::canonicalize(path)
         .unwrap_or_else(|_| path.to_path_buf())
         .to_string_lossy()
@@ -81,10 +81,13 @@ fn extract_java_package(content: &str) -> Option<String> {
 }
 
 pub(crate) fn find_java_main_entry(module_dir: &Path) -> Option<JavaEntryPoint> {
+    const MAX_JAVA_SCAN_DIRS: usize = 500;
     let mut stack: Vec<PathBuf> = Vec::new();
+    let mut visited_dirs: HashSet<String> = HashSet::new();
+    visited_dirs.insert(normalize_path_key(module_dir));
     for rel in ["src/main/java", "src/main/kotlin"] {
         let p = module_dir.join(rel);
-        if p.is_dir() {
+        if p.is_dir() && visited_dirs.insert(normalize_path_key(&p)) {
             stack.push(p);
         }
     }
@@ -93,16 +96,21 @@ pub(crate) fn find_java_main_entry(module_dir: &Path) -> Option<JavaEntryPoint> 
     }
 
     let mut visited_files = 0usize;
+    let mut scanned_dirs = 0usize;
     let mut fallback_main: Option<JavaEntryPoint> = None;
 
     while let Some(dir) = stack.pop() {
+        scanned_dirs += 1;
+        if scanned_dirs > MAX_JAVA_SCAN_DIRS {
+            break;
+        }
         let Ok(entries) = fs::read_dir(&dir) else {
             continue;
         };
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir() {
-                if !is_ignored_dir(&path) {
+                if !is_ignored_dir(&path) && visited_dirs.insert(normalize_path_key(&path)) {
                     stack.push(path);
                 }
                 continue;
@@ -233,6 +241,8 @@ pub fn scan_directory(raw_path: &Path) -> AppResult<ScanResult> {
 
     // 2. Scan 1-level subdirectories (handles full-stack repos with e.g. `backend/` + `frontend/`,
     //    `web-ui/`, `apps/*`, `packages/*`, `services/*`, etc.)
+    let mut visited_scan_dirs: HashSet<String> = HashSet::new();
+    visited_scan_dirs.insert(normalize_path_key(&root));
     if let Ok(entries) = fs::read_dir(&root) {
         let mut subdirs: Vec<PathBuf> = entries
             .flatten()
@@ -243,6 +253,9 @@ pub fn scan_directory(raw_path: &Path) -> AppResult<ScanResult> {
 
         for sub in subdirs {
             let key = normalize_path_key(&sub);
+            if !visited_scan_dirs.insert(key.clone()) {
+                continue;
+            }
             if sub.join("pom.xml").is_file() && !visited_maven.contains(&key) {
                 scan_maven_root(
                     &sub,
@@ -296,6 +309,9 @@ pub fn scan_directory(raw_path: &Path) -> AppResult<ScanResult> {
                         inner_dirs.sort();
                         for child in inner_dirs {
                             let child_key = normalize_path_key(&child);
+                            if !visited_scan_dirs.insert(child_key.clone()) {
+                                continue;
+                            }
                             if child.join("package.json").is_file()
                                 && !visited_node.contains(&child_key)
                             {
@@ -1044,10 +1060,9 @@ fn scan_maven_root(
     let mut leaf_modules: Vec<(String, PathBuf, ParsedPom)> = Vec::new();
     for m1 in &root_pom.modules {
         let dir1 = maven_root.join(m1);
-        if !dir1.is_dir() {
+        if !dir1.is_dir() || !visited.insert(normalize_path_key(&dir1)) {
             continue;
         }
-        visited.insert(normalize_path_key(&dir1));
         let Ok(xml1) = fs::read_to_string(dir1.join("pom.xml")) else {
             continue;
         };
@@ -1055,10 +1070,9 @@ fn scan_maven_root(
         if !pom1.modules.is_empty() {
             for m2 in &pom1.modules {
                 let dir2 = dir1.join(m2);
-                if !dir2.is_dir() {
+                if !dir2.is_dir() || !visited.insert(normalize_path_key(&dir2)) {
                     continue;
                 }
-                visited.insert(normalize_path_key(&dir2));
                 let Ok(xml2) = fs::read_to_string(dir2.join("pom.xml")) else {
                     continue;
                 };
@@ -1454,10 +1468,9 @@ fn scan_gradle_root(
             .cloned()
             .unwrap_or_else(|| mod_spec.trim_start_matches(':').replace(':', "/"));
         let mod_dir = gradle_root.join(&rel);
-        if !mod_dir.is_dir() {
+        if !mod_dir.is_dir() || !visited.insert(normalize_path_key(&mod_dir)) {
             continue;
         }
-        visited.insert(normalize_path_key(&mod_dir));
 
         let build_txt = read_gradle_build_file(&mod_dir).unwrap_or_default();
         let clean = strip_gradle_comments(&build_txt);
@@ -1653,6 +1666,8 @@ fn detect_package_manager(pkg_dir: &Path, workspace_root: &Path) -> &'static str
 
 fn expand_workspace_patterns(root: &Path, patterns: &[String]) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    seen.insert(normalize_path_key(root));
     for raw in patterns {
         let pat = raw.trim().trim_matches(['"', '\'']);
         if pat.is_empty() || pat.starts_with('!') {
@@ -1667,11 +1682,18 @@ fn expand_workspace_patterns(root: &Path, patterns: &[String]) -> Vec<PathBuf> {
                     .filter(|p| p.is_dir() && !is_ignored_dir(p))
                     .collect();
                 children.sort();
-                dirs.extend(children);
+                for child in children {
+                    if seen.insert(normalize_path_key(&child)) {
+                        dirs.push(child);
+                    }
+                }
             }
         } else {
             let direct = root.join(pat);
-            if direct.is_dir() && !is_ignored_dir(&direct) {
+            if direct.is_dir()
+                && !is_ignored_dir(&direct)
+                && seen.insert(normalize_path_key(&direct))
+            {
                 dirs.push(direct);
             }
         }
@@ -2564,5 +2586,75 @@ dependencies = ["fastapi>=0.115", "uvicorn[standard]"]
         assert!(st_svc
             .command
             .contains("streamlit run Home.py --server.port 8501"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn scanner_terminates_and_deduplicates_on_symlink_cycles_and_self_modules() {
+        use std::os::unix::fs::symlink;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+
+        // 1. Java Maven project with self-referential `<module>.</module>`, duplicate module,
+        //    and a symlink cycle inside `src/main/java`.
+        let mvn = root.join("backend");
+        fs::create_dir_all(mvn.join("api/src/main/java/com/demo")).unwrap();
+        fs::write(
+            mvn.join("pom.xml"),
+            "<project><artifactId>root</artifactId><packaging>pom</packaging><modules><module>.</module><module>api</module><module>api-link</module></modules></project>",
+        )
+        .unwrap();
+        fs::write(
+            mvn.join("api/pom.xml"),
+            "<project><artifactId>demo-api</artifactId><build><plugins><plugin><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins></build></project>",
+        )
+        .unwrap();
+        fs::write(
+            mvn.join("api/src/main/java/com/demo/DemoApp.java"),
+            "@SpringBootApplication\npublic class DemoApp {}",
+        )
+        .unwrap();
+        // Symlink loop inside Java source tree + symlinked duplicate module + broken symlink
+        symlink(
+            mvn.join("api/src/main/java"),
+            mvn.join("api/src/main/java/com/demo/loop"),
+        )
+        .unwrap();
+        symlink(mvn.join("api"), mvn.join("api-link")).unwrap();
+        symlink(
+            mvn.join("nonexistent-target"),
+            mvn.join("api/src/main/java/broken"),
+        )
+        .unwrap();
+
+        // 2. Container subdir `apps` containing a symlink back to `root` + a real web package.
+        let web = root.join("apps/web");
+        fs::create_dir_all(&web).unwrap();
+        fs::write(
+            web.join("package.json"),
+            r#"{"name":"web-app","scripts":{"dev":"vite --port 5173"}}"#,
+        )
+        .unwrap();
+        symlink(root, root.join("apps/self-root")).unwrap();
+        symlink(root, root.join("root-loop")).unwrap();
+
+        let res = scan_directory(root).expect("scan_directory must not hang on symlink cycles");
+        let maven_matches: Vec<_> = res
+            .candidates
+            .iter()
+            .filter(|c| c.kind == "java_maven")
+            .collect();
+        assert_eq!(
+            maven_matches.len(),
+            1,
+            "duplicate/self/symlinked Maven modules must be deduplicated: {maven_matches:?}"
+        );
+        let node_matches: Vec<_> = res.candidates.iter().filter(|c| c.kind == "node").collect();
+        assert_eq!(
+            node_matches.len(),
+            1,
+            "symlink cycle under apps/ must not duplicate Node apps: {node_matches:?}"
+        );
     }
 }

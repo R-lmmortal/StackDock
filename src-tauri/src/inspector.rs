@@ -16,9 +16,9 @@ use crate::models::{
 use crate::scanner::{
     display_path, extract_yaml_value, find_java_main_entry, gradle_boot_jar_disabled,
     gradle_has_application_plugin, gradle_has_boot_plugin, inspect_spring_config, is_ignored_dir,
-    parse_gradle_archive_base_name, parse_gradle_includes, parse_gradle_project_dirs,
-    parse_gradle_root_project_name, parse_pom_xml, read_gradle_build_file,
-    resolve_real_java_service_name, strip_gradle_comments, ParsedPom,
+    normalize_path_key, parse_gradle_archive_base_name, parse_gradle_includes,
+    parse_gradle_project_dirs, parse_gradle_root_project_name, parse_pom_xml,
+    read_gradle_build_file, resolve_real_java_service_name, strip_gradle_comments, ParsedPom,
 };
 
 const MAX_SOURCE_SCAN_FILES: usize = 400;
@@ -124,9 +124,10 @@ fn scan_module_source_stats(
     started_at: Option<SystemTime>,
 ) -> (u32, bool, Option<SystemTime>) {
     let mut roots = Vec::new();
+    let mut visited_dirs: HashSet<String> = HashSet::new();
     for rel in ["src/main", "src", "app", "pages"] {
         let p = mod_dir.join(rel);
-        if p.is_dir() {
+        if p.is_dir() && visited_dirs.insert(normalize_path_key(&p)) {
             roots.push(p);
             if rel == "src/main" {
                 break;
@@ -134,7 +135,11 @@ fn scan_module_source_stats(
         }
     }
     if roots.is_empty() && mod_dir.is_dir() {
+        visited_dirs.insert(normalize_path_key(mod_dir));
         roots.push(mod_dir.to_path_buf());
+    } else if mod_dir.is_dir() {
+        // Prevent upward symlinks (e.g. `src/main/loop -> ../..`) from escaping into `mod_dir`.
+        visited_dirs.insert(normalize_path_key(mod_dir));
     }
 
     let threshold = started_at.map(|t| t + Duration::from_secs(2));
@@ -154,7 +159,7 @@ fn scan_module_source_stats(
             }
             let path = entry.path();
             if path.is_dir() {
-                if !is_ignored_dir(&path) {
+                if !is_ignored_dir(&path) && visited_dirs.insert(normalize_path_key(&path)) {
                     roots.push(path);
                 }
                 continue;
@@ -823,6 +828,8 @@ fn build_directory_tree(
     max_depth: usize,
 ) -> Vec<DirectoryNode> {
     let mut budget = MAX_TREE_NODES;
+    let mut visited_dirs: HashSet<String> = HashSet::new();
+    visited_dirs.insert(normalize_path_key(tree_root));
 
     fn walk(
         dir: &Path,
@@ -831,6 +838,7 @@ fn build_directory_tree(
         depth: usize,
         max_depth: usize,
         budget: &mut usize,
+        visited_dirs: &mut HashSet<String>,
     ) -> Vec<DirectoryNode> {
         if depth > max_depth || *budget == 0 {
             return Vec::new();
@@ -896,8 +904,10 @@ fn build_directory_tree(
             };
 
             let children = if is_dir && depth < max_depth {
-                // Skip descending into `src/test` to keep architecture tree focused on runtime code
-                if name_low == "test" && depth >= 2 {
+                // Skip descending into `src/test` or already-visited symlink cycle targets.
+                if (name_low == "test" && depth >= 2)
+                    || !visited_dirs.insert(normalize_path_key(&path))
+                {
                     Vec::new()
                 } else {
                     walk(
@@ -907,6 +917,7 @@ fn build_directory_tree(
                         depth + 1,
                         max_depth,
                         budget,
+                        visited_dirs,
                     )
                 }
             } else {
@@ -933,6 +944,7 @@ fn build_directory_tree(
         0,
         max_depth,
         &mut budget,
+        &mut visited_dirs,
     )
 }
 
@@ -2027,5 +2039,67 @@ dependencies = ["fastapi", "uvicorn", "sqlalchemy", "psycopg[binary]", "redis", 
             .directory_tree
             .iter()
             .all(|n| n.name != ".venv" && n.name != "venv"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn inspector_handles_symlink_cycles_without_looping_or_duplicate_counts() {
+        use std::os::unix::fs::symlink;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("cyclic-app");
+        fs::create_dir_all(dir.join("src/main/java/com/demo")).unwrap();
+        fs::write(
+            dir.join("pom.xml"),
+            "<project><artifactId>cyclic-app</artifactId></project>",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("src/main/java/com/demo/App.java"),
+            "@SpringBootApplication\npublic class App {}",
+        )
+        .unwrap();
+        // Create cyclic symlinks at both source root and project root levels.
+        symlink(
+            dir.join("src/main"),
+            dir.join("src/main/java/com/demo/loop-src"),
+        )
+        .unwrap();
+        symlink(&dir, dir.join("loop-root")).unwrap();
+
+        let svc = Service {
+            id: "svc-cyc".into(),
+            project_id: "p-cyc".into(),
+            name: "cyclic-app".into(),
+            kind: "java_maven".into(),
+            root_dir: dir.to_string_lossy().to_string(),
+            working_dir: dir.to_string_lossy().to_string(),
+            module_name: String::new(),
+            command: "mvn spring-boot:run".into(),
+            pre_command: String::new(),
+            jdk_id: None,
+            jvm_args: String::new(),
+            spring_profile: String::new(),
+            env_json: "{}".into(),
+            expected_port: None,
+            auto_start_order: 0,
+            auto_build_before_start: false,
+            sort_order: 0,
+            created_at: String::new(),
+            updated_at: String::new(),
+        };
+
+        let arch = inspect_service_architecture(&svc, None, std::slice::from_ref(&svc), None)
+            .expect("inspector must terminate cleanly on symlink cycles");
+        assert_eq!(arch.modules[0].source_files, 1);
+        let loop_node = arch
+            .directory_tree
+            .iter()
+            .find(|n| n.name == "loop-root")
+            .expect("cyclic symlink entry may appear as leaf");
+        assert!(
+            loop_node.children.is_empty(),
+            "cyclic symlink directory must not recursively expand its children"
+        );
     }
 }
