@@ -79,6 +79,7 @@ pub async fn execute(
             project,
             subset: Some(ids),
             wait: None,
+            emit_failure: false,
         })
         .await?;
     Ok(())

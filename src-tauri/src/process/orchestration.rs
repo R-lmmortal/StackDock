@@ -22,6 +22,9 @@ pub struct Batch<'a> {
     pub project: &'a str,
     pub subset: Option<&'a [String]>,
     pub wait: Option<bool>,
+    /// Background / tray launches have no waiting invoke caller, so they emit
+    /// `project-start-failed`. Foreground commands return the error to the UI instead.
+    pub emit_failure: bool,
 }
 
 tokio::task_local! {
@@ -90,6 +93,7 @@ impl ProcessManager {
             project,
             subset: None,
             wait,
+            emit_failure: false,
         })
         .await
     }
@@ -108,11 +112,14 @@ impl ProcessManager {
             return Ok(vec![]);
         }
         let project_id = batch.project;
+        let emit_failure = batch.emit_failure;
         let result = self.run_reserved(batch, gen).await;
         self.update_progress(project_id, gen, |p| *p = None);
-        if let Err(err) = &result {
-            if self.is_project_batch_current(project_id, gen) {
-                self.emit("project-start-failed", json!(err.to_string()));
+        if emit_failure {
+            if let Err(err) = &result {
+                if self.is_project_batch_current(project_id, gen) {
+                    self.emit("project-start-failed", json!(err.to_string()));
+                }
             }
         }
         result

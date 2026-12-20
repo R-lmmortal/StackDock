@@ -25,6 +25,7 @@ impl ProcessManager {
                 project: &service.project_id,
                 subset: Some(std::slice::from_ref(&service.id)),
                 wait: None,
+                emit_failure: false,
             })
             .await?;
             return Ok(self.get_snapshot(service_id));

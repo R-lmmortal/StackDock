@@ -113,6 +113,7 @@ async fn batch_runs_only_selected_services_and_their_dependencies() {
             project: &a.project_id,
             subset,
             wait: None,
+            emit_failure: false,
         })
         .await
         .unwrap();

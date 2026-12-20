@@ -709,6 +709,7 @@ pub async fn start_project(
                 project: &pid,
                 subset: None,
                 wait: wait_for_ready,
+                emit_failure: true,
             };
             let _ = pm.start_reserved(batch, gen).await;
         });

@@ -167,3 +167,56 @@ async fn ordered_start_does_not_count_build_time_towards_port_timeout() {
     assert!(matches!(snap.status.as_str(), "starting" | "running"));
     pm.stop_all_blocking();
 }
+
+#[tokio::test]
+async fn batch_start_failure_emits_only_when_requested() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let secrets: Arc<dyn SecretStore> = Arc::new(InMemorySecretStore::new());
+    let pm = ProcessManager::new(500, tmp.path().to_path_buf());
+    let events = Arc::new(Mutex::new(Vec::<String>::new()));
+    let record = events.clone();
+    pm.set_emitter(Arc::new(move |event, payload| {
+        if event == "project-start-failed" {
+            record
+                .lock()
+                .unwrap()
+                .push(payload.as_str().unwrap_or_default().to_string());
+        }
+    }));
+
+    let foreground = pm
+        .start_batch(Batch {
+            db: &db,
+            secrets: &secrets,
+            project: "missing-project",
+            subset: None,
+            wait: None,
+            emit_failure: false,
+        })
+        .await;
+    assert!(foreground.is_err());
+    assert!(
+        events.lock().unwrap().is_empty(),
+        "foreground invoke callers surface the returned error themselves"
+    );
+
+    let background = pm
+        .start_batch(Batch {
+            db: &db,
+            secrets: &secrets,
+            project: "missing-project",
+            subset: None,
+            wait: None,
+            emit_failure: true,
+        })
+        .await;
+    assert!(background.is_err());
+    let emitted = events.lock().unwrap().clone();
+    assert_eq!(
+        emitted.len(),
+        1,
+        "background launch must emit once: {emitted:?}"
+    );
+    assert!(!emitted[0].is_empty());
+}
