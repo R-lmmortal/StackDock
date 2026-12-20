@@ -1,3 +1,9 @@
+import {
+  createRefreshScheduler,
+  mergeRefreshedSnapshots,
+  mergeRuntimeSnapshot,
+  type RefreshScheduler,
+} from './utils/refreshSync';
 import { useServiceLogs } from './hooks/useServiceLogs';
 import { NavigationRail, useRailCompact } from './components/NavigationRail';
 import { leaveConfig } from './pages/dock/ConfigGuard';
@@ -211,8 +217,9 @@ export function App() {
   const [refreshing, setRefreshing] = React.useState(false);
 
   const validIds = React.useRef<Set<string> | null>(null);
-  const refreshVersion = React.useRef(0);
+  const mountedRef = React.useRef(true);
   const latestStatus = React.useRef(new Map<string, ServiceRuntimeSnapshot>());
+  const schedulerRef = React.useRef<RefreshScheduler | null>(null);
 
   // Drawers
   const [importDrawerOpen, setImportDrawerOpen] = React.useState(false);
@@ -296,7 +303,6 @@ export function App() {
 
   const refresh = React.useCallback(
     async (kinds: Set<string>) => {
-      const version = ++refreshVersion.current;
       const full = kinds.has('all') || kinds.has('tray_refresh') || !validIds.current;
       const need = (...keys: string[]) => full || keys.some((key) => kinds.has(key));
       if (full) setRefreshing(true);
@@ -312,7 +318,7 @@ export function App() {
           need('settings') ? api.getSettings() : null,
           full ? api.getRuntimeSnapshots() : null,
         ]);
-        if (version !== refreshVersion.current) return;
+        if (!mountedRef.current) return;
         setOverview(ov);
         if (projs) setProjects(projs);
         if (svcs) {
@@ -324,14 +330,7 @@ export function App() {
             Object.fromEntries(Object.entries(prev).filter(([id]) => ids.has(id))),
           );
           setAggregateIds((prev) => prev.filter((id) => ids.has(id)));
-          setSnapshots((prev) => {
-            const base = snaps ? Object.fromEntries(snaps.map((s) => [s.service_id, s])) : prev;
-            return Object.fromEntries(
-              Object.entries({ ...base, ...Object.fromEntries(statusUpdates) }).filter(([id]) =>
-                ids.has(id),
-              ),
-            );
-          });
+          setSnapshots((prev) => mergeRefreshedSnapshots(prev, snaps, statusUpdates, ids));
         }
         if (tcs) setToolchains(tcs);
         if (secs) setSecrets(secs);
@@ -343,14 +342,21 @@ export function App() {
           }
         }
       } catch (err) {
-        showToast(err instanceof Error ? err.message : t('app.loadFailed'), 'error');
+        if (mountedRef.current) {
+          showToast(err instanceof Error ? err.message : t('app.loadFailed'), 'error');
+        }
       } finally {
-        if (version === refreshVersion.current) setRefreshing(false);
+        if (mountedRef.current && full) setRefreshing(false);
       }
     },
     [showToast, setLocaleSetting, t],
   );
-  const fetchAll = React.useCallback(() => refresh(new Set(['all'])), [refresh]);
+  const refreshRef = React.useRef(refresh);
+  refreshRef.current = refresh;
+  const fetchAll = React.useCallback(
+    () => schedulerRef.current?.enqueue('all', true) ?? refreshRef.current(new Set(['all'])),
+    [],
+  );
 
   React.useEffect(() => {
     const unlisten = subscribeProjectStartFailed((message) => showToast(message, 'error'));
@@ -360,31 +366,18 @@ export function App() {
   }, [showToast]);
 
   React.useEffect(() => {
+    mountedRef.current = true;
     let cancelled = false;
     let unlistenState: (() => void) | null = null;
     let unlistenStatus: (() => void) | null = null;
-    const pending = new Set<string>();
-    let timer: number | undefined;
-    let loading = false;
-    async function drain() {
-      timer = undefined;
-      if (loading || cancelled) return;
-      loading = true;
-      const keys = new Set(pending);
-      pending.clear();
-      await refresh(keys);
-      loading = false;
-      if (pending.size && !cancelled) schedule();
-    }
-    function schedule() {
-      if (!timer && !loading) timer = window.setTimeout(drain, 80);
-    }
     let unlistenMetrics: (() => void) | null = null;
+
+    const scheduler = createRefreshScheduler((kinds) => refreshRef.current(kinds), 80);
+    schedulerRef.current = scheduler;
 
     subscribeStateChanged((kind) => {
       if (!cancelled) {
-        pending.add(kind);
-        schedule();
+        void scheduler.enqueue(kind, false);
       }
     }).then((fn) => {
       if (cancelled) fn();
@@ -394,14 +387,10 @@ export function App() {
     subscribeServiceStatus((snap) => {
       if (cancelled || (validIds.current && !validIds.current.has(snap.service_id))) return;
       latestStatus.current.set(snap.service_id, snap);
-      setSnapshots((prev) => {
-        const existing = prev[snap.service_id];
-        const merged =
-          snap.log_stats || snap.status === 'starting' || !existing?.log_stats
-            ? snap
-            : { ...snap, log_stats: existing.log_stats };
-        return { ...prev, [snap.service_id]: merged };
-      });
+      setSnapshots((prev) => ({
+        ...prev,
+        [snap.service_id]: mergeRuntimeSnapshot(prev[snap.service_id], snap),
+      }));
       if (snap.status === 'starting') {
         setTelemetryByService((prev) => ({ ...prev, [snap.service_id]: [] }));
       }
@@ -456,16 +445,18 @@ export function App() {
       else unlistenMetrics = fn;
     });
 
-    fetchAll();
+    void scheduler.enqueue('all', true);
 
     return () => {
       cancelled = true;
+      mountedRef.current = false;
+      scheduler.dispose();
+      if (schedulerRef.current === scheduler) schedulerRef.current = null;
       if (unlistenState) unlistenState();
       if (unlistenStatus) unlistenStatus();
-      window.clearTimeout(timer);
       if (unlistenMetrics) unlistenMetrics();
     };
-  }, [fetchAll]);
+  }, []);
 
   const openImportDrawer = React.useCallback((projectId?: string | null) => {
     setImportTargetProjectId(projectId ?? null);

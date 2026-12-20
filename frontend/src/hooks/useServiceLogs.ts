@@ -1,6 +1,6 @@
 import React from 'react';
 import { api, isTauriRuntime, subscribeServiceLogsBatch, type LogEntry } from '../api';
-import { mergeLogsWithCap } from '../utils/logs';
+import { computeWatchCursor, mergeLogsWithCap } from '../utils/logs';
 import { t } from '../i18n';
 
 type Cache = Record<string, LogEntry[]>;
@@ -50,7 +50,12 @@ export function useServiceLogs(
         const active = visible ? [...watched] : [];
         if (isTauriRuntime()) {
           await api.watchLogs(
-            Object.fromEntries(active.map((id) => [id, cache[id]?.at(-1)?.seq ?? 0])),
+            Object.fromEntries(
+              active.map((id) => [
+                id,
+                computeWatchCursor(current.current[id], floor.current.get(id) ?? 0),
+              ]),
+            ),
           );
         } else {
           for (const id of active) receive(id, await api.getServiceLogs(id, limit));
@@ -68,10 +73,11 @@ export function useServiceLogs(
   async function clear(id: string) {
     try {
       const through = (await api.clearServiceLogs(id)) ?? current.current[id]?.at(-1)?.seq ?? 0;
-      floor.current.set(id, Math.max(through, floor.current.get(id) ?? 0));
+      const nextFloor = Math.max(through, floor.current.get(id) ?? 0);
+      floor.current.set(id, nextFloor);
       current.current = {
         ...current.current,
-        [id]: (current.current[id] ?? []).filter((e) => e.seq > through),
+        [id]: (current.current[id] ?? []).filter((e) => e.seq > nextFloor),
       };
       setLogs(current.current);
     } catch (e) {

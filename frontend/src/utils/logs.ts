@@ -1,5 +1,10 @@
 import type { LogEntry } from '../api';
 
+export function computeWatchCursor(lines: readonly LogEntry[] | undefined, floor = 0): number {
+  const lastSeq = lines && lines.length > 0 ? lines[lines.length - 1].seq : 0;
+  return Math.max(lastSeq, floor);
+}
+
 export function mergeLogsWithCap(
   existing: LogEntry[],
   incoming: LogEntry[],

@@ -675,16 +675,30 @@ export function ServiceOverviewTab({
   const [arch, setArch] = React.useState<ServiceArchitecture | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [applyingName, setApplyingName] = React.useState(false);
+  const reqSeqRef = React.useRef(0);
+  const mountedRef = React.useRef(true);
+
+  React.useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const loadArch = React.useCallback(async () => {
+    const seq = ++reqSeqRef.current;
     setLoading(true);
     try {
       const data = await api.inspectServiceArchitecture(service.id);
+      if (!mountedRef.current || seq !== reqSeqRef.current) return;
       setArch(data);
     } catch (err) {
+      if (!mountedRef.current || seq !== reqSeqRef.current) return;
       onToast(err instanceof Error ? err.message : tr('svcOverview.inspectFailed'), 'error');
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === reqSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [service.id, onToast, tr]);
 
@@ -696,20 +710,29 @@ export function ServiceOverviewTab({
     try {
       await api.openPathInExplorer(path);
     } catch (err) {
-      onToast(err instanceof Error ? err.message : tr('common.openDirFailed'), 'error');
+      if (mountedRef.current) {
+        onToast(err instanceof Error ? err.message : tr('common.openDirFailed'), 'error');
+      }
     }
   };
 
   const handleApplyDetectedName = async () => {
     if (!arch?.detected_app_name) return;
+    const detectedName = arch.detected_app_name;
     setApplyingName(true);
     try {
-      await api.updateService(service.id, { name: arch.detected_app_name });
-      onToast(tr('svcOverview.nameApplied', { name: arch.detected_app_name }));
+      await api.updateService(service.id, { name: detectedName });
+      if (mountedRef.current) {
+        onToast(tr('svcOverview.nameApplied', { name: detectedName }));
+      }
     } catch (err) {
-      onToast(err instanceof Error ? err.message : tr('svcOverview.nameApplyFailed'), 'error');
+      if (mountedRef.current) {
+        onToast(err instanceof Error ? err.message : tr('svcOverview.nameApplyFailed'), 'error');
+      }
     } finally {
-      setApplyingName(false);
+      if (mountedRef.current) {
+        setApplyingName(false);
+      }
     }
   };
 

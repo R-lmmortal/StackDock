@@ -322,18 +322,32 @@ export function ServiceMonitorTab({
   const [monitor, setMonitor] = React.useState<ServiceMonitorData | null>(null);
   const [loading, setLoading] = React.useState(false);
   const [killingPid, setKillingPid] = React.useState<number | null>(null);
+  const reqSeqRef = React.useRef(0);
+  const mountedRef = React.useRef(true);
+
+  React.useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const isRunning = snapshot?.status === 'running' || snapshot?.status === 'starting';
 
   const loadMonitor = React.useCallback(async () => {
+    const seq = ++reqSeqRef.current;
     setLoading(true);
     try {
       const data = await api.getServiceMonitor(service.id);
+      if (!mountedRef.current || seq !== reqSeqRef.current) return;
       setMonitor(data);
     } catch (err) {
+      if (!mountedRef.current || seq !== reqSeqRef.current) return;
       onToast(err instanceof Error ? err.message : t('monitor.loadFailed'), 'error');
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === reqSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [service.id, onToast, t]);
 
@@ -401,12 +415,17 @@ export function ServiceMonitorTab({
     setKillingPid(pid);
     try {
       await api.killPortProcess(pid);
+      if (!mountedRef.current) return;
       onToast(t('monitor.killedConflict', { port, pid }));
       await loadMonitor();
     } catch (err) {
-      onToast(err instanceof Error ? err.message : t('monitor.killConflictFailed'), 'error');
+      if (mountedRef.current) {
+        onToast(err instanceof Error ? err.message : t('monitor.killConflictFailed'), 'error');
+      }
     } finally {
-      setKillingPid(null);
+      if (mountedRef.current) {
+        setKillingPid(null);
+      }
     }
   };
 

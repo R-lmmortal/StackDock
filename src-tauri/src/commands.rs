@@ -691,6 +691,7 @@ pub async fn start_project(
         .get_project(&project_id)?
         .ok_or_else(|| AppError::NotFound(tr("项目已删除", "Project was deleted").into()))?;
     let flow = crate::workflow::Workflow::load(&state.db, &project_id)?;
+    let _ = flow.tiers(state.db.list_services(Some(&project_id))?, None)?;
     let should_wait =
         flow.wait_between_tiers(wait_for_ready.unwrap_or(project.wait_for_port_ready));
 
@@ -978,8 +979,16 @@ pub async fn detect_toolchains(state: State<'_, Arc<AppState>>) -> AppResult<Vec
             );
             continue;
         }
-        if state.db.upsert_toolchain(item).is_ok() {
-            saved_count += 1;
+        let home_path = item.home_path.clone();
+        match state.db.upsert_toolchain(item) {
+            Ok(_) => saved_count += 1,
+            Err(err) => {
+                tracing::warn!(
+                    home_path = %home_path,
+                    error = %err,
+                    "failed to save detected toolchain"
+                );
+            }
         }
     }
 
