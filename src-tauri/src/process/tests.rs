@@ -665,6 +665,11 @@ fn prepare_launch_escapes_shell_args_normalizes_homes_and_preserves_valid_path_e
 
     // derive_build_command must quote and escape module names with shell metacharacters.
     let clean_cmd = derive_build_command(&svc, "clean").unwrap();
+    #[cfg(windows)]
+    assert!(
+        clean_cmd.contains(r#"-pl "services/order$api""#),
+        "module name with $ must be quoted in -pl: {clean_cmd}"
+    );
     #[cfg(not(windows))]
     assert!(
         clean_cmd.contains(r#"-pl "services/order\$api""#),
