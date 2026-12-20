@@ -493,6 +493,193 @@ fn prepare_launch_assembles_maven_jar_jdk_secrets_and_handles_malformed_env() {
     assert!(stale_reason.contains("my app 1.0.jar"));
 }
 
+#[test]
+fn prepare_launch_escapes_shell_args_normalizes_homes_and_preserves_valid_path_entries() {
+    let tmp = tempfile::tempdir().unwrap();
+    let jdk_home = tmp.path().join("jdk-21");
+    let mvn_home = tmp.path().join("maven-3.9");
+    let py_venv = tmp.path().join("registered-venv");
+    let support_dir = tmp.path().join("support $HOME dir");
+    fs::create_dir_all(jdk_home.join("bin")).unwrap();
+    fs::create_dir_all(mvn_home.join("bin")).unwrap();
+    fs::create_dir_all(py_venv.join("bin")).unwrap();
+    fs::write(py_venv.join("pyvenv.cfg"), "home = /usr/bin\n").unwrap();
+    fs::create_dir_all(&support_dir).unwrap();
+
+    let toolchains = vec![
+        Toolchain {
+            id: "jdk-21".into(),
+            kind: "jdk".into(),
+            name: "JDK 21".into(),
+            version: "21".into(),
+            // Trailing separator must be stripped so %JAVA_HOME%\bin never gets double/trailing slash issues.
+            home_path: format!("{}/", jdk_home.display()),
+            is_default: true,
+            created_at: String::new(),
+            updated_at: String::new(),
+        },
+        Toolchain {
+            id: "mvn-3".into(),
+            kind: "maven".into(),
+            name: "Maven 3".into(),
+            version: "3.9".into(),
+            home_path: format!("{}/", mvn_home.display()),
+            is_default: true,
+            created_at: String::new(),
+            updated_at: String::new(),
+        },
+        Toolchain {
+            id: "py-venv".into(),
+            kind: "python".into(),
+            name: "Python Venv".into(),
+            version: "3.12".into(),
+            home_path: format!("{}/", py_venv.display()),
+            is_default: true,
+            created_at: String::new(),
+            updated_at: String::new(),
+        },
+    ];
+    let secrets = InMemorySecretStore::new();
+
+    // 1. Maven: multi-profile (`dev,local`) is quoted, inner quotes and `$` in jvm_args are escaped,
+    //    and trailing slash is stripped from JAVA_HOME / MAVEN_HOME.
+    let mut svc = Service {
+        id: "svc-esc".into(),
+        project_id: "p1".into(),
+        name: "api".into(),
+        kind: "java_maven".into(),
+        root_dir: tmp.path().to_string_lossy().into_owned(),
+        working_dir: tmp.path().to_string_lossy().into_owned(),
+        module_name: "services/order$api".into(),
+        command: "mvn spring-boot:run".into(),
+        pre_command: String::new(),
+        jdk_id: Some("jdk-21".into()),
+        jvm_args: r#"-Xmx512m -Dapp.dir="my dir" -Dtag=$HOME"#.into(),
+        spring_profile: "dev,local".into(),
+        env_json: "{}".into(),
+        expected_port: None,
+        auto_start_order: 0,
+        auto_build_before_start: false,
+        sort_order: 0,
+        created_at: String::new(),
+        updated_at: String::new(),
+    };
+    let mvn_launch =
+        prepare_service_launch(&svc, None, &toolchains, &secrets, true, None, &support_dir)
+            .unwrap();
+    let mvn_env: HashMap<String, String> = mvn_launch.env_overrides.into_iter().collect();
+    assert_eq!(
+        mvn_env.get("JAVA_HOME").map(String::as_str),
+        Some(jdk_home.to_string_lossy().as_ref())
+    );
+    assert_eq!(
+        mvn_env.get("MAVEN_HOME").map(String::as_str),
+        Some(mvn_home.to_string_lossy().as_ref())
+    );
+    assert!(
+        mvn_launch
+            .command_line
+            .contains("\"-Dspring-boot.run.profiles=dev,local\""),
+        "multi-profile must be quoted to survive Windows cmd.exe comma splitting: {}",
+        mvn_launch.command_line
+    );
+    assert!(
+        mvn_launch.command_line.contains(r#"\"my dir\""#),
+        "embedded quotes in jvmArguments must be escaped: {}",
+        mvn_launch.command_line
+    );
+    #[cfg(not(windows))]
+    assert!(
+        mvn_launch.command_line.contains(r"\$HOME"),
+        "POSIX dollar sign in jvmArguments must be escaped: {}",
+        mvn_launch.command_line
+    );
+
+    // derive_build_command must quote and escape module names with shell metacharacters.
+    let clean_cmd = derive_build_command(&svc, "clean").unwrap();
+    #[cfg(not(windows))]
+    assert!(
+        clean_cmd.contains(r#"-pl "services/order\$api""#),
+        "module name with $ must be escaped in -pl: {clean_cmd}"
+    );
+
+    // 2. Gradle: `--init-script` escapes `$` in support_dir on POSIX and quotes profile cleanly.
+    svc.kind = "java_gradle".into();
+    svc.command = "./gradlew bootRun".into();
+    let gradle_launch =
+        prepare_service_launch(&svc, None, &toolchains, &secrets, true, None, &support_dir)
+            .unwrap();
+    #[cfg(not(windows))]
+    assert!(
+        gradle_launch.command_line.contains(r"support \$HOME dir"),
+        "Gradle --init-script path must escape POSIX $: {}",
+        gradle_launch.command_line
+    );
+    assert!(gradle_launch
+        .command_line
+        .contains("--args=\"--spring.profiles.active=dev,local\""));
+
+    // 3. java_jar: multi-profile (`dev,local`) is quoted when spliced before `-jar`.
+    svc.kind = "java_jar".into();
+    svc.command = "java -jar app.jar".into();
+    svc.jvm_args = "-Xmx256m".into();
+    let jar_launch =
+        prepare_service_launch(&svc, None, &toolchains, &secrets, true, None, &support_dir)
+            .unwrap();
+    assert!(
+        jar_launch
+            .command_line
+            .contains("\"-Dspring.profiles.active=dev,local\" -jar app.jar"),
+        "java_jar multi-profile must be quoted: {}",
+        jar_launch.command_line
+    );
+
+    // 4. Registered Python venv toolchain sets VIRTUAL_ENV when no local .venv exists.
+    svc.kind = "python".into();
+    svc.command = "python app.py".into();
+    let py_launch =
+        prepare_service_launch(&svc, None, &toolchains, &secrets, true, None, &support_dir)
+            .unwrap();
+    let py_env: HashMap<String, String> = py_launch.env_overrides.into_iter().collect();
+    assert_eq!(
+        py_env.get("VIRTUAL_ENV").map(String::as_str),
+        Some(py_venv.to_string_lossy().as_ref())
+    );
+
+    // 5. Escaping helpers (POSIX and Windows) & resilient PATH join & case-insensitive env dedup.
+    assert_eq!(
+        escape_posix_double_quoted("a\"b\\c$d`e\nf"),
+        r#"a\"b\\c\$d\`e f"#
+    );
+    assert_eq!(
+        escape_windows_double_quoted(r#"C:\My App\dir\"#),
+        r#"C:\My App\dir\\"#
+    );
+    assert_eq!(
+        escape_windows_double_quoted(r#"-Dapp="a b""#),
+        r#"-Dapp=\"a b\""#
+    );
+
+    let bad_entry = if cfg!(windows) {
+        PathBuf::from("C:\\bad\"path")
+    } else {
+        PathBuf::from("/bad:path")
+    };
+    let joined = join_paths_resilient(&[jdk_home.join("bin"), bad_entry, mvn_home.join("bin")])
+        .expect("valid PATH entries must still be joined when one entry is malformed");
+    assert!(joined.contains(&jdk_home.join("bin").to_string_lossy().to_string()));
+    assert!(joined.contains(&mvn_home.join("bin").to_string_lossy().to_string()));
+
+    let mut case_env = std::collections::BTreeMap::new();
+    insert_env_case_aware(&mut case_env, "JAVA_HOME", "/jdk17".into(), true);
+    insert_env_case_aware(&mut case_env, "java_home", "/jdk21".into(), true);
+    assert_eq!(case_env.len(), 1);
+    assert_eq!(
+        case_env.get("java_home").map(String::as_str),
+        Some("/jdk21")
+    );
+}
+
 mod graceful;
 mod jobs;
 mod limits;

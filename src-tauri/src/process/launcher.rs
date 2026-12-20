@@ -1,10 +1,139 @@
+use std::collections::BTreeMap;
+
 use super::*;
+
 #[derive(Debug, Clone)]
 pub struct PreparedLaunch {
     pub command_line: String,
     pub working_dir: PathBuf,
     pub env_overrides: Vec<(String, String)>,
     pub resolved_jdk_label: Option<String>,
+}
+
+fn normalize_home_dir(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let mut s = trimmed;
+    while s.len() > 1 && (s.ends_with('/') || s.ends_with('\\')) {
+        // Keep Windows drive root like `C:\` or `C:/`.
+        if s.len() == 3 && s.as_bytes()[1] == b':' {
+            break;
+        }
+        s = &s[..s.len() - 1];
+    }
+    s.to_string()
+}
+
+#[cfg_attr(windows, allow(dead_code))]
+pub(super) fn escape_posix_double_quoted(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        match ch {
+            '\\' | '"' | '$' | '`' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            '\r' | '\n' => out.push(' '),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(super) fn escape_windows_double_quoted(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut backslashes = 0usize;
+    for ch in raw.chars() {
+        match ch {
+            '\\' => backslashes += 1,
+            '"' => {
+                for _ in 0..(backslashes * 2 + 1) {
+                    out.push('\\');
+                }
+                out.push('"');
+                backslashes = 0;
+            }
+            '\r' | '\n' => {
+                for _ in 0..backslashes {
+                    out.push('\\');
+                }
+                backslashes = 0;
+                out.push(' ');
+            }
+            other => {
+                for _ in 0..backslashes {
+                    out.push('\\');
+                }
+                backslashes = 0;
+                out.push(other);
+            }
+        }
+    }
+    // Double any trailing backslashes so they do not escape the closing double quote.
+    for _ in 0..(backslashes * 2) {
+        out.push('\\');
+    }
+    out
+}
+
+pub(super) fn escape_double_quoted_arg(raw: &str) -> String {
+    #[cfg(windows)]
+    {
+        escape_windows_double_quoted(raw)
+    }
+    #[cfg(not(windows))]
+    {
+        escape_posix_double_quoted(raw)
+    }
+}
+
+pub(super) fn insert_env_case_aware(
+    env_map: &mut BTreeMap<String, String>,
+    key: impl Into<String>,
+    value: String,
+    case_insensitive: bool,
+) {
+    let key = key.into();
+    if case_insensitive {
+        let stale: Vec<String> = env_map
+            .keys()
+            .filter(|existing| existing.eq_ignore_ascii_case(&key) && *existing != &key)
+            .cloned()
+            .collect();
+        for old in stale {
+            env_map.remove(&old);
+        }
+    }
+    env_map.insert(key, value);
+}
+
+fn insert_env(env_map: &mut BTreeMap<String, String>, key: impl Into<String>, value: String) {
+    insert_env_case_aware(env_map, key, value, cfg!(windows));
+}
+
+pub(super) fn join_paths_resilient(paths: &[PathBuf]) -> Option<String> {
+    if let Ok(joined) = env::join_paths(paths) {
+        return Some(joined.to_string_lossy().into_owned());
+    }
+    let valid: Vec<&PathBuf> = paths
+        .iter()
+        .filter(|p| {
+            let ok = env::join_paths(std::iter::once(*p)).is_ok();
+            if !ok {
+                warn!(
+                    path = %p.display(),
+                    "skipping invalid PATH entry while preparing service environment"
+                );
+            }
+            ok
+        })
+        .collect();
+    if valid.is_empty() {
+        return None;
+    }
+    env::join_paths(valid)
+        .ok()
+        .map(|joined| joined.to_string_lossy().into_owned())
 }
 
 fn expand_secret_placeholders(raw: &str, secrets: &dyn SecretStore) -> String {
@@ -36,7 +165,7 @@ pub fn prepare_service_launch(
     }
 
     let is_java = service.kind.starts_with("java_");
-    let mut env_map: HashMap<String, String> = HashMap::new();
+    let mut env_map: BTreeMap<String, String> = BTreeMap::new();
     let mut prepend_paths: Vec<PathBuf> = Vec::new();
     let mut resolved_jdk_label: Option<String> = None;
 
@@ -45,8 +174,9 @@ pub fn prepare_service_launch(
         let jdk_res = resolve_effective_jdk(service, project, toolchains);
         resolved_jdk_label = jdk_res.display_label();
         if let Some(ref jdk) = jdk_res.toolchain {
-            let jdk_home = PathBuf::from(&jdk.home_path);
-            env_map.insert("JAVA_HOME".into(), jdk.home_path.clone());
+            let normalized = normalize_home_dir(&jdk.home_path);
+            let jdk_home = PathBuf::from(&normalized);
+            insert_env(&mut env_map, "JAVA_HOME", normalized);
             let bin = jdk_home.join("bin");
             if bin.is_dir() {
                 prepend_paths.push(bin);
@@ -59,9 +189,10 @@ pub fn prepare_service_launch(
         "java_maven" => {
             let mvn_res = resolve_build_toolchain("maven", project, toolchains);
             if let Some(ref tc) = mvn_res.toolchain {
-                env_map.insert("MAVEN_HOME".into(), tc.home_path.clone());
-                env_map.insert("M2_HOME".into(), tc.home_path.clone());
-                let bin = PathBuf::from(&tc.home_path).join("bin");
+                let normalized = normalize_home_dir(&tc.home_path);
+                insert_env(&mut env_map, "MAVEN_HOME", normalized.clone());
+                insert_env(&mut env_map, "M2_HOME", normalized.clone());
+                let bin = PathBuf::from(&normalized).join("bin");
                 if bin.is_dir() {
                     prepend_paths.push(bin);
                 }
@@ -70,8 +201,9 @@ pub fn prepare_service_launch(
         "java_gradle" => {
             let gr_res = resolve_build_toolchain("gradle", project, toolchains);
             if let Some(ref tc) = gr_res.toolchain {
-                env_map.insert("GRADLE_HOME".into(), tc.home_path.clone());
-                let bin = PathBuf::from(&tc.home_path).join("bin");
+                let normalized = normalize_home_dir(&tc.home_path);
+                insert_env(&mut env_map, "GRADLE_HOME", normalized.clone());
+                let bin = PathBuf::from(&normalized).join("bin");
                 if bin.is_dir() {
                     prepend_paths.push(bin);
                 }
@@ -80,7 +212,7 @@ pub fn prepare_service_launch(
         "node" => {
             let node_res = resolve_build_toolchain("node", project, toolchains);
             if let Some(ref tc) = node_res.toolchain {
-                let home = PathBuf::from(&tc.home_path);
+                let home = PathBuf::from(normalize_home_dir(&tc.home_path));
                 let bin = home.join("bin");
                 if bin.is_dir() {
                     prepend_paths.push(bin);
@@ -90,13 +222,23 @@ pub fn prepare_service_launch(
             }
         }
         "python" => {
+            let mut has_virtual_env = false;
             // 1) Project-local virtualenv (.venv / venv / .conda) takes highest priority.
             if let Some(venv) =
                 crate::toolchain::find_local_python_venv(&working_dir, Path::new(&service.root_dir))
             {
-                env_map.insert("VIRTUAL_ENV".into(), venv.to_string_lossy().into_owned());
+                let venv_norm = normalize_home_dir(&venv.to_string_lossy());
+                insert_env(&mut env_map, "VIRTUAL_ENV", venv_norm);
+                has_virtual_env = true;
                 #[cfg(windows)]
-                let venv_bin = venv.join("Scripts");
+                let venv_bin = {
+                    let scripts = venv.join("Scripts");
+                    if scripts.is_dir() {
+                        scripts
+                    } else {
+                        venv.join("bin")
+                    }
+                };
                 #[cfg(not(windows))]
                 let venv_bin = venv.join("bin");
                 if venv_bin.is_dir() {
@@ -107,9 +249,20 @@ pub fn prepare_service_launch(
             // 2) Global default registered Python toolchain follows after any local venv.
             let py_res = resolve_build_toolchain("python", project, toolchains);
             if let Some(ref tc) = py_res.toolchain {
-                let home = PathBuf::from(&tc.home_path);
+                let normalized = normalize_home_dir(&tc.home_path);
+                let home = PathBuf::from(&normalized);
+                if !has_virtual_env && home.join("pyvenv.cfg").is_file() {
+                    insert_env(&mut env_map, "VIRTUAL_ENV", normalized);
+                }
                 #[cfg(windows)]
-                let scripts = home.join("Scripts");
+                let scripts = {
+                    let s = home.join("Scripts");
+                    if s.is_dir() {
+                        s
+                    } else {
+                        home.join("bin")
+                    }
+                };
                 #[cfg(not(windows))]
                 let scripts = home.join("bin");
                 if scripts.is_dir() {
@@ -129,22 +282,22 @@ pub fn prepare_service_launch(
         if let Some(existing) = env::var_os("PATH") {
             all_paths.extend(env::split_paths(&existing));
         }
-        if let Ok(joined) = env::join_paths(&all_paths) {
-            env_map.insert("PATH".into(), joined.to_string_lossy().into_owned());
+        if let Some(joined) = join_paths_resilient(&all_paths) {
+            insert_env(&mut env_map, "PATH", joined);
         }
     }
 
     // 4. Default ANSI colors & encoding ergonomics
     if service.kind == "node" {
-        env_map.insert("FORCE_COLOR".into(), "1".into());
+        insert_env(&mut env_map, "FORCE_COLOR", "1".into());
     } else if service.kind == "python" {
-        env_map.insert("PYTHONUNBUFFERED".into(), "1".into());
-        env_map.insert("PYTHONUTF8".into(), "1".into());
-        env_map.insert("PYTHONIOENCODING".into(), "utf-8".into());
-        env_map.insert("FORCE_COLOR".into(), "1".into());
-        env_map.insert("CLICOLOR_FORCE".into(), "1".into());
+        insert_env(&mut env_map, "PYTHONUNBUFFERED", "1".into());
+        insert_env(&mut env_map, "PYTHONUTF8", "1".into());
+        insert_env(&mut env_map, "PYTHONIOENCODING", "utf-8".into());
+        insert_env(&mut env_map, "FORCE_COLOR", "1".into());
+        insert_env(&mut env_map, "CLICOLOR_FORCE", "1".into());
     } else if is_java {
-        env_map.insert("SPRING_OUTPUT_ANSI_ENABLED".into(), "ALWAYS".into());
+        insert_env(&mut env_map, "SPRING_OUTPUT_ANSI_ENABLED", "ALWAYS".into());
     }
 
     // 5. Build effective JVM args & Spring profile injection (only for main run command, not custom prebuild)
@@ -165,7 +318,7 @@ pub fn prepare_service_launch(
 
         let profile = service.spring_profile.trim();
         if command_override.is_none() && !profile.is_empty() {
-            env_map.insert("SPRING_PROFILES_ACTIVE".into(), profile.to_string());
+            insert_env(&mut env_map, "SPRING_PROFILES_ACTIVE", profile.to_string());
         }
 
         match service.kind.as_str() {
@@ -178,18 +331,21 @@ pub fn prepare_service_launch(
                         } else {
                             format!("{cur} -Dfile.encoding=UTF-8")
                         };
-                        env_map.insert("MAVEN_OPTS".into(), merged);
+                        insert_env(&mut env_map, "MAVEN_OPTS", merged);
                     }
                 }
                 if command_override.is_none() && command_line.contains("spring-boot:run") {
                     if !jvm_args.is_empty()
                         && !command_line.contains("spring-boot.run.jvmArguments")
                     {
+                        let escaped = escape_double_quoted_arg(&jvm_args);
                         command_line
-                            .push_str(&format!(" \"-Dspring-boot.run.jvmArguments={jvm_args}\""));
+                            .push_str(&format!(" \"-Dspring-boot.run.jvmArguments={escaped}\""));
                     }
                     if !profile.is_empty() && !command_line.contains("spring-boot.run.profiles") {
-                        command_line.push_str(&format!(" -Dspring-boot.run.profiles={profile}"));
+                        let escaped = escape_double_quoted_arg(profile);
+                        command_line
+                            .push_str(&format!(" \"-Dspring-boot.run.profiles={escaped}\""));
                     }
                 } else if !jvm_args.is_empty() {
                     let cur = env_map
@@ -211,7 +367,7 @@ pub fn prepare_service_launch(
                         } else {
                             format!("{cur} {extra}")
                         };
-                        env_map.insert("MAVEN_OPTS".into(), merged);
+                        insert_env(&mut env_map, "MAVEN_OPTS", merged);
                     }
                 }
             }
@@ -227,20 +383,31 @@ pub fn prepare_service_launch(
                 };
                 if !gradle_args.is_empty() {
                     let cur = env::var("GRADLE_OPTS").unwrap_or_default();
-                    let merged = if cur.trim().is_empty() {
-                        gradle_args.to_string()
+                    let extra = if cur.contains("-Dfile.encoding=") {
+                        gradle_args
+                            .strip_prefix("-Dfile.encoding=UTF-8")
+                            .map(str::trim)
+                            .unwrap_or(gradle_args)
                     } else {
-                        format!("{cur} {gradle_args}")
+                        gradle_args
                     };
-                    env_map.insert("GRADLE_OPTS".into(), merged);
+                    if !extra.is_empty() {
+                        let merged = if cur.trim().is_empty() {
+                            extra.to_string()
+                        } else {
+                            format!("{cur} {extra}")
+                        };
+                        insert_env(&mut env_map, "GRADLE_OPTS", merged);
+                    }
                 }
                 if command_override.is_none()
                     && command_line.contains("bootRun")
                     && !profile.is_empty()
                     && !command_line.contains("spring.profiles.active")
                 {
+                    let escaped = escape_double_quoted_arg(profile);
                     command_line
-                        .push_str(&format!(" --args=\"--spring.profiles.active={profile}\""));
+                        .push_str(&format!(" --args=\"--spring.profiles.active={escaped}\""));
                 }
                 // A shared daemon, possibly started by an IDE, would fork the application outside this
                 // service's process tree: not stopped, measured or recognized as ours.
@@ -251,10 +418,11 @@ pub fn prepare_service_launch(
                 let exports_launch = runs_app;
                 if exports_launch || (runs_app && !app_args.is_empty()) {
                     let script = ensure_gradle_init_script(support_dir)?;
-                    command_line.push_str(&format!(" --init-script \"{}\"", script.display()));
+                    let escaped_script = escape_double_quoted_arg(&script.to_string_lossy());
+                    command_line.push_str(&format!(" --init-script \"{escaped_script}\""));
                 }
                 if runs_app && !app_args.is_empty() {
-                    env_map.insert("STACKDOCK_APP_JVM_ARGS".into(), app_args.join("\n"));
+                    insert_env(&mut env_map, "STACKDOCK_APP_JVM_ARGS", app_args.join("\n"));
                 }
                 if exports_launch {
                     // Gradle only builds; the application then runs directly in our process tree.
@@ -268,27 +436,54 @@ pub fn prepare_service_launch(
                     command_line.push_str(
                         " && if [ -f \"$STACKDOCK_LAUNCH_SCRIPT\" ]; then exec /bin/sh \"$STACKDOCK_LAUNCH_SCRIPT\"; fi",
                     );
-                    env_map.insert(
-                        "STACKDOCK_LAUNCH_SCRIPT".into(),
+                    insert_env(
+                        &mut env_map,
+                        "STACKDOCK_LAUNCH_SCRIPT",
                         launch.to_string_lossy().into_owned(),
                     );
                 }
             }
             "java_jar" if command_override.is_none() => {
+                let has_jar_flag = command_line.find(" -jar ");
                 let mut extra = Vec::new();
                 if !jvm_args.is_empty() {
                     extra.push(jvm_args);
                 }
                 if !profile.is_empty() && !command_line.contains("spring.profiles.active") {
-                    extra.push(format!("-Dspring.profiles.active={profile}"));
+                    let needs_quote = profile.chars().any(|c| {
+                        c.is_whitespace()
+                            || matches!(
+                                c,
+                                '"' | '\''
+                                    | '$'
+                                    | '`'
+                                    | '&'
+                                    | '|'
+                                    | ';'
+                                    | '('
+                                    | ')'
+                                    | '<'
+                                    | '>'
+                                    | ','
+                                    | '%'
+                                    | '^'
+                                    | '!'
+                            )
+                    });
+                    if needs_quote {
+                        let escaped = escape_double_quoted_arg(profile);
+                        extra.push(format!("\"-Dspring.profiles.active={escaped}\""));
+                    } else {
+                        extra.push(format!("-Dspring.profiles.active={profile}"));
+                    }
                 }
                 if !extra.is_empty() {
                     let extra_str = extra.join(" ");
-                    if let Some(idx) = command_line.find(" -jar ") {
+                    if let Some(idx) = has_jar_flag {
                         let (head, tail) = command_line.split_at(idx);
                         command_line = format!("{head} {extra_str}{tail}");
                     } else {
-                        env_map.insert("JAVA_TOOL_OPTIONS".into(), extra_str);
+                        insert_env(&mut env_map, "JAVA_TOOL_OPTIONS", extra_str);
                     }
                 }
             }
@@ -312,7 +507,7 @@ pub fn prepare_service_launch(
                         other => other.to_string(),
                     };
                     let expanded = expand_secret_placeholders(&raw_val, secrets);
-                    env_map.insert(key.to_string(), expanded);
+                    insert_env(&mut env_map, key.to_string(), expanded);
                 }
             }
             Ok(_) => {

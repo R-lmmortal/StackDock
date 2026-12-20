@@ -27,8 +27,28 @@ fn extract_tool_prefix<'a>(command: &'a str, fallback: &'a str) -> &'a str {
 }
 
 fn quote_if_whitespace(arg: &str) -> String {
-    if arg.chars().any(char::is_whitespace) && !(arg.starts_with('"') && arg.ends_with('"')) {
-        format!("\"{arg}\"")
+    let needs_quoting = arg.chars().any(|c| {
+        c.is_whitespace()
+            || matches!(
+                c,
+                '"' | '\''
+                    | '$'
+                    | '`'
+                    | '&'
+                    | '|'
+                    | ';'
+                    | '('
+                    | ')'
+                    | '<'
+                    | '>'
+                    | ','
+                    | '%'
+                    | '^'
+                    | '!'
+            )
+    });
+    if needs_quoting && !(arg.starts_with('"') && arg.ends_with('"') && arg.len() >= 2) {
+        format!("\"{}\"", escape_double_quoted_arg(arg))
     } else {
         arg.to_string()
     }
