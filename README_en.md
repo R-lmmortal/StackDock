@@ -100,14 +100,14 @@ This v0.2.0 session on Apple Silicon runs two Node.js services, one Python servi
 - **macOS process management** uses a separate process group per service and tracks memory, CPU and listening ports.
 - **Graceful shutdown** sends `Ctrl+C` on Windows or `SIGTERM` on macOS for supported services. StackDock waits up to three seconds before stopping remaining processes.
 - **Daemonless Gradle Runs**: Standard `bootRun` / `run` tasks compile via Gradle while StackDock hosts the application JVM directly — eliminating lingering Gradle daemon memory and restoring clean `Ctrl+C` / `SIGTERM` shutdown.
-- **Workflows, Readiness Probes & Health Monitoring**: Save reusable **Launch Sets**, declare explicit inter-service dependencies, preview launch plans with preflight checks, and launch in topological waves waiting on TCP ports, loopback HTTP paths, or log patterns (prebuild time excluded from the 60s readiness timeout); includes auto-retry on crash, failure diagnosis, and optional background health monitoring.
+- **Workflows, Readiness Probes & Health Monitoring**: Save reusable **Launch Sets**, declare explicit inter-service dependencies, preview launch plans with preflight checks, and launch in topological waves with live stage progress waiting on TCP ports, loopback HTTP paths, or log patterns (prebuild time excluded from the 60s readiness timeout); includes auto-retry on crash, failure diagnosis, and optional background HTTP/TCP health monitoring (retaining the last 60 checks with success rate and mean latency).
 - **Environments & Secret Vault**: Switch project-level environment variable profiles; store sensitive tokens in the OS keyring (with automatic AES-256-GCM encrypted file fallback) and inject them safely via `{{secret:KEY}}`.
 
 ### 4. High-Throughput Logs, Architecture Insights & Desktop Craft
 - **Virtualized Log Terminal**: Bounded per-service ring buffer (default 3,000 lines, configurable up to 20,000; 4 MiB text cap, 64 KiB single-line truncation), 50ms batched push, UTF-8 with GBK fallback to prevent garbled CJK output on Windows, full ANSI colors, `Ctrl+F` (`⌘F` on macOS) search & level filters, aggregated multi-service logs with TraceId search, clickable `localhost:PORT` links, and `.log` export.
 - **Architecture Overview & Staleness Detection**: Visualizes multi-module dependency graphs, detected middleware (MySQL / Redis / Nacos / Kafka / LLM, etc.), and a concise directory tree; flags running services when source files, build scripts, or JAR artifacts change across transitive dependencies.
 - **Port Radar**: Scans local TCP listening sockets, highlights port conflicts blocking configured services, and lets you terminate conflicting processes safely.
-- **Desktop Polish**: Single-instance activation, launch at login & silent tray startup, `Ctrl+K` (`⌘K` on macOS) quick service search, unsaved config guard, bundled offline Geist / Geist Mono fonts with customizable font family & sizing, and built-in **English / 简体中文 / Follow System** instant switching across UI, system tray, and backend diagnostics.
+- **Desktop Polish**: Single-instance activation, launch at login & silent tray startup, optional background native notifications & on-demand GitHub stable update checks, `Ctrl+K` (`⌘K` on macOS) quick service search, unsaved config guard, bundled offline Geist / Geist Mono fonts with customizable font family & sizing, and built-in **English / 简体中文 / Follow System** instant switching across UI, system tray, and backend diagnostics.
 
 ---
 
@@ -228,11 +228,15 @@ StackDock/
 │       ├── workflow.rs             # Launch sets, topological dependencies & env profiles
 │       ├── workflow_commands.rs    # Workflow IPC & config diagnostics
 │       ├── scanner.rs              # Directory scanner: Maven / Gradle / Node / Python / JAR
+│       ├── rescan.rs               # Incremental project rescan & diff
+│       ├── bundle.rs               # Redacted .stackdock.json bundle export & import
 │       ├── toolchain.rs            # Toolchain discovery & 3-tier resolution
 │       ├── inspector.rs            # Architecture, middleware & module topology inspector
 │       ├── ports.rs                # Port Radar
 │       ├── db.rs                   # SQLite WAL persistence & migrations
 │       ├── secrets.rs              # OS keyring + AES-256-GCM encrypted fallback
+│       ├── notifications.rs        # Optional background native OS notifications
+│       ├── updates.rs              # On-demand GitHub Releases stable update check
 │       └── tray.rs                 # System tray menu, live tooltip & window recreation
 ├── frontend/                       # React 19 + TypeScript + Vite 6 + Tailwind v4
 └── scripts/
