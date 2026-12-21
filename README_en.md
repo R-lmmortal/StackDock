@@ -227,13 +227,13 @@ StackDock/
 │       ├── process/                # Process trees, orchestration, logs, telemetry, staleness & tests
 │       ├── workflow.rs             # Launch sets, topological dependencies & env profiles
 │       ├── workflow_commands.rs    # Workflow IPC & config diagnostics
-│       ├── scanner.rs              # Directory scanner: Maven / Gradle / Node / Python / JAR
+│       ├── scanner/                # Directory scanner: Maven / Gradle / Node / Python / JAR
 │       ├── rescan.rs               # Incremental project rescan & diff
 │       ├── bundle.rs               # Redacted .stackdock.json bundle export & import
 │       ├── toolchain.rs            # Toolchain discovery & 3-tier resolution
-│       ├── inspector.rs            # Architecture, middleware & module topology inspector
+│       ├── inspector/              # Architecture, middleware & module topology inspector
 │       ├── ports.rs                # Port Radar
-│       ├── db.rs                   # SQLite WAL persistence & migrations
+│       ├── db/                     # SQLite WAL persistence & migrations, one file per table
 │       ├── secrets.rs              # OS keyring + AES-256-GCM encrypted fallback
 │       ├── notifications.rs        # Optional background native OS notifications
 │       ├── updates.rs              # On-demand GitHub Releases stable update check
