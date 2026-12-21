@@ -252,3 +252,9 @@ StackDock/
 
 - Copyright © 2026 [Venustar-ZL](https://github.com/Venustar-ZL)
 - 欢迎通过 Issue 反馈问题或提交 PR，贡献前请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+---
+
+## 社区
+
+感谢 [LINUX DO](https://linux.do) 社区佬友们的反馈与建议。
