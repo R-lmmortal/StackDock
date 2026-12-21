@@ -222,15 +222,15 @@ StackDock/
 │   └── src/
 │       ├── main.rs                 # Entrypoint (doubles as Windows Ctrl+C helper)
 │       ├── lib.rs                  # Single-instance, autostart, on-demand window & cleanup
-│       ├── commands.rs             # Tauri IPC commands
+│       ├── commands/               # Tauri IPC commands, one file per feature area
 │       ├── i18n.rs                 # Backend & system tray i18n (zh-CN / en / auto)
 │       ├── process/                # Process trees, orchestration, logs, telemetry, staleness & tests
 │       ├── workflow.rs             # Launch sets, topological dependencies & env profiles
 │       ├── workflow_commands.rs    # Workflow IPC & config diagnostics
 │       ├── scanner/                # Directory scanner: Maven / Gradle / Node / Python / JAR
 │       ├── rescan.rs               # Incremental project rescan & diff
-│       ├── bundle.rs               # Redacted .stackdock.json bundle export & import
-│       ├── toolchain.rs            # Toolchain discovery & 3-tier resolution
+│       ├── bundle/                 # Redacted .stackdock.json bundle export & import
+│       ├── toolchain/              # Toolchain discovery & 3-tier resolution
 │       ├── inspector/              # Architecture, middleware & module topology inspector
 │       ├── ports.rs                # Port Radar
 │       ├── db/                     # SQLite WAL persistence & migrations, one file per table

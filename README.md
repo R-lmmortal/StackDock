@@ -222,15 +222,15 @@ StackDock/
 │   └── src/
 │       ├── main.rs                 # 入口（兼作 Windows Ctrl+C 辅助进程）
 │       ├── lib.rs                  # 单实例、开机自启、窗口按需创建与退出清理
-│       ├── commands.rs             # Tauri IPC 命令层
+│       ├── commands/               # Tauri IPC 命令层，按功能区分文件
 │       ├── i18n.rs                 # 后端与系统托盘双语适配（zh-CN / en / 系统语言探测）
 │       ├── process/                # 进程树、启停编排、日志管线、资源采样、变更检测与回归测试
 │       ├── workflow.rs             # 启动集合、依赖拓扑排序与环境覆盖
 │       ├── workflow_commands.rs    # 编排与一键诊断 IPC
 │       ├── scanner/                # 目录扫描：Maven / Gradle / Node / Python / JAR，按构建工具分文件
 │       ├── rescan.rs               # 已有项目增量重扫描与差异对比
-│       ├── bundle.rs               # .stackdock.json 项目配置包脱敏导出与重锚导入
-│       ├── toolchain.rs            # 工具链发现与三级优先级解析
+│       ├── bundle/                 # .stackdock.json 项目配置包脱敏导出与重锚导入
+│       ├── toolchain/              # 工具链发现与三级优先级解析，按工具链类型列出候选目录
 │       ├── inspector/              # 服务架构、中间件与模块拓扑分析，按服务类型收集模块
 │       ├── ports.rs                # 端口雷达
 │       ├── db/                     # SQLite WAL 数据层与迁移，按数据表分文件
