@@ -10,7 +10,7 @@ where
     Deserialize::deserialize(deserializer).map(Some)
 }
 
-pub const TOOLCHAIN_KINDS: [&str; 6] = ["jdk", "maven", "gradle", "node", "python", "go"];
+pub const TOOLCHAIN_KINDS: [&str; 7] = ["jdk", "maven", "gradle", "node", "python", "go", "adb"];
 pub const SERVICE_KINDS: [&str; 7] = [
     "node",
     "java_maven",

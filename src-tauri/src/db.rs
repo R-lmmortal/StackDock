@@ -35,8 +35,8 @@ fn validate_toolchain_kind(raw: &str) -> AppResult<String> {
         Ok(trimmed)
     } else {
         Err(AppError::BadRequest(crate::tf!(
-            "不支持的工具链类型：{raw}（仅允许 jdk / maven / gradle / node / python / go）",
-            "Unsupported toolchain kind: {raw} (allowed: jdk / maven / gradle / node / python / go)"
+            "不支持的工具链类型：{raw}（仅允许 jdk / maven / gradle / node / python / go / adb）",
+            "Unsupported toolchain kind: {raw} (allowed: jdk / maven / gradle / node / python / go / adb)"
         )))
     }
 }

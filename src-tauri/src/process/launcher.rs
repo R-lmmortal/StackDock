@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::*;
+use crate::toolchain::android;
 
 #[derive(Debug, Clone)]
 pub struct PreparedLaunch {
@@ -170,6 +171,48 @@ fn expand_secret_placeholders(raw: &str, secrets: &dyn SecretStore) -> String {
     .into_owned()
 }
 
+fn add_android_tools(
+    toolchains: &[Toolchain],
+    vars: &mut BTreeMap<String, String>,
+    paths: &mut Vec<PathBuf>,
+) {
+    let configured = |key: &str| {
+        vars.iter().find_map(|(k, value)| {
+            (k == key || (cfg!(windows) && k.eq_ignore_ascii_case(key))).then_some(value)
+        })
+    };
+    let home = configured("ANDROID_HOME");
+    let sdk = configured("ANDROID_SDK_ROOT");
+    let bin = if let Some(root) = home.or(sdk) {
+        // An explicit SDK should not accidentally pick up a different installation.
+        android::bin_dir(Path::new(root))
+    } else {
+        toolchains
+            .iter()
+            .find(|tc| tc.kind == "adb" && tc.is_default)
+            .and_then(|tc| android::bin_dir(Path::new(&tc.home_path)))
+            .or_else(|| android::candidates().next())
+    };
+    let Some(bin) = bin else {
+        return;
+    };
+    // Standalone installations (e.g. Homebrew) need PATH, but are not an SDK.
+    if bin.ends_with("platform-tools") {
+        if let Some(root) = bin.parent() {
+            let missing = [
+                ("ANDROID_HOME", home.is_none()),
+                ("ANDROID_SDK_ROOT", sdk.is_none()),
+            ];
+            for (key, unset) in missing {
+                if unset {
+                    insert_env(vars, key, root.to_string_lossy().into_owned());
+                }
+            }
+        }
+    }
+    paths.push(bin);
+}
+
 pub fn prepare_service_launch(
     service: &Service,
     project: Option<&Project>,
@@ -299,18 +342,7 @@ pub fn prepare_service_launch(
         _ => {}
     }
 
-    // 3. Build child PATH (prepend tool bins ahead of existing PATH)
-    if !prepend_paths.is_empty() {
-        let mut all_paths = prepend_paths;
-        if let Some(existing) = env::var_os("PATH") {
-            all_paths.extend(env::split_paths(&existing));
-        }
-        if let Some(joined) = join_paths_resilient(&all_paths) {
-            insert_env(&mut env_map, "PATH", joined);
-        }
-    }
-
-    // 4. Default ANSI colors & encoding ergonomics
+    // 3. Default ANSI colors & encoding ergonomics
     if service.kind == "node" {
         insert_env(&mut env_map, "FORCE_COLOR", "1".into());
     } else if service.kind == "python" {
@@ -323,7 +355,7 @@ pub fn prepare_service_launch(
         insert_env(&mut env_map, "SPRING_OUTPUT_ANSI_ENABLED", "ALWAYS".into());
     }
 
-    // 5. Build effective JVM args & Spring profile injection (only for main run command, not custom prebuild)
+    // 4. Build effective JVM args & Spring profile injection (only for main run command, not custom prebuild)
     let mut command_line = command_override
         .unwrap_or(&service.command)
         .trim()
@@ -556,7 +588,8 @@ pub fn prepare_service_launch(
         }
     }
 
-    // 6. User-defined env_json overrides (with {{secret:KEY}} expansion)
+    // 5. User-defined env_json overrides (with {{secret:KEY}} expansion)
+    let mut explicit_path = false;
     let env_trimmed = service.env_json.trim();
     if !env_trimmed.is_empty() {
         match serde_json::from_str::<Value>(env_trimmed) {
@@ -572,6 +605,8 @@ pub fn prepare_service_launch(
                         other => other.to_string(),
                     };
                     let expanded = expand_secret_placeholders(&raw_val, secrets);
+                    explicit_path |=
+                        key == "PATH" || (cfg!(windows) && key.eq_ignore_ascii_case("PATH"));
                     insert_env(&mut env_map, key.to_string(), expanded);
                 }
             }
@@ -588,6 +623,19 @@ pub fn prepare_service_launch(
                     "ignoring malformed env_json during service launch"
                 );
             }
+        }
+    }
+
+    // 6. Read the effective SDK selection before building the child PATH.
+    if matches!(service.kind.as_str(), "python" | "custom") {
+        add_android_tools(toolchains, &mut env_map, &mut prepend_paths);
+    }
+    if !explicit_path && !prepend_paths.is_empty() {
+        if let Some(existing) = env::var_os("PATH") {
+            prepend_paths.extend(env::split_paths(&existing));
+        }
+        if let Some(joined) = join_paths_resilient(&prepend_paths) {
+            insert_env(&mut env_map, "PATH", joined);
         }
     }
 

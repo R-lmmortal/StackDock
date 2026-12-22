@@ -9,6 +9,7 @@ use regex::Regex;
 use crate::models::{Project, ScannedServiceCandidate, Service, Toolchain, ToolchainUpsertIn};
 use crate::process::probe::run as run_hidden_command;
 
+pub(crate) mod android;
 mod candidates;
 mod conda;
 mod discover;

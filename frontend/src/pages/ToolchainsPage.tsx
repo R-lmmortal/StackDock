@@ -50,6 +50,8 @@ function kindLabel(kind: ToolchainKind): string {
       return 'Python';
     case 'go':
       return 'Go';
+    case 'adb':
+      return 'ADB';
   }
 }
 
@@ -111,7 +113,7 @@ export function ToolchainsPage({
   );
 
   const counts = React.useMemo(() => {
-    const c = { all: toolchains.length, jdk: 0, maven: 0, gradle: 0, node: 0, python: 0, go: 0 };
+    const c = { all: toolchains.length, jdk: 0, maven: 0, gradle: 0, node: 0, python: 0, go: 0, adb: 0 };
     for (const tc of toolchains) c[tc.kind] += 1;
     return c;
   }, [toolchains]);
@@ -251,8 +253,9 @@ export function ToolchainsPage({
                   { value: 'maven', label: 'Maven', count: counts.maven },
                   { value: 'gradle', label: 'Gradle', count: counts.gradle },
                   { value: 'node', label: 'Node', count: counts.node },
-                  { value: 'python', label: 'Python', count: counts.python },
+                  { value: 'python', label: 'Python / Conda', count: counts.python },
                   { value: 'go', label: 'Go', count: counts.go },
+                  { value: 'adb', label: 'ADB', count: counts.adb },
                 ]}
               />
             </div>
@@ -512,10 +515,11 @@ export function ToolchainsPage({
               <option value="node">Node.js</option>
               <option value="python">{t('toolchains.pythonOption')}</option>
               <option value="go">Go</option>
+              <option value="adb">ADB (Android Debug Bridge)</option>
             </SelectField>
           </FieldLabel>
 
-          <FieldLabel label={t('toolchains.homeField')} hint={t('common.required')}>
+          <FieldLabel label={tcKind === 'adb' ? t('toolchains.adbHome') : t('toolchains.homeField')} hint={t('common.required')}>
             <div className="flex gap-1.5">
               <input
                 autoFocus

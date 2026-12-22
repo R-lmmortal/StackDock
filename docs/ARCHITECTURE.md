@@ -67,6 +67,12 @@ args = ["--mcp"]
 - 普通环境变量以明文保存在配置中。`{{secret:KEY}}` 在启动时从[凭据存储](../src-tauri/src/secrets.rs)解析。请先检查项目脚本和工具链来源，再向子进程提供凭据。
 - [项目配置包](../src-tauri/src/bundle.rs)支持将单个项目、服务和编排手动导出为使用相对路径与工具链版本提示的 `.stackdock.json`（默认自动脱敏疑似明文敏感变量，保留 `{{secret:KEY}}` 引用），并在其他目录或机器上单事务导入重锚。
 
+### 脚本指定解释器和 Android 工具
+
+- 在 macOS 等 Unix 系统上，Python 和自定义命令如果以环境内的绝对解释器路径开头（如 `"/path/to/envs/demo/bin/python" -u worker.py`，也可在前面加 `exec`），实际运行的解释器不由 PATH 决定。启动器据此识别 `conda-meta` 或 `pyvenv.cfg`，优先使用该环境，保留符号链接所在位置。普通 `python worker.py` 仍沿用原来的工具链选择顺序。解析只检查命令开头，不执行命令来推断环境。
+- ADB 在「工具链」中单独登记。可选择 Android SDK、`platform-tools` 目录，或输入 adb 可执行文件的绝对路径。扫描和手动保存时运行 `adb version` 验证版本，不连接设备。
+- Python 和自定义命令启动时按任务指定的 SDK、已登记的默认 ADB、本机环境变量和常见目录、PATH 的顺序查找。无需提前点击扫描；启动阶段只检查文件。若找到 SDK 下的 `platform-tools`，只为子进程补齐缺少的 `ANDROID_HOME`、`ANDROID_SDK_ROOT`。独立安装的 adb 不推断 SDK 根目录。任务手动指定的 PATH 保持不变。
+
 ## 窗口与日志
 
 桌面端的[前端接口](../frontend/src/api.ts)调用 [Tauri 命令](../src-tauri/src/commands.rs)和[编排命令](../src-tauri/src/workflow_commands.rs)。服务状态通过 `service-status` 推送，资源采样通过 `service-metrics` 推送。浏览器开发预览使用本地演示数据，发布版不启动 HTTP 接口。

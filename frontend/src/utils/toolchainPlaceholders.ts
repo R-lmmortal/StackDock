@@ -42,6 +42,14 @@ export function toolchainPlaceholders(kind: ToolchainKind, mac: boolean): Toolch
         name: 'Python 3.12.7',
         version: '3.12.7',
       };
+    case 'adb':
+      return {
+        home: mac
+          ? '/Users/dev/Library/Android/sdk/platform-tools'
+          : 'C:\\Users\\dev\\AppData\\Local\\Android\\Sdk\\platform-tools',
+        name: 'Android Debug Bridge',
+        version: '36.0.0',
+      };
     case 'go':
       return {
         home: mac ? '/usr/local/go' : 'C:\\Program Files\\Go',

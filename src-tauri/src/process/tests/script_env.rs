@@ -24,6 +24,67 @@ fn environment(service: &Service, tools: &[Toolchain]) -> HashMap<String, String
 }
 
 #[test]
+fn adb_sdk_probe_and_launch_respect_task_overrides() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = Database::open_in_memory().unwrap();
+    let sdk = tmp.path().join("Android SDK");
+    let bin = sdk.join("platform-tools");
+    let exe = bin.join("adb");
+    executable(
+        &exe,
+        "Android Debug Bridge version 1.0.41\nVersion 36.0.0-1234",
+    );
+    for path in [&sdk, &bin, &exe] {
+        let adb = probe_toolchain_path("adb", path).expect("valid platform-tools");
+        assert_eq!(adb.version, "36.0.0-1234");
+        assert_eq!(Path::new(&adb.home_path), bin);
+        db.upsert_toolchain(adb).unwrap();
+    }
+    let tools = db.list_toolchains(Some("adb")).unwrap();
+    assert_eq!(tools.len(), 1);
+    let mut svc = test_service(&db, tmp.path(), "python", "python -u worker.py", "");
+    for kind in ["python", "custom"] {
+        svc.kind = kind.into();
+        let vars = environment(&svc, &tools);
+        assert_eq!(Path::new(&vars["ANDROID_HOME"]), sdk);
+        assert_eq!(vars["ANDROID_HOME"], vars["ANDROID_SDK_ROOT"]);
+        assert!(env::split_paths(&vars["PATH"]).any(|p| p == bin));
+    }
+    svc.kind = "node".into();
+    assert!(!environment(&svc, &tools).contains_key("ANDROID_HOME"));
+    svc.kind = "python".into();
+    svc.env_json = json!({"PATH":"/manual/bin","ANDROID_HOME":"/manual/sdk"}).to_string();
+    let vars = environment(&svc, &tools);
+    assert_eq!(vars["PATH"], "/manual/bin");
+    assert_eq!(vars["ANDROID_HOME"], "/manual/sdk");
+    assert!(!vars.contains_key("ANDROID_SDK_ROOT"));
+    svc.env_json = json!({"ANDROID_SDK_ROOT":sdk}).to_string();
+    let vars = environment(&svc, &[]);
+    assert_eq!(Path::new(&vars["ANDROID_HOME"]), sdk);
+    assert!(env::split_paths(&vars["PATH"]).any(|p| p == bin));
+}
+
+#[test]
+fn standalone_adb_does_not_invent_an_sdk_root() {
+    let tmp = tempfile::tempdir().unwrap();
+    let bin = tmp.path().join("bin");
+    let exe = bin.join("adb");
+    executable(&exe, "Android Debug Bridge version 1.0.41");
+    let db = Database::open_in_memory().unwrap();
+    let tool = db
+        .upsert_toolchain(probe_toolchain_path("adb", &bin).unwrap())
+        .unwrap();
+    assert_eq!(tool.version, "1.0.41");
+    let svc = test_service(&db, tmp.path(), "custom", "adb version", "");
+    let vars = environment(&svc, &[tool]);
+    assert!(!vars.contains_key("ANDROID_HOME"));
+    assert!(!vars.contains_key("ANDROID_SDK_ROOT"));
+    assert_eq!(env::split_paths(&vars["PATH"]).next().unwrap(), bin);
+    fs::set_permissions(&exe, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(probe_toolchain_path("adb", &bin).is_none());
+}
+
+#[test]
 fn explicit_conda_prefix_beats_local_venv_and_default_python() {
     let tmp = tempfile::tempdir().unwrap();
     let db = Database::open_in_memory().unwrap();

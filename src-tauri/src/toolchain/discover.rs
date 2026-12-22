@@ -20,7 +20,7 @@ fn dedup_key(kind: &str, home_path: &str) -> String {
 }
 
 /// Scans standard system locations, environment variables, PATH, JetBrains `.jdks` and version
-/// managers to auto-discover locally installed JDK / Maven / Gradle / Node / Python / Go toolchains.
+/// managers to auto-discover locally installed JDK / Maven / Gradle / Node / Python / Go / ADB toolchains.
 pub fn detect_local_toolchains() -> Vec<ToolchainUpsertIn> {
     let user_home = directories::UserDirs::new().map(|u| u.home_dir().to_path_buf());
     let var = |name: &str| {
@@ -49,6 +49,16 @@ pub fn detect_local_toolchains() -> Vec<ToolchainUpsertIn> {
                 .iter()
                 .filter_map(|home| probe_toolchain_path(kind, home)),
         );
+    }
+    // A standalone adb lives in an executable directory. Generic home
+    // normalization would strip a trailing bin and probe the wrong directory.
+    let mut seen_adb = HashSet::new();
+    for dir in android::candidates() {
+        if seen_adb.insert(dedup_key("adb", &dir.to_string_lossy())) {
+            if let Some(item) = android::probe(&dir) {
+                results.push(item);
+            }
+        }
     }
     for item in &mut results {
         // Strip Windows extended path prefix if present

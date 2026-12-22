@@ -99,6 +99,9 @@ fn find_jar_version(lib_dir: &Path, prefix: &str) -> Option<String> {
 }
 
 pub fn probe_toolchain_path(kind: &str, raw_path: &Path) -> Option<ToolchainUpsertIn> {
+    if kind == "adb" {
+        return android::probe(raw_path);
+    }
     let home = normalize_home_dir(raw_path);
     if !home.is_dir() {
         return None;

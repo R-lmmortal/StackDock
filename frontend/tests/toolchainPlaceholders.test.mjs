@@ -16,7 +16,9 @@ test('toolchainPlaceholders adapts home, name, and version per kind and OS', () 
   assert.ok(macJdk.home.endsWith('/Contents/Home'));
   assert.equal(macJdk.name, 'JDK 21 (Temurin)');
 
-  for (const kind of ['jdk', 'maven', 'gradle', 'node', 'python', 'go']) {
+  assert.ok(toolchainPlaceholders('adb', true).home.endsWith('/Android/sdk/platform-tools'));
+  assert.ok(toolchainPlaceholders('adb', false).home.endsWith('\\Android\\Sdk\\platform-tools'));
+  for (const kind of ['jdk', 'maven', 'gradle', 'node', 'python', 'go', 'adb']) {
     const mac = toolchainPlaceholders(kind, true);
     const win = toolchainPlaceholders(kind, false);
     assert.ok(!mac.home.startsWith('/opt/homebrew'), `${kind} macOS home must also exist on Intel Macs`);
