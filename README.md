@@ -94,6 +94,7 @@ StackDock 不替代代码编辑器，也不替代 Docker 运行数据库与中�
 
 ### 2. 多版本工具链按需隔离（不污染系统环境变量）
 - 自动发现本机 **JDK（8 / 11 / 17 / 21+）**、**Maven**、**Gradle**、**Node.js**、**Python（系统 / `uv` / `pyenv` / Conda，自动跳过 Windows Store 占位别名）** 与 **Go**。
+- 列出版本管理器安装的全部版本，不限于当前启用的一个。支持 **vfox**、nvm / nvm-windows、fnm、Volta、mise、asdf、SDKMAN! 和 jabba，并识别 vfox 与 nvm-windows 的自定义安装目录。
 - **三级优先级解析**：`服务级覆盖 > 项目级默认 > 全局默认 > 系统 PATH`，仅向目标子进程注入 `JAVA_HOME` / `PATH`，绝不改动全局系统环境变量。
 
 ### 3. 可靠的进程树与构建编排

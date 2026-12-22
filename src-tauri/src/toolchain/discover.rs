@@ -19,51 +19,68 @@ fn dedup_key(kind: &str, home_path: &str) -> String {
     }
 }
 
-/// Scans standard system locations, environment variables, PATH, and JetBrains `.jdks`
-/// to auto-discover locally installed JDK / Maven / Gradle / Node / Python / Go toolchains.
+/// Scans standard system locations, environment variables, PATH, JetBrains `.jdks` and version
+/// managers to auto-discover locally installed JDK / Maven / Gradle / Node / Python / Go toolchains.
 pub fn detect_local_toolchains() -> Vec<ToolchainUpsertIn> {
-    let mut results = Vec::new();
-    let mut seen = HashSet::new();
-
-    let mut try_add = |kind: &str, path: &Path| {
-        let home = normalize_home_dir(path);
-        if !home.is_dir() || !seen.insert(dedup_key(kind, &home.to_string_lossy())) {
-            return;
-        }
-        if let Some(mut item) = probe_toolchain_path(kind, &home) {
-            // Strip Windows extended path prefix if present
-            if let Some(stripped) = item.home_path.strip_prefix(r"\\?\") {
-                item.home_path = stripped.to_string();
-            }
-            results.push(item);
-        }
+    let user_home = directories::UserDirs::new().map(|u| u.home_dir().to_path_buf());
+    let var = |name: &str| {
+        env::var_os(name)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
+    let managers = ManagerEnv {
+        home: user_home.as_deref(),
+        var: &var,
     };
 
-    let user_home = directories::UserDirs::new().map(|u| u.home_dir().to_path_buf());
-
-    for p in jdk_candidates(&user_home) {
-        try_add("jdk", &p);
+    let mut results = Vec::new();
+    for (kind, candidates) in [
+        ("jdk", jdk_candidates(&user_home)),
+        ("maven", maven_candidates(&user_home)),
+        ("gradle", gradle_candidates(&user_home)),
+        ("node", node_candidates()),
+        ("python", python_candidates(&user_home)),
+        ("go", go_candidates(&user_home)),
+    ] {
+        let managed = managed_candidates(kind, &managers);
+        results.extend(
+            distinct_homes(kind, candidates, managed)
+                .iter()
+                .filter_map(|home| probe_toolchain_path(kind, home)),
+        );
     }
-
-    for p in maven_candidates(&user_home) {
-        try_add("maven", &p);
+    for item in &mut results {
+        // Strip Windows extended path prefix if present
+        if let Some(stripped) = item.home_path.strip_prefix(r"\\?\") {
+            item.home_path = stripped.to_string();
+        }
     }
-
-    for p in gradle_candidates(&user_home) {
-        try_add("gradle", &p);
-    }
-
-    for p in node_candidates(&user_home) {
-        try_add("node", &p);
-    }
-
-    for p in python_candidates(&user_home) {
-        try_add("python", &p);
-    }
-
-    for p in go_candidates(&user_home) {
-        try_add("go", &p);
-    }
-
     results
+}
+
+/// One home per real directory, in discovery order. `JAVA_HOME` and the like may name a manager's
+/// link to the active version; that link moves on the next switch, so the version's own directory
+/// is used instead.
+pub(super) fn distinct_homes(
+    kind: &str,
+    candidates: Vec<PathBuf>,
+    managed: Vec<PathBuf>,
+) -> Vec<PathBuf> {
+    let resolve = |path: &PathBuf| {
+        let home = normalize_home_dir(path);
+        let key = dedup_key(kind, &home.to_string_lossy());
+        home.is_dir().then_some((key, home))
+    };
+    let mut version_dirs = HashMap::new();
+    for (key, home) in managed.iter().filter_map(resolve) {
+        version_dirs.entry(key).or_insert(home);
+    }
+    let mut seen = HashSet::new();
+    candidates
+        .iter()
+        .chain(&managed)
+        .filter_map(resolve)
+        .filter(|(key, _)| seen.insert(key.clone()))
+        .map(|(key, home)| version_dirs.get(&key).cloned().unwrap_or(home))
+        .collect()
 }

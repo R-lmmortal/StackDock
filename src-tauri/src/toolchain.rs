@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,6 +19,7 @@ mod python;
 #[cfg(test)]
 mod tests;
 mod version;
+mod version_managers;
 
 use candidates::{
     go_candidates, gradle_candidates, jdk_candidates, maven_candidates, node_candidates,
@@ -39,6 +40,7 @@ pub use version::{
     parse_java_version_output, parse_maven_version_output, parse_node_version_output,
     parse_python_version_output,
 };
+use version_managers::{managed_candidates, ManagerEnv};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ResolutionSource {

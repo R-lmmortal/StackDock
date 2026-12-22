@@ -1,4 +1,5 @@
-//! Per-kind lists of candidate install directories for toolchain discovery.
+//! Per-kind lists of candidate install directories for toolchain discovery. Versions installed by
+//! version managers are listed in `version_managers`.
 
 use super::*;
 
@@ -73,10 +74,6 @@ pub(super) fn jdk_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
         jdk_candidates.extend(find_in_path(&["java.exe"]));
         if let Some(ref home) = user_home {
             push_subdirs(&home.join(".jdks"), &mut jdk_candidates);
-            push_subdirs(
-                &home.join(".sdkman").join("candidates").join("java"),
-                &mut jdk_candidates,
-            );
             let scoop_apps = home.join("scoop").join("apps");
             if let Ok(entries) = fs::read_dir(&scoop_apps) {
                 for entry in entries.flatten() {
@@ -114,13 +111,6 @@ pub(super) fn jdk_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
         jdk_candidates.extend(find_in_path(&["java"]));
         if let Some(ref home) = user_home {
             push_subdirs(&home.join(".jdks"), &mut jdk_candidates);
-            push_subdirs(&home.join(".sdkman/candidates/java"), &mut jdk_candidates);
-            push_subdirs(
-                &home.join(".local/share/mise/installs/java"),
-                &mut jdk_candidates,
-            );
-            push_subdirs(&home.join(".asdf/installs/java"), &mut jdk_candidates);
-            push_subdirs(&home.join(".jabba/jdk"), &mut jdk_candidates);
             #[cfg(target_os = "macos")]
             push_subdirs(
                 &home.join("Library/Java/JavaVirtualMachines"),
@@ -162,6 +152,7 @@ pub(super) fn jdk_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
 }
 
 /// Maven discovery.
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(unused_variables))]
 pub(super) fn maven_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
     let mut maven_candidates: Vec<PathBuf> = Vec::new();
     for var in ["MAVEN_HOME", "M2_HOME"] {
@@ -238,22 +229,12 @@ pub(super) fn maven_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
             }
         }
         maven_candidates.extend(find_in_path(&["mvn"]));
-        if let Some(ref home) = user_home {
-            push_subdirs(
-                &home.join(".sdkman/candidates/maven"),
-                &mut maven_candidates,
-            );
-            push_subdirs(
-                &home.join(".local/share/mise/installs/maven"),
-                &mut maven_candidates,
-            );
-            push_subdirs(&home.join(".asdf/installs/maven"), &mut maven_candidates);
-        }
     }
     maven_candidates
 }
 
 /// Gradle discovery.
+#[cfg_attr(not(windows), allow(unused_variables))]
 pub(super) fn gradle_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
     let mut gradle_candidates: Vec<PathBuf> = Vec::new();
     if let Ok(v) = env::var("GRADLE_HOME") {
@@ -297,58 +278,21 @@ pub(super) fn gradle_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
             }
         }
         gradle_candidates.extend(find_in_path(&["gradle"]));
-        if let Some(ref home) = user_home {
-            push_subdirs(
-                &home.join(".sdkman/candidates/gradle"),
-                &mut gradle_candidates,
-            );
-            push_subdirs(
-                &home.join(".local/share/mise/installs/gradle"),
-                &mut gradle_candidates,
-            );
-            push_subdirs(&home.join(".asdf/installs/gradle"), &mut gradle_candidates);
-        }
     }
     gradle_candidates
 }
 
-/// Node discovery. Windows looks only at PATH, `Program Files` and nvm, not the user home.
-#[cfg_attr(windows, allow(unused_variables))]
-pub(super) fn node_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
+/// Node discovery.
+pub(super) fn node_candidates() -> Vec<PathBuf> {
     let mut node_candidates: Vec<PathBuf> = Vec::new();
     #[cfg(windows)]
     {
         node_candidates.extend(find_in_path(&["node.exe"]));
         node_candidates.push(PathBuf::from(r"C:\Program Files\nodejs"));
-        if let Ok(nvm) = env::var("NVM_HOME") {
-            push_subdirs(Path::new(&nvm), &mut node_candidates);
-        }
-        if let Ok(appdata) = env::var("APPDATA") {
-            push_subdirs(&Path::new(&appdata).join("nvm"), &mut node_candidates);
-        }
     }
     #[cfg(not(windows))]
     {
         node_candidates.extend(find_in_path(&["node"]));
-        if let Some(ref home) = user_home {
-            push_subdirs(&home.join(".nvm/versions/node"), &mut node_candidates);
-            push_subdirs(&home.join(".volta/tools/image/node"), &mut node_candidates);
-            push_subdirs(
-                &home.join(".local/share/mise/installs/node"),
-                &mut node_candidates,
-            );
-            push_subdirs(&home.join(".asdf/installs/nodejs"), &mut node_candidates);
-            for fnm_base in [
-                home.join("Library/Application Support/fnm/node-versions"),
-                home.join(".local/share/fnm/node-versions"),
-            ] {
-                let mut vers = Vec::new();
-                push_subdirs(&fnm_base, &mut vers);
-                for v in vers {
-                    node_candidates.push(v.join("installation"));
-                }
-            }
-        }
         #[cfg(target_os = "macos")]
         {
             for opt_root in ["/opt/homebrew/opt", "/usr/local/opt"] {
@@ -421,11 +365,6 @@ pub(super) fn python_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
         if let Some(ref home) = user_home {
             push_subdirs(&home.join(".pyenv/versions"), &mut python_candidates);
             push_subdirs(&home.join(".local/share/uv/python"), &mut python_candidates);
-            push_subdirs(
-                &home.join(".local/share/mise/installs/python"),
-                &mut python_candidates,
-            );
-            push_subdirs(&home.join(".asdf/installs/python"), &mut python_candidates);
             for conda_dir in ["miniconda3", "anaconda3", "miniforge3", "mambaforge"] {
                 let c = home.join(conda_dir);
                 python_candidates.push(c.clone());
@@ -464,7 +403,7 @@ pub(super) fn python_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
     python_candidates
 }
 
-/// Go discovery (official installer, `golang.org/dl` SDKs, scoop, mise, asdf, goenv, gvm, Homebrew).
+/// Go discovery (official installer, `golang.org/dl` SDKs, scoop, goenv, gvm, Homebrew).
 pub(super) fn go_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
     let mut go_candidates: Vec<PathBuf> = Vec::new();
     if let Ok(v) = env::var("GOROOT") {
@@ -485,12 +424,7 @@ pub(super) fn go_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
             push_subdirs(p, &mut go_candidates);
         }
         if let Ok(local_app) = env::var("LOCALAPPDATA") {
-            let local_p = Path::new(&local_app);
-            go_candidates.push(local_p.join("Programs").join("Go"));
-            push_subdirs(
-                &local_p.join("mise").join("installs").join("go"),
-                &mut go_candidates,
-            );
+            go_candidates.push(Path::new(&local_app).join("Programs").join("Go"));
         }
         if let Some(ref home) = user_home {
             go_candidates.push(home.join("scoop").join("apps").join("go").join("current"));
@@ -501,18 +435,8 @@ pub(super) fn go_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
         go_candidates.extend(find_in_path(&["go"]));
         go_candidates.push(PathBuf::from("/usr/local/go"));
         if let Some(ref home) = user_home {
-            push_subdirs(
-                &home.join(".local/share/mise/installs/go"),
-                &mut go_candidates,
-            );
             push_subdirs(&home.join(".goenv/versions"), &mut go_candidates);
             push_subdirs(&home.join(".gvm/gos"), &mut go_candidates);
-            // asdf nests the SDK one level deeper: `installs/golang/<version>/go`.
-            let mut asdf_versions = Vec::new();
-            push_subdirs(&home.join(".asdf/installs/golang"), &mut asdf_versions);
-            for v in asdf_versions {
-                go_candidates.push(v.join("go"));
-            }
         }
         #[cfg(target_os = "macos")]
         {

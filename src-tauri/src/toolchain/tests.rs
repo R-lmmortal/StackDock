@@ -1,3 +1,4 @@
+use super::discover::distinct_homes;
 use super::*;
 
 fn mk_tc(id: &str, kind: &str, name: &str, version: &str, is_default: bool) -> Toolchain {
@@ -205,4 +206,114 @@ fn probes_go_sdk_from_version_file_and_rejects_shims() {
     fs::create_dir_all(&shims).unwrap();
     fs::write(shims.join(exe), b"").unwrap();
     assert!(probe_toolchain_path("go", &shims.join(exe)).is_none());
+}
+
+fn managed(kind: &str, home: &Path, vars: &[(&str, &Path)]) -> Vec<PathBuf> {
+    let var = |name: &str| {
+        let found = vars.iter().find(|(key, _)| *key == name);
+        found.map(|(_, path)| path.to_path_buf())
+    };
+    let env = ManagerEnv {
+        home: Some(home),
+        var: &var,
+    };
+    managed_candidates(kind, &env)
+}
+
+fn make_dir(root: &Path, rel: &str) -> PathBuf {
+    let dir: PathBuf = root.join(rel).components().collect();
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn link_dir(target: &Path, link: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link).unwrap();
+    // A junction, unlike a symbolic link, needs no extra privilege.
+    #[cfg(windows)]
+    assert!(std::process::Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .args([link, target])
+        .output()
+        .unwrap()
+        .status
+        .success());
+}
+
+#[test]
+fn lists_every_vfox_version_from_default_shared_and_custom_locations() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = make_dir(tmp.path(), "user");
+    let shared = make_dir(tmp.path(), "shared");
+    let custom = make_dir(tmp.path(), "custom sdks");
+    let expected = vec![
+        make_dir(&shared, "cache/java/v-21.0.2/java-21.0.2"),
+        make_dir(&custom, "cache/java/v-11.0.2/java-11.0.2"),
+        make_dir(&custom, "my-jdk/v-8.0.432/my-jdk-8.0.432"),
+        make_dir(&home, ".version-fox/cache/java/v-17.0.2/java-17.0.2"),
+    ];
+    make_dir(&shared, "cache/java/leftover/java-1");
+    let config = format!(
+        "proxy:\n    enable: false\nstorage:\n    sdkPath: {}\n",
+        custom.display()
+    );
+    fs::write(home.join(".version-fox/config.yaml"), config).unwrap();
+
+    assert_eq!(managed("jdk", &home, &[("VFOX_HOME", &shared)]), expected);
+}
+
+#[test]
+fn lists_node_versions_of_nvm_fnm_volta_and_mise() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = make_dir(tmp.path(), "user");
+    let nvm = make_dir(tmp.path(), "nvm");
+    let moved = make_dir(tmp.path(), "nodes");
+    let roaming = make_dir(tmp.path(), "roaming");
+    let local = make_dir(tmp.path(), "local");
+    fs::write(
+        nvm.join("settings.txt"),
+        format!("root: {}\r\npath: ignored\r\n", moved.display()),
+    )
+    .unwrap();
+    let expected = [
+        make_dir(&home, ".nvm/versions/node/v18.20.4"),
+        make_dir(&moved, "v20.18.0"),
+        make_dir(&roaming, "fnm/node-versions/v22.11.0/installation"),
+        make_dir(&local, "Volta/tools/image/node/20.9.0"),
+        make_dir(&local, "mise/installs/node/23.1.0"),
+    ];
+
+    let vars: [(&str, &Path); 3] = [
+        ("NVM_HOME", &nvm),
+        ("APPDATA", &roaming),
+        ("LOCALAPPDATA", &local),
+    ];
+    let mut found = managed("node", &home, &vars);
+    found.sort();
+    let mut expected = expected.to_vec();
+    expected.sort();
+    assert_eq!(found, expected);
+}
+
+/// `JAVA_HOME` often names the manager's "active version" link. Saving that link would silently
+/// change what the entry means after the next switch.
+#[test]
+fn active_version_links_resolve_to_the_installed_version() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = make_dir(tmp.path(), "user");
+    let jdk17 = make_dir(&home, ".sdkman/candidates/java/17.0.2-open");
+    let jdk21 = make_dir(&home, ".sdkman/candidates/java/21.0.2-open");
+    let current = jdk17.with_file_name("current");
+    link_dir(&jdk17, &current);
+    let system = make_dir(tmp.path(), "system/jdk-8");
+    // Links outside a version manager, such as Homebrew's `opt`, are stable and stay as they are.
+    let stable = tmp.path().join("stable");
+    link_dir(&system, &stable);
+
+    let homes = distinct_homes(
+        "jdk",
+        vec![current, stable.clone()],
+        managed("jdk", &home, &[]),
+    );
+    assert_eq!(homes, [jdk17, stable, jdk21]);
 }

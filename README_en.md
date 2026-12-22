@@ -94,6 +94,7 @@ This v0.2.0 session on Apple Silicon runs two Node.js services, one Python servi
 
 ### 2. Per-Service Toolchain Isolation (Zero System Env Pollution)
 - Auto-discovers installed **JDKs (8 / 11 / 17 / 21+)**, **Maven**, **Gradle**, **Node.js**, **Go**, and **Python** (system / `uv` / `pyenv` / Conda, automatically skipping Windows Store stub aliases).
+- Lists every version installed by a version manager, not only the active one. Supports **vfox**, nvm / nvm-windows, fnm, Volta, mise, asdf, SDKMAN! and jabba, including custom install directories set in vfox and nvm-windows.
 - **3-Tier Resolution Priority**: `Service Override > Project Default > Global Default > System PATH` — applied strictly via child-process `JAVA_HOME` / `PATH` injection without touching system environment variables.
 
 ### 3. Reliable Process-Tree Teardown & Workflow Orchestration

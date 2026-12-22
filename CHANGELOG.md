@@ -4,6 +4,8 @@
 
 - 新增 Go 服务类型。扫描 `go.mod` 和 `go.work` 时为每个 `package main` 生成启动项，识别常见框架与端口。迁移、代码生成等一次性命令会列出，但默认不勾选。
 - 自动探测本机 Go 工具链，支持编译检查、下载依赖和编译到 `bin/`。源码或依赖变更后提示重启。
+- 自动探测会列出 vfox 安装的全部 JDK、Node.js、Python、Go、Maven 和 Gradle 版本，不再只有当前启用的一个。Windows 上新增 fnm、Volta、mise、jabba 和 nvm-windows 自定义目录。
+- `JAVA_HOME` 指向版本管理器的“当前版本”链接时，保存该版本的实际目录，之后切换版本不会改变已保存的工具链。
 - 显示项目和服务所在的 Git 分支。运行中的服务显示启动时的分支，目录随后切换分支时会标出。启动日志也会记录分支。
 - 结构化日志（`level=info`、`"level":"info"`）按自身级别显示，不再因写入 `stderr` 而归为警告。
 
@@ -11,6 +13,8 @@
 
 - Added Go services. Scanning `go.mod` and `go.work` offers a launch command for each `package main` and detects common frameworks and ports. One-off commands such as migrations and code generators are listed but not preselected.
 - Go toolchains are detected automatically. Build actions check compilation, download modules or compile to `bin/`. StackDock suggests a restart when sources or dependencies change.
+- Auto-detection lists every JDK, Node.js, Python, Go, Maven and Gradle version installed by vfox instead of only the active one. On Windows it also covers fnm, Volta, mise, jabba and custom nvm-windows directories.
+- When `JAVA_HOME` names a version manager's "active version" link, StackDock saves the version's own directory, so switching versions later does not change the saved toolchain.
 - Projects and services show their Git branch. A running service keeps the branch it was started from and flags a later switch in its directory. The launch log records the branch too.
 - Structured logs (`level=info`, `"level":"info"`) keep their own level instead of showing as warnings because they were written to `stderr`.
 
