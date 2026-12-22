@@ -75,6 +75,17 @@ fn read_settings_snapshot(state: &AppState, os_auto_start: Option<bool>) -> Sett
         code_font: state.db.get_setting("code_font", ""),
         ui_font_size: state.db.get_font_size("ui_font_size", 13, UI_FONT_SIZES),
         log_font_size: state.db.get_font_size("log_font_size", 12, LOG_FONT_SIZES),
+        #[cfg(target_os = "macos")]
+        mcp_executable: std::env::current_exe()
+            .ok()
+            .map(|p| p.to_string_lossy().into_owned()),
+        #[cfg(not(target_os = "macos"))]
+        mcp_executable: None,
+        #[cfg(target_os = "macos")]
+        mcp_enabled: state.mcp.enabled(),
+        #[cfg(not(target_os = "macos"))]
+        mcp_enabled: false,
+        mcp_control: state.db.get_setting("mcp_control", "false") == "true",
         data_dir: state.data_dir.to_string_lossy().to_string(),
         app_version: env!("CARGO_PKG_VERSION").to_string(),
     }
@@ -220,6 +231,18 @@ pub async fn update_settings(
             .db
             .set_setting("health", &serde_json::to_string(&config)?)?;
         state.processes.configure_health(config);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(enabled) = input.mcp_enabled {
+            state.mcp.configure(state.inner(), enabled)?;
+        }
+        if let Some(control) = input.mcp_control {
+            let allow = state.mcp.enabled() && control;
+            state
+                .db
+                .set_setting("mcp_control", if allow { "true" } else { "false" })?;
+        }
     }
     state.emit("state-changed", json!({ "kind": "settings" }));
     let os_auto_start = app.autolaunch().is_enabled().ok();

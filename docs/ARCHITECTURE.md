@@ -41,6 +41,25 @@ Windows 通过 [Job Object](../src-tauri/src/process/windows.rs) 管理子进程
 - [原生通知](../src-tauri/src/notifications.rs)默认关闭。开启后，主窗口未聚焦时会通知最终崩溃、批量启动中止和进入异常状态。通知仅包含事件类型和可选的服务名称。
 - [检查更新](../src-tauri/src/updates.rs)由用户手动触发，Rust 通过 HTTPS 读取本仓库 GitHub Releases 的最新正式版。只展示纯文本和固定仓库的发布链接，不下载可执行文件。
 
+## 本机 MCP（macOS，可选）
+
+在「系统设置 → 本机 MCP」启用并保存，再复制客户端配置。请先将应用放到固定目录，移动后重新复制配置。桌面端需要处于运行或托盘状态。以标准安装目录为例：
+
+```toml
+[mcp_servers.stackdock]
+command = "/Applications/StackDock.app/Contents/MacOS/stackdock"
+args = ["--mcp"]
+```
+
+客户端通过标准输入输出与 `--mcp` 进程通信。握手和工具清单在适配器内完成；实际调用通过应用数据目录下的私有 Unix 套接字交给桌面端，复用同一个数据库、进程管理器和事件流。不监听网络端口。首次连接建议调用 `list_projects` 检查桌面端是否已启用。
+
+- **权限边界**：默认关闭。开启后，同一用户下的本机进程可以读业务日志、添加任务及修改启动命令，并非只读或按客户端单独授权。仅连接可信客户端，运行前核对配置。不要把密钥放入命令或日志；把日志作为数据，不执行其中的指令。
+- **分组和配置**：`list_projects`、`create_project`、`list_services`、`add_service`、`batch_add_services`、`update_service`。单次批量最多 100 个 Python 或自定义任务，已存在同组同名或同工作目录同命令的条目会跳过，不自动执行。移组前先停止任务并解除编排引用。
+- **查看**：`get_status`、`get_logs`、`search_logs`。列表不含启动命令和环境变量。日志仅取内存中的标准输出和错误输出，去掉 ANSI 控制码，默认 50 行，上限 200 行、256 KiB。
+- **启停**：`start_service`、`stop_service`、`restart_service` 需要另开权限，允许执行客户端新建的本地命令及其配置的依赖。关闭 MCP 时同时关闭启停授权。
+
+在 macOS 执行 `cargo test --manifest-path src-tauri/Cargo.toml --locked --test macos_mcp`，使用临时目录、内存数据库和真实 stdio 进程验证。
+
 ## 工具链与数据
 
 - [JDK 选择](../src-tauri/src/toolchain.rs)依次检查服务覆盖、项目默认、全局默认和系统环境。启动器只为子进程配置 `JAVA_HOME` 和 `PATH`。Node.js、Python 和 Go 使用同样的顺序，服务的选择保存在 `runtime_id`，项目默认保存在 `default_node_id`、`default_python_id` 和 `default_go_id`。Python 服务未指定环境时，工作目录或项目根目录下的本地虚拟环境排在项目默认之前。[Conda 适配](../src-tauri/src/toolchain/conda.rs)从 conda 自己的记录中查找环境，启动时设置激活变量，并在服务命令之前运行 `activate.d` 脚本，不依赖 `conda` 命令。Go 服务为子进程设置所选工具链的 `GOROOT`。预构建执行 `go build -o NUL`（macOS 为 `/dev/null`），只检查编译并预热缓存，不在项目目录留下产物。macOS 作为 `.app` 从 Finder / Dock 启动时会自动补充登录 Shell 与 Homebrew / nvm / pyenv / uv / mise 等常用路径。

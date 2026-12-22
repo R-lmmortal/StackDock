@@ -284,6 +284,53 @@ function MiniWindow({ isDark }: { isDark: boolean }) {
   );
 }
 
+/** Access for AI clients on this machine. */
+function McpSettings({
+  settings,
+  executable,
+  onChange,
+}: {
+  settings: Settings;
+  executable: string;
+  onChange: (patch: SettingsUpdateIn) => void;
+}) {
+  const { t } = useI18n();
+  const codex = `[mcp_servers.stackdock]\ncommand = ${JSON.stringify(executable)}\nargs = ["--mcp"]`;
+  const json = { mcpServers: { stackdock: { command: executable, args: ['--mcp'] } } };
+  return (
+    <section className="space-y-2.5">
+      <h2 className="px-1 text-sm font-semibold text-[var(--ds-fg)]">{t('mcp.title')}</h2>
+      <div className="divide-y divide-[var(--ds-hairline)] rounded-xl bg-[var(--ds-card-bg)] shadow-[var(--ds-card-shadow)] ring-1 ring-inset ring-[var(--ds-hairline)]">
+        <SettingRow title={t('mcp.connect')} hint={t('mcp.connectHint')}>
+          <AppleSwitch
+            checked={settings.mcp_enabled}
+            label={t('mcp.connect')}
+            onChange={(mcp_enabled) => onChange({ mcp_enabled, mcp_control: false })}
+          />
+        </SettingRow>
+        {settings.mcp_enabled && (
+          <>
+            <SettingRow title={t('mcp.control')} hint={t('mcp.controlHint')}>
+              <AppleSwitch
+                checked={settings.mcp_control}
+                label={t('mcp.control')}
+                onChange={(mcp_control) => onChange({ mcp_control })}
+              />
+            </SettingRow>
+            <div className="flex items-center gap-3 px-5 py-3.5">
+              <code className="min-w-0 flex-1 break-all font-mono-code text-xs text-[var(--ds-fg-2)]">
+                {executable} --mcp
+              </code>
+              <CopyButton label={t('mcp.codex')} text={codex} />
+              <CopyButton label={t('mcp.copy')} text={JSON.stringify(json, null, 2)} />
+            </div>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function SettingsPage({
   settings,
   themeSetting,
@@ -494,6 +541,14 @@ export function SettingsPage({
             </SettingRow>
           </div>
         </section>
+
+        {settings.mcp_executable && (
+          <McpSettings
+            settings={settings}
+            executable={settings.mcp_executable}
+            onChange={onChange}
+          />
+        )}
 
         {isTauriRuntime() && <UpdateCheck current={settings.app_version} />}
 

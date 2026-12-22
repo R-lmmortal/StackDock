@@ -9,6 +9,8 @@ pub mod fonts;
 pub mod git;
 pub mod i18n;
 pub mod inspector;
+#[cfg(target_os = "macos")]
+pub mod mcp;
 pub mod models;
 mod notifications;
 pub mod ports;
@@ -210,6 +212,12 @@ pub fn run() {
             }
 
             tauri::async_runtime::spawn(st.processes.clone().monitor_health());
+            #[cfg(target_os = "macos")]
+            if st.db.get_setting("mcp_enabled", "false") == "true" {
+                if let Err(err) = st.mcp.configure(&st, true) {
+                    st.db.record_activity("error", "MCP", &err.to_string());
+                }
+            }
             config_guard::install(&handle);
             #[cfg(target_os = "macos")]
             tray::refresh_macos_app_menu(&handle);

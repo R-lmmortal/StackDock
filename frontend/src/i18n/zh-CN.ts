@@ -238,6 +238,13 @@ export const zhCN = {
   'settings.javaUtf8Hint': '避免 Windows 下 Spring Boot / Maven 的中文日志乱码。',
   'settings.javaUtf8Aria': 'Java 默认注入 UTF-8 编码参数',
 
+  'mcp.title': '本机 MCP',
+  'mcp.connect': '允许 AI 管理分组和任务',
+  'mcp.connectHint': '仅限当前用户的本机客户端。可修改启动命令、查看状态及业务日志。仅连接可信客户端，保存后生效。',
+  'mcp.control': '允许 MCP 启停任务',
+  'mcp.controlHint': '允许启动、停止、重启，可能执行客户端新建的本地命令。默认关闭。',
+  'mcp.copy': '复制 MCP 配置',
+  'mcp.codex': '复制 Codex 配置',
   'settings.groupStorage': '本地存储',
   'settings.dataDirTitle': '配置与数据目录',
   'settings.copyPath': '复制路径',
