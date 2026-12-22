@@ -127,7 +127,18 @@ impl ProcessManager {
             entry.snapshot = ServiceRuntimeSnapshot {
                 health: None,
                 service_id: service.id.clone(),
-                status: "starting".into(),
+                // A silent worker may never write to either pipe. Workflow
+                // readiness probes are evaluated separately by orchestration.
+                status: if !is_prebuild
+                    && pid.is_some()
+                    && service.expected_port.is_none()
+                    && matches!(service.kind.as_str(), "python" | "custom")
+                {
+                    "running"
+                } else {
+                    "starting"
+                }
+                .into(),
                 pid,
                 exit_code: None,
                 started_at: Some(utc_now_iso()),

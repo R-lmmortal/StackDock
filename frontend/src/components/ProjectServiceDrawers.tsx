@@ -744,7 +744,7 @@ export function NewServiceDrawer({
                       ? './gradlew :api:bootRun'
                       : 'gradlew.bat :api:bootRun'
                     : kind === 'python'
-                      ? 'uv run uvicorn app.main:app --reload --port 8000'
+                      ? 'python -u worker.py'
                       : kind === 'go'
                         ? 'go run ./cmd/api'
                         : 'java -jar app.jar'
