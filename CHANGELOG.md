@@ -13,6 +13,7 @@
 - 收起导航的按钮移到顶栏最左侧，快捷键 `Ctrl+B`。项目折叠状态、列表宽度和日志换行设置在重启后保留。
 - Python、Node.js 和 Go 可以按项目设置默认版本，也可以为单个服务指定。未指定时使用全局默认。Python 服务未指定时仍优先使用项目自带的 `.venv`。
 - 自动探测读取 conda 的环境记录、`.condarc` 中的 `envs_dirs` 和各安装的 `envs` 目录，列出全部环境并以环境名区分。
+- 没有配置端口的 Python 脚本和自定义命令，启动后立即显示「运行中」，不再因为没有输出而停在「启动中」（[#3](https://github.com/Venustar-ZL/StackDock/pull/3)，感谢 @R-lmmortal）。
 - 使用 conda 环境启动服务时，会设置 `CONDA_PREFIX`、`CONDA_DEFAULT_ENV` 和完整 `PATH`，加入 `conda env config vars` 保存的变量，并运行环境的 `activate.d` 脚本。
 - 导入项目时识别 `environment.yml`，自动选中同名的已登记环境，未登记时给出提示。
 - 所选 Python 环境中没有解释器时，服务不会启动，并提示重新选择。
@@ -33,6 +34,7 @@
 - The button that collapses the navigation moved to the far left of the top bar, with `Ctrl+B` as its shortcut. Collapsed projects, list width and log wrapping are remembered.
 - Python, Node.js and Go can be set per project and chosen for a single service; otherwise the global default applies. A Python service without a choice still prefers the project's own `.venv`.
 - Detection reads conda's list of environments, `envs_dirs` from `.condarc` and the `envs` directory of each installation, and labels every environment with its name.
+- Python scripts and custom commands without a port show as running once launched, instead of staying at "starting" until they print something ([#3](https://github.com/Venustar-ZL/StackDock/pull/3), thanks to @R-lmmortal).
 - Services in a conda environment start with `CONDA_PREFIX`, `CONDA_DEFAULT_ENV`, the full `PATH` and the variables saved by `conda env config vars`, after the environment's `activate.d` scripts have run.
 - Importing a project reads `environment.yml` and preselects the registered environment of that name, or says that it is not registered.
 - A service does not start when the chosen Python environment has no interpreter, and the message asks for another choice.

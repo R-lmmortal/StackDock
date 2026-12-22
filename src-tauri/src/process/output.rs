@@ -82,13 +82,18 @@ impl ProcessManager {
             let mut new_endpoint = false;
             if entry.snapshot.status == "starting" && stream != "system" {
                 entry.snapshot.status = "running".to_string();
-                if entry
+                snap_changed = true;
+            }
+            // Port-less scripts run before their first line, so this is separate from the status.
+            if stream != "system"
+                && entry.snapshot.ready_at.is_none()
+                && entry.snapshot.status == "running"
+                && entry
                     .active
                     .as_ref()
                     .is_some_and(|a| !a.is_prebuild && a.probe.port.is_none())
-                {
-                    entry.snapshot.ready_at = Some(utc_now_iso());
-                }
+            {
+                entry.snapshot.ready_at = Some(utc_now_iso());
                 snap_changed = true;
             }
             for port in found_ports {
