@@ -134,6 +134,10 @@ html.dark {
   /* Dedicated OLED-inspired calm terminal surface */
   --ds-term-bg: oklch(0.135 0.005 260);
   --ds-term-header: oklch(0.165 0.005 260);
+  --ds-term-muted: #a5abb5;
+  --ds-term-border: rgba(255, 255, 255, 0.08);
+  --ds-term-prompt: #34d399;
+  --ds-term-runtime: #fcd34d;
   --ds-term-fg: oklch(0.875 0.005 260);
 }
 
@@ -196,6 +200,51 @@ html.light {
   --ds-term-bg: oklch(0.182 0.007 258);
   --ds-term-header: oklch(0.214 0.007 258);
   --ds-term-fg: oklch(0.915 0.005 260);
+}
+
+/* Scoped to the console: a light workspace can still have a dark terminal. */
+html[data-log-theme='light'] {
+  --ds-term-bg: #fff;
+  --ds-term-header: #f5f7fa;
+  --ds-term-muted: var(--ansi-90);
+  --ds-term-border: rgba(24, 34, 48, 0.10);
+  --ds-term-prompt: var(--ansi-32);
+  --ds-term-runtime: var(--ansi-33);
+  --ds-term-fg: #28303c;
+  --ansi-30: #182230;
+  --ansi-31: #b42318;
+  --ansi-32: #227322;
+  --ansi-33: #886100;
+  --ansi-34: #1559b5;
+  --ansi-35: #8932a9;
+  --ansi-36: #006e79;
+  --ansi-37: #646871;
+  --ansi-90: #626a75;
+  --ansi-91: #c41e39;
+  --ansi-92: #127e42;
+  --ansi-93: #895600;
+  --ansi-94: #005fce;
+  --ansi-95: #9e2682;
+  --ansi-96: #00727d;
+  --ansi-97: #363f4a;
+}
+html[data-log-theme='light'] .console-meta {
+  color: var(--ansi-37);
+}
+html[data-log-theme='light'] .console-line[data-log-stream='system'],
+html[data-log-theme='light'] .console-line button.inline {
+  color: var(--ansi-34);
+}
+html[data-log-theme='light'] .console-line mark {
+  background: #ffec9f;
+  color: #332800;
+}
+html[data-native-console='true'] .console-line:not([data-log-stream='system']) {
+  background: transparent;
+  box-shadow: none;
+}
+html[data-log-timestamps='false'] .console-clock {
+  display: none;
 }
 
 /* Native macOS vibrancy shell (NSVisualEffectView Sidebar behind translucent rail & titlebar) */

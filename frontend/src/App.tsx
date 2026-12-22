@@ -33,7 +33,7 @@ import { NAV_ITEMS, readCachedSelectedService, readCachedTab, type TabKey } from
 import { SecretDrawer } from './app/SecretDrawer';
 import { Toasts } from './app/Toast';
 import { useToasts } from './app/useToasts';
-import { normalizeThemeSetting, useTheme } from './app/useTheme';
+import { normalizeThemeSetting, useConsoleTheme, useTheme } from './app/useTheme';
 import { useGlobalShortcuts } from './app/useGlobalShortcuts';
 import { useFailureToasts } from './app/useFailureToasts';
 import { useLaunchProgress } from './app/useLaunchProgress';
@@ -92,6 +92,7 @@ export function App() {
   const [toolchains, setToolchains] = React.useState<Toolchain[]>([]);
   const [secrets, setSecrets] = React.useState<SecretEntryMeta[]>([]);
   const [settings, setSettings] = React.useState<Settings | null>(null);
+  useConsoleTheme(settings);
   const [snapshots, setSnapshots] = React.useState<Record<string, ServiceRuntimeSnapshot>>({});
   const [panel, setPanel] = React.useState<'workflow' | 'search' | null>(null);
   const [workflowProject, setWorkflowProject] = React.useState<string | null>(null);

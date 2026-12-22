@@ -495,7 +495,13 @@ export interface Overview {
   recent_logs: ActivityLog[];
 }
 
-export interface Settings {
+export interface ConsoleSettings {
+  native_console: boolean;
+  log_theme: 'auto' | 'light' | 'dark';
+  log_timestamps: boolean;
+}
+
+export interface Settings extends ConsoleSettings {
   health: HealthConfig;
   notifications: boolean;
   theme: 'dark' | 'light' | 'auto' | string;
@@ -517,7 +523,7 @@ export interface Settings {
   app_version: string;
 }
 
-export interface SettingsUpdateIn {
+export interface SettingsUpdateIn extends Partial<ConsoleSettings> {
   health?: HealthConfig;
   notifications?: boolean;
   theme?: 'dark' | 'light' | 'auto';

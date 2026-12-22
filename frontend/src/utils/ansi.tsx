@@ -17,22 +17,22 @@ interface AnsiSpan {
 
 // Balanced dark-terminal palette harmonized with Swiss carbon terminal background
 const ANSI_STANDARD: Record<number, string> = {
-  30: '#64748b',
-  31: '#f87171',
-  32: '#4ade80',
-  33: '#fbbf24',
-  34: '#60a5fa',
-  35: '#c084fc',
-  36: '#22d3ee',
-  37: '#e2e8f0',
-  90: '#94a3b8',
-  91: '#fca5a5',
-  92: '#86efac',
-  93: '#fde68a',
-  94: '#93c5fd',
-  95: '#d8b4fe',
-  96: '#67e8f9',
-  97: '#f8fafc',
+  30: 'var(--ansi-30, #64748b)',
+  31: 'var(--ansi-31, #f87171)',
+  32: 'var(--ansi-32, #4ade80)',
+  33: 'var(--ansi-33, #fbbf24)',
+  34: 'var(--ansi-34, #60a5fa)',
+  35: 'var(--ansi-35, #c084fc)',
+  36: 'var(--ansi-36, #22d3ee)',
+  37: 'var(--ansi-37, #e2e8f0)',
+  90: 'var(--ansi-90, #94a3b8)',
+  91: 'var(--ansi-91, #fca5a5)',
+  92: 'var(--ansi-92, #86efac)',
+  93: 'var(--ansi-93, #fde68a)',
+  94: 'var(--ansi-94, #93c5fd)',
+  95: 'var(--ansi-95, #d8b4fe)',
+  96: 'var(--ansi-96, #67e8f9)',
+  97: 'var(--ansi-97, #f8fafc)',
 };
 
 const ANSI_BG: Record<number, string> = {
@@ -207,23 +207,30 @@ function renderTextWithUrlsAndHighlight(
 
 export const AnsiLine = React.memo(function AnsiLine({
   text,
+  level,
   searchQuery,
   onOpenUrl,
 }: {
   text: string;
+  level: string;
   searchQuery: string;
   onOpenUrl: (url: string) => void;
 }) {
   const { t } = useI18n();
   const spans = React.useMemo(() => parseAnsiSpans(text), [text]);
   if (spans.length === 0) return null;
+  // An ANSI reset within a colored line should restore the terminal's normal text.
+  const severity =
+    level === 'error' ? ANSI_STANDARD[31] : level === 'warn' ? ANSI_STANDARD[33] : undefined;
+  const fallback =
+    severity && !spans.some(({ style }) => style.fg || style.bg) ? severity : undefined;
   const openUrlTitle = (url: string) => t('ports.openInBrowser', { url });
 
   return (
     <>
       {spans.map((span, idx) => {
         const inlineStyle: React.CSSProperties = {};
-        if (span.style.fg) inlineStyle.color = span.style.fg;
+        if (span.style.fg || fallback) inlineStyle.color = span.style.fg ?? fallback;
         if (span.style.bg) inlineStyle.backgroundColor = span.style.bg;
         if (span.style.bold) inlineStyle.fontWeight = 600;
         if (span.style.dim) inlineStyle.opacity = 0.65;

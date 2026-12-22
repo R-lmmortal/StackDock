@@ -229,6 +229,12 @@ export const zhCN = {
   'settings.searchFontPlaceholder': '搜索字体...',
   'settings.noMatchingFont': '没有匹配的字体',
 
+  'logs.palette': '日志主题',
+  'logs.paletteHint': '日志区域的底色和文字配色，与界面主题分开设置。',
+  'logs.native': '保留脚本原有样式',
+  'logs.nativeHint': '不给警告和错误加底色，写入 stderr 的普通消息不算警告。级别只对新日志生效。',
+  'logs.time': '显示接收时间',
+  'logs.timeHint': '脚本自己会打印时间时可以关闭。',
   'settings.groupProcess': '进程与日志',
   'settings.bufferLinesTitle': '每个服务保留的日志行数',
   'settings.bufferLinesHint': '超出后丢弃最早的日志，推荐 3000 行。',

@@ -459,6 +459,28 @@ export function SettingsPage({
             {t('settings.groupProcess')}
           </h2>
           <div className="shadow-[var(--ds-card-shadow)] divide-y divide-[var(--ds-hairline)] rounded-xl bg-[var(--ds-card-bg)] ring-1 ring-inset ring-[var(--ds-hairline)]">
+            <SettingRow title={t('logs.palette')} hint={t('logs.paletteHint')}>
+              <SegmentedControl<Settings['log_theme']>
+                value={settings.log_theme}
+                onChange={(log_theme) => onChange({ log_theme })}
+                options={THEMES.map(({ mode, labelKey }) => ({ value: mode, label: t(labelKey) }))}
+              />
+            </SettingRow>
+            <SettingRow title={t('logs.native')} hint={t('logs.nativeHint')}>
+              <AppleSwitch
+                checked={settings.native_console}
+                onChange={(native_console) => onChange({ native_console })}
+                label={t('logs.native')}
+              />
+            </SettingRow>
+            <SettingRow title={t('logs.time')} hint={t('logs.timeHint')}>
+              <AppleSwitch
+                checked={settings.log_timestamps}
+                onChange={(log_timestamps) => onChange({ log_timestamps })}
+                label={t('logs.time')}
+              />
+            </SettingRow>
+
             <div className="flex flex-col justify-between gap-3 px-5 py-4 sm:flex-row sm:items-center">
               <div className="min-w-0">
                 <div className="text-sm font-medium text-[var(--ds-fg)]">

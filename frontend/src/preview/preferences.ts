@@ -4,6 +4,12 @@ import { setLocaleSetting, t } from '../i18n';
 import { translate } from '../i18n/core';
 import { previewState, emitPreview } from './state';
 import type { PreviewHandlers } from './state';
+import type { ConsoleSettings } from '../api/types';
+const consoleSettings: ConsoleSettings = {
+  native_console: false,
+  log_theme: 'dark',
+  log_timestamps: true,
+};
 export const preferences: PreviewHandlers = {
   list_toolchains() {
     return [...previewState.toolchains];
@@ -89,6 +95,7 @@ export const preferences: PreviewHandlers = {
   },
   get_settings() {
     return {
+      ...consoleSettings,
       health: previewState.health,
       notifications: previewState.notifications,
       theme: previewState.theme,
@@ -108,6 +115,9 @@ export const preferences: PreviewHandlers = {
   },
   update_settings({ args, previewCall }) {
     const input = args?.input as SettingsUpdateIn;
+    if (input?.log_theme) consoleSettings.log_theme = input.log_theme;
+    if (input?.native_console !== undefined) consoleSettings.native_console = input.native_console;
+    if (input?.log_timestamps !== undefined) consoleSettings.log_timestamps = input.log_timestamps;
     if (input?.health) previewState.health = input.health;
     if (input?.notifications !== undefined) previewState.notifications = input.notifications;
     if (input?.theme) previewState.theme = input.theme;

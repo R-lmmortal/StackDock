@@ -38,7 +38,8 @@ const LogRow = React.memo(function LogRow({
   const isSys = entry.stream === 'system';
   return (
     <div
-      className={`flex items-baseline gap-3 rounded-sm px-2 py-[1.5px] ${
+      data-log-stream={entry.stream}
+      className={`console-line flex items-baseline gap-3 rounded-sm px-2 py-[1.5px] ${
         isErr
           ? 'bg-rose-500/[0.14] shadow-[inset_2px_0_#fb7185]'
           : isWarn
@@ -48,7 +49,7 @@ const LogRow = React.memo(function LogRow({
               : '[@media(hover:hover)]:hover:bg-white/[0.035]'
       }`}
     >
-      <span className="flex shrink-0 items-center gap-2 select-none tabular-nums text-[0.92em] text-white/60">
+      <span className="console-meta flex shrink-0 items-center gap-2 select-none tabular-nums text-[0.92em] text-white/60">
         <span
           className={`inline-block h-1.5 w-1.5 rounded-full ${
             isErr
@@ -69,14 +70,19 @@ const LogRow = React.memo(function LogRow({
             {bookmarked ? '★' : '☆'}
           </button>
         )}
-        {formatLogTime(entry.ts)}
+        <span className="console-clock">{formatLogTime(entry.ts)}</span>
       </span>
       <span
         className={`min-w-0 flex-1 ${
           wordWrap ? 'whitespace-pre-wrap break-words [overflow-wrap:anywhere]' : 'whitespace-pre'
         }`}
       >
-        <AnsiLine text={entry.text} searchQuery={searchQuery} onOpenUrl={openExternalUrl} />
+        <AnsiLine
+          text={entry.text}
+          level={entry.level}
+          searchQuery={searchQuery}
+          onOpenUrl={openExternalUrl}
+        />
       </span>
     </div>
   );
@@ -196,7 +202,7 @@ export function LogViewport({
     >
       <div className="relative w-full" style={{ height: totalSize }}>
         {topNote && (
-          <p className="absolute inset-x-0 top-3 truncate text-center font-sans text-2xs text-white/45 select-none">
+          <p className="absolute inset-x-0 top-3 truncate text-center font-sans text-2xs text-[var(--ds-term-muted)] select-none">
             {topNote}
           </p>
         )}

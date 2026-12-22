@@ -60,7 +60,14 @@ impl ProcessManager {
         run: Option<u64>,
     ) -> bool {
         let plain = strip_ansi(&text);
-        let level = classify_log_level(stream, &plain);
+        // Loguru writes normal messages to stderr. Keep stream metadata but only
+        // mark explicit warnings/errors in native console mode.
+        let severity_stream = if stream == "stderr" && self.native_console.load(Ordering::Relaxed) {
+            "stdout"
+        } else {
+            stream
+        };
+        let level = classify_log_level(severity_stream, &plain);
         let (found_urls, found_ports) = if stream != "system" {
             extract_urls_and_ports(&plain)
         } else {
