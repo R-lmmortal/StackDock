@@ -273,8 +273,12 @@ export function SettingsPage({
   }, [savedJavaDefaultUtf8]);
 
   const parsedLines = Number.parseInt(logBufferLines, 10);
+  type McpEdits = Partial<Pick<Settings, 'mcp_enabled' | 'mcp_control'>>;
+  const [mcpEdits, setMcp] = React.useState<McpEdits>({});
+  const mcp = settings && { ...settings, ...mcpEdits };
 
-  const isDirty = React.useMemo(() => {
+  const mcpDirty = mcp?.mcp_enabled !== settings?.mcp_enabled || mcp?.mcp_control !== settings?.mcp_control;
+  const otherDirty = React.useMemo(() => {
     if (!settings) return false;
     return (
       notifications !== settings.notifications ||
@@ -289,7 +293,9 @@ export function SettingsPage({
     );
   }, [healthEdits, notifications, closeToTray, autoStart, startMinimized, parsedLines, javaDefaultUtf8, settings]);
 
+  const isDirty = mcpDirty || otherDirty;
   function handleReset() {
+    setMcp({});
     if (!settings) return;
     setHealthEdits({});
     setNotifyEdit(undefined);
@@ -317,9 +323,11 @@ export function SettingsPage({
         start_minimized: startMinimized,
         log_buffer_lines: parsedLines,
         java_default_utf8: javaDefaultUtf8,
+        ...mcpEdits,
       });
       onSaved();
       onToast(t('settings.savedToast'));
+      setMcp({});
     } catch (err) {
       onToast(err instanceof Error ? err.message : t('common.saveFailed'), 'error');
     } finally {
@@ -529,6 +537,31 @@ export function SettingsPage({
               <SettingRow title={t('health.notify')} hint={t('health.notifyHint')}>
                 <AppleSwitch checked={notifications} onChange={setNotifyEdit} label={t('health.notify')} />
               </SettingRow>
+            </div>
+          </section>
+        )}
+
+        {mcp?.mcp_executable && (
+          <section className="space-y-2">
+            <h2 className="px-1 text-xs font-semibold text-[var(--ds-fg-2)]">{t('mcp.title')}</h2>
+            <div className="divide-y divide-[var(--ds-hairline)] overflow-hidden rounded-xl border border-[var(--ds-hairline)] bg-[var(--ds-card-bg)]">
+              <SettingRow title={t('mcp.connect')} hint={t('mcp.connectHint')}>
+                <AppleSwitch checked={mcp.mcp_enabled} label={t('mcp.connect')}
+                  onChange={(enabled) => setMcp({ mcp_enabled: enabled, mcp_control: false })} />
+              </SettingRow>
+              {mcp.mcp_enabled && <>
+                <SettingRow title={t('mcp.control')} hint={t('mcp.controlHint')}>
+                  <AppleSwitch checked={mcp.mcp_control} label={t('mcp.control')}
+                    onChange={(mcp_control) => setMcp((prev) => ({ ...prev, mcp_control }))} />
+                </SettingRow>
+                <div className="flex items-center gap-3 px-5 py-3.5">
+                  <code className="min-w-0 flex-1 break-all text-xs">{mcp.mcp_executable} --mcp</code>
+                  <CopyButton label={t('mcp.codex')} text={`[mcp_servers.stackdock]\ncommand = ${JSON.stringify(mcp.mcp_executable)}\nargs = ["--mcp"]`} />
+                  <CopyButton label={t('mcp.copy')} text={JSON.stringify({ mcpServers: {
+                    'stackdock': { command: mcp.mcp_executable, args: ['--mcp'] },
+                  } }, null, 2)} />
+                </div>
+              </>}
             </div>
           </section>
         )}

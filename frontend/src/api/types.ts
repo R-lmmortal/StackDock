@@ -490,6 +490,9 @@ export interface Settings {
   code_font: string;
   ui_font_size: number;
   log_font_size: number;
+  mcp_executable: string | null;
+  mcp_enabled: boolean;
+  mcp_control: boolean;
   data_dir: string;
   app_version: string;
 }
@@ -508,6 +511,8 @@ export interface SettingsUpdateIn {
   code_font?: string;
   ui_font_size?: number;
   log_font_size?: number;
+  mcp_enabled?: boolean;
+  mcp_control?: boolean;
 }
 
 export interface SystemFont {

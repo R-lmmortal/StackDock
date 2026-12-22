@@ -101,6 +101,9 @@ export const preferences: PreviewHandlers = {
       ...previewState.appearance,
       data_dir: 'C:\\Users\\dev\\AppData\\Local\\venustar\\stackdock\\data',
       app_version: appVersion,
+      mcp_executable: null,
+      mcp_enabled: false,
+      mcp_control: false,
     };
   },
   update_settings({ args, previewCall }) {

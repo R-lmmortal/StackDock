@@ -13,6 +13,8 @@ pub type EventEmitter = Box<dyn Fn(&str, Value) + Send + Sync>;
 type SharedEmitter = Arc<dyn Fn(&str, Value) + Send + Sync>;
 
 pub struct AppState {
+    #[cfg(target_os = "macos")]
+    pub mcp: crate::mcp::Server,
     pub db: Arc<Database>,
     pub secrets: Arc<dyn SecretStore>,
     pub processes: Arc<ProcessManager>,
@@ -47,6 +49,8 @@ impl AppState {
             processes,
             data_dir,
             started_at: Instant::now(),
+            #[cfg(target_os = "macos")]
+            mcp: Default::default(),
             emitter: Mutex::new(None),
         })
     }

@@ -474,6 +474,9 @@ pub struct Settings {
     pub code_font: String,
     pub ui_font_size: u32,
     pub log_font_size: u32,
+    pub mcp_executable: Option<String>,
+    pub mcp_enabled: bool,
+    pub mcp_control: bool,
     pub data_dir: String,
     pub app_version: String,
 }
@@ -493,6 +496,8 @@ pub struct SettingsUpdateIn {
     pub code_font: Option<String>,
     pub ui_font_size: Option<u32>,
     pub log_font_size: Option<u32>,
+    pub mcp_enabled: Option<bool>,
+    pub mcp_control: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

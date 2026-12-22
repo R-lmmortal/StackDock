@@ -246,6 +246,13 @@ export const en: Record<MessageKey, string> = {
   'settings.javaUtf8Hint': 'Prevents garbled UTF-8 / CJK output for Spring Boot & Maven on Windows.',
   'settings.javaUtf8Aria': 'Inject UTF-8 encoding flag for Java services',
 
+  'mcp.title': 'Local MCP',
+  'mcp.connect': 'Allow AI to manage groups and tasks',
+  'mcp.connectHint': 'Local clients for this account may edit commands and read status and logs. Only use trusted clients. Save to apply.',
+  'mcp.control': 'Allow MCP process control',
+  'mcp.controlHint': 'Allow start, stop and restart, including commands added by a client. Off by default.',
+  'mcp.copy': 'Copy MCP configuration',
+  'mcp.codex': 'Copy Codex config',
   'settings.groupStorage': 'Local Storage',
   'settings.dataDirTitle': 'Config & Data Directory',
   'settings.copyPath': 'Copy Path',
