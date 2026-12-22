@@ -1,22 +1,38 @@
 # 版本记录 · Changelog
 
-## 未发布 · Unreleased
+## 0.4.0 · 候选版，尚未发布 · Release candidate, unreleased
 
 - 新增 Go 服务类型。扫描 `go.mod` 和 `go.work` 时为每个 `package main` 生成启动项，识别常见框架与端口。迁移、代码生成等一次性命令会列出，但默认不勾选。
 - 自动探测本机 Go 工具链，支持编译检查、下载依赖和编译到 `bin/`。源码或依赖变更后提示重启。
-- 自动探测会列出 vfox 安装的全部 JDK、Node.js、Python、Go、Maven 和 Gradle 版本，不再只有当前启用的一个。Windows 上新增 fnm、Volta、mise、jabba 和 nvm-windows 自定义目录。
+- 自动探测会列出 vfox 安装的全部 JDK、Node.js、Python、Go、Maven 和 Gradle 版本，不再只有当前启用的一个。Windows 上新增 fnm、Volta、mise、jabba 和 nvm-windows 自定义目录。uv 安装的 Python 支持 `UV_PYTHON_INSTALL_DIR` 自定义目录。
 - `JAVA_HOME` 指向版本管理器的“当前版本”链接时，保存该版本的实际目录，之后切换版本不会改变已保存的工具链。
 - 显示项目和服务所在的 Git 分支。运行中的服务显示启动时的分支，目录随后切换分支时会标出。启动日志也会记录分支。
 - 结构化日志（`level=info`、`"level":"info"`）按自身级别显示，不再因写入 `stderr` 而归为警告。
+- macOS 上优先保存 Homebrew 的稳定路径，升级小版本后已保存的 Go、Node.js 和 JDK 仍然有效。
+- 工具链页面的表格不再横向裁切，填写示例随工具链类型和操作系统变化。
+
+### 升级与限制
+
+从 v0.3.0 升级前，请完全退出应用并备份数据目录。备份可能含敏感配置，请妥善保管。
+
+本版本面向 Windows x64 和 Apple Silicon Mac。Windows 程序未签名。macOS 使用 ad hoc 签名，未经 Apple 公证，首次启动可能受 Gatekeeper 限制。
 
 ### English
 
 - Added Go services. Scanning `go.mod` and `go.work` offers a launch command for each `package main` and detects common frameworks and ports. One-off commands such as migrations and code generators are listed but not preselected.
 - Go toolchains are detected automatically. Build actions check compilation, download modules or compile to `bin/`. StackDock suggests a restart when sources or dependencies change.
-- Auto-detection lists every JDK, Node.js, Python, Go, Maven and Gradle version installed by vfox instead of only the active one. On Windows it also covers fnm, Volta, mise, jabba and custom nvm-windows directories.
+- Auto-detection lists every JDK, Node.js, Python, Go, Maven and Gradle version installed by vfox instead of only the active one. On Windows it also covers fnm, Volta, mise, jabba and custom nvm-windows directories. Python versions installed by uv are found in a custom `UV_PYTHON_INSTALL_DIR` too.
 - When `JAVA_HOME` names a version manager's "active version" link, StackDock saves the version's own directory, so switching versions later does not change the saved toolchain.
 - Projects and services show their Git branch. A running service keeps the branch it was started from and flags a later switch in its directory. The launch log records the branch too.
 - Structured logs (`level=info`, `"level":"info"`) keep their own level instead of showing as warnings because they were written to `stderr`.
+- On macOS, StackDock saves the stable Homebrew path, so saved Go, Node.js and JDK entries survive minor upgrades.
+- The Toolchains table no longer clips horizontally, and input examples follow the toolchain type and operating system.
+
+#### Upgrading and platform limitations
+
+Before upgrading from v0.3.0, quit StackDock completely and back up the data directory. Protect the backup as it may contain sensitive settings.
+
+This release targets Windows x64 and Apple Silicon Macs. Windows builds are unsigned. The macOS build uses ad hoc signing without Apple notarization. Gatekeeper may block the first launch.
 
 ## 0.3.0 · 2026-12-20
 
