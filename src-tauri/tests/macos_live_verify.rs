@@ -76,6 +76,7 @@ fn macos_live_hardware_full_stack_verification() {
         detected.iter().any(|t| t.kind == "python"),
         "expected local Python"
     );
+    assert!(detected.iter().any(|t| t.kind == "go"), "expected local Go");
     assert!(
         detected
             .iter()
@@ -167,18 +168,21 @@ fn macos_live_hardware_full_stack_verification() {
         );
     }
 
-    println!("\n========== [5] Full-Stack Scan, Orchestration, JVM/Python/Node E2E ==========");
+    println!("\n========== [5] Full-Stack Scan, Orchestration, JVM/Python/Node/Go E2E ==========");
     let workspace = tmp.path().join("fullstack-demo");
     let py_dir = workspace.join("py-api");
     let web_dir = workspace.join("web-ui");
     let java_dir = workspace.join("java-worker");
+    let go_dir = workspace.join("go-api");
     fs::create_dir_all(&py_dir).unwrap();
     fs::create_dir_all(&web_dir).unwrap();
     fs::create_dir_all(&java_dir).unwrap();
+    fs::create_dir_all(&go_dir).unwrap();
 
     let py_port = free_port();
     let web_port = free_port();
     let java_port = free_port();
+    let go_port = free_port();
 
     // 5a. Python FastAPI-like HTTP backend (returns 503 briefly, then 200 on /health)
     fs::write(
@@ -290,6 +294,55 @@ srv.listen({web_port}, '127.0.0.1', () => {{
     )
     .unwrap();
 
+    // 5d. Go HTTP server. `go run` dies on SIGTERM at once while the program it compiled, a separate
+    // process, is still shutting down: the delay proves that StackDock waits for that program too.
+    fs::write(
+        go_dir.join("go.mod"),
+        "module example.com/go-api\n\ngo 1.20\n",
+    )
+    .unwrap();
+    fs::write(
+        go_dir.join("main.go"),
+        format!(
+            r#"package main
+
+import (
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+)
+
+func main() {{
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGTERM)
+	go func() {{
+		<-stop
+		time.Sleep(400 * time.Millisecond)
+		os.WriteFile("go-cleaned.txt", []byte("go-sigterm-ok:"+os.Getenv("API_TOKEN")), 0o644)
+		os.Exit(0)
+	}}()
+	os.WriteFile("go-pid.txt", []byte(fmt.Sprint(os.Getpid())), 0o644)
+	http.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {{ fmt.Fprint(w, "OK") }})
+	log.Println("Go API listening on http://127.0.0.1:{go_port}")
+	log.Fatal(http.ListenAndServe("127.0.0.1:{go_port}", nil))
+}}
+"#
+        ),
+    )
+    .unwrap();
+    // Compile once up front: a cold build of net/http must not eat into the readiness timeout.
+    let go_sdk = detected.iter().find(|t| t.kind == "go").unwrap();
+    let st = Command::new(Path::new(&go_sdk.home_path).join("bin/go"))
+        .current_dir(&go_dir)
+        .args(["build", "-o", "/dev/null", "."])
+        .status()
+        .expect("run go build");
+    assert!(st.success(), "go build failed");
+
     // Test Scanner!
     let scan = scanner::scan_directory(&workspace).unwrap();
     println!("Scanner discovered {} candidate(s):", scan.candidates.len());
@@ -304,6 +357,13 @@ srv.listen({web_port}, '127.0.0.1', () => {{
         scan.candidates.iter().any(|c| c.kind == "java_jar"),
         "scanner should detect executable JAR"
     );
+    let go_candidate = scan
+        .candidates
+        .iter()
+        .find(|c| c.kind == "go")
+        .expect("scanner should detect Go service");
+    assert_eq!(go_candidate.command, "go run .");
+    assert_eq!(go_candidate.expected_port, Some(go_port));
 
     // Import into SQLite WAL DB
     let db = Arc::new(Database::open(&data_dir.join("data.db")).unwrap());
@@ -362,11 +422,31 @@ srv.listen({web_port}, '127.0.0.1', () => {{
             jdk_id: None,
             jvm_args: "-Xmx128m".into(),
             spring_profile: String::new(),
-            env_json: env_with_secret,
+            env_json: env_with_secret.clone(),
             expected_port: Some(java_port),
             auto_start_order: 1,
             auto_build_before_start: false,
             sort_order: 1,
+        })
+        .unwrap();
+    let svc_go = db
+        .create_service(ServiceCreateIn {
+            project_id: proj.id.clone(),
+            name: go_candidate.name.clone(),
+            kind: "go".into(),
+            root_dir: workspace.to_string_lossy().into_owned(),
+            working_dir: go_dir.to_string_lossy().into_owned(),
+            module_name: go_candidate.module_name.clone(),
+            command: go_candidate.command.clone(),
+            pre_command: String::new(),
+            jdk_id: None,
+            jvm_args: String::new(),
+            spring_profile: String::new(),
+            env_json: env_with_secret,
+            expected_port: go_candidate.expected_port,
+            auto_start_order: 1,
+            auto_build_before_start: false,
+            sort_order: 3,
         })
         .unwrap();
     let svc_web = db
@@ -390,11 +470,11 @@ srv.listen({web_port}, '127.0.0.1', () => {{
         })
         .unwrap();
 
-    // Configure workflow: web-ui depends on py-api & java-worker, with HTTP + log readiness probes!
+    // Configure workflow: web-ui depends on py-api, java-worker & go-api, with HTTP + log readiness probes!
     let mut flow = Workflow::default();
     flow.requires.insert(
         svc_web.id.clone(),
-        vec![svc_py.id.clone(), svc_java.id.clone()],
+        vec![svc_py.id.clone(), svc_java.id.clone(), svc_go.id.clone()],
     );
     flow.probes.insert(
         svc_py.id.clone(),
@@ -408,6 +488,13 @@ srv.listen({web_port}, '127.0.0.1', () => {{
         ReadinessProbe {
             http_path: "/ping".into(),
             log_pattern: r"JAVA_WORKER_READY".into(),
+        },
+    );
+    flow.probes.insert(
+        svc_go.id.clone(),
+        ReadinessProbe {
+            http_path: "/health".into(),
+            log_pattern: String::new(),
         },
     );
     flow.environments = BTreeMap::from([(
@@ -424,7 +511,7 @@ srv.listen({web_port}, '127.0.0.1', () => {{
             .start_project(&db, &secrets, &proj.id, Some(true))
             .await
             .expect("ordered full-stack project start should succeed");
-        assert_eq!(snaps.len(), 3);
+        assert_eq!(snaps.len(), 4);
 
         // Wait for the final-tier web-ui (`npm run dev` -> `node server.mjs`) to open its port.
         let web_deadline = Instant::now() + Duration::from_secs(15);
@@ -456,14 +543,22 @@ srv.listen({web_port}, '127.0.0.1', () => {{
             );
         }
         let metrics = pm.sample_all_memory(Some(&db));
-        assert_eq!(metrics.len(), 3);
+        assert_eq!(metrics.len(), 4);
         let all_svcs = db.list_services(Some(&proj.id)).unwrap();
         let managed_pids = pm.all_managed_pids();
         println!(
-            "Live managed PIDs across 3 services: {}",
+            "Live managed PIDs across 4 services: {}",
             managed_pids.len()
         );
         let tracked_pids: Vec<u32> = managed_pids.keys().copied().collect();
+        let go_pid: u32 = fs::read_to_string(go_dir.join("go-pid.txt"))
+            .expect("Go server must have started")
+            .parse()
+            .unwrap();
+        assert!(
+            tracked_pids.contains(&go_pid),
+            "the program compiled by `go run` (PID {go_pid}) must be managed, not only `go` itself"
+        );
 
         for svc in &all_svcs {
             let mon = pm.get_service_monitor(&svc.id, Some(svc), &all_svcs);
@@ -514,9 +609,9 @@ srv.listen({web_port}, '127.0.0.1', () => {{
             "Bundle exported: {} services, redacted={:?}",
             exp.service_count, exp.redacted_keys
         );
-        assert_eq!(exp.service_count, 3);
+        assert_eq!(exp.service_count, 4);
         let preview = bundle::preview_project_bundle(&db, secrets.as_ref(), &bundle_path).unwrap();
-        assert_eq!(preview.services.len(), 3);
+        assert_eq!(preview.services.len(), 4);
         assert!(
             preview.missing_secrets.is_empty(),
             "Keychain secret should satisfy bundle preview"
@@ -526,7 +621,7 @@ srv.listen({web_port}, '127.0.0.1', () => {{
         pm.stop_project(&db, &proj.id).await.unwrap();
         tokio::time::sleep(Duration::from_millis(200)).await;
 
-        // Verify ALL 3 real runtimes ran their SIGTERM cleanup hooks (including Keychain-injected secret!)
+        // Verify ALL 4 real runtimes ran their SIGTERM cleanup hooks (including Keychain-injected secret!)
         assert!(
             py_dir.join("py-cleaned.txt").is_file(),
             "Python SIGTERM handler must run"
@@ -542,13 +637,26 @@ srv.listen({web_port}, '127.0.0.1', () => {{
             format!("jvm-sigterm-ok:{secret_val}"),
             "JVM must receive Keychain-injected secret and execute shutdown hook"
         );
-        println!("Verified graceful SIGTERM hooks for Python, Node.js, and real JVM!");
+        let go_hook = fs::read_to_string(go_dir.join("go-cleaned.txt"))
+            .expect("Go SIGTERM handler must finish before the process tree is killed");
+        assert_eq!(
+            go_hook,
+            format!("go-sigterm-ok:{secret_val}"),
+            "Go must receive Keychain-injected secret and finish its cleanup"
+        );
+        println!("Verified graceful SIGTERM hooks for Python, Node.js, Go, and real JVM!");
 
         // Verify ZERO orphan processes survive!
         for pid in tracked_pids {
             assert!(!pid_alive(pid), "Orphan PID {pid} survived stop_project!");
         }
-        println!("Verified ZERO orphan PIDs after stop_project!");
+        for port in [py_port, java_port, go_port, web_port] {
+            assert!(
+                std::net::TcpStream::connect(("127.0.0.1", port)).is_err(),
+                "port {port} still accepts connections after stop_project!"
+            );
+        }
+        println!("Verified ZERO orphan PIDs and released ports after stop_project!");
     });
 
     // Clean up temporary Keychain entry!

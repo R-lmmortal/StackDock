@@ -187,7 +187,7 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D w
 
 ### Commands (macOS zsh / bash)
 
-The [integration test](src-tauri/tests/macos_live_verify.rs) uses JDK 11+ with `javac` and `jar`, Maven, Node.js with npm, and Python 3. It starts local services and tests credential storage.
+The [integration test](src-tauri/tests/macos_live_verify.rs) uses JDK 11+ with `javac` and `jar`, Maven, Node.js with npm, Python 3, and Go 1.20+. It starts local services and tests credential storage.
 
 ```bash
 # 1. Install frontend dependencies and build embedded assets (required before Rust builds)
