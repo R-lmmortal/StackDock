@@ -4,10 +4,11 @@
 
 Both platforms include the full notices offline under **Settings → Open source licenses**. Choose the matching release asset below. The index maps package versions to numbered texts, including notices shared by several packages.
 
-| 平台 / Platform | v0.3.0 发布附件 / Release asset |
+| 平台 / Platform | v0.4.0 发布附件 / Release asset |
 | --- | --- |
-| Windows x64 · Portable / NSIS | [THIRD_PARTY_NOTICES.txt](https://github.com/Venustar-ZL/StackDock/releases/download/v0.3.0/THIRD_PARTY_NOTICES.txt) |
-| macOS · Apple Silicon | [THIRD_PARTY_NOTICES-macos-aarch64.txt](https://github.com/Venustar-ZL/StackDock/releases/download/v0.3.0/THIRD_PARTY_NOTICES-macos-aarch64.txt) |
+| Windows x64 · Portable / NSIS | [THIRD_PARTY_NOTICES.txt](https://github.com/Venustar-ZL/StackDock/releases/download/v0.4.0/THIRD_PARTY_NOTICES.txt) |
+| macOS · Apple Silicon | [THIRD_PARTY_NOTICES-macos-aarch64.txt](https://github.com/Venustar-ZL/StackDock/releases/download/v0.4.0/THIRD_PARTY_NOTICES-macos-aarch64.txt) |
+| macOS · Intel | [THIRD_PARTY_NOTICES-macos-x64.txt](https://github.com/Venustar-ZL/StackDock/releases/download/v0.4.0/THIRD_PARTY_NOTICES-macos-x64.txt) |
 
 ## 生成与核查 · Reproduction
 

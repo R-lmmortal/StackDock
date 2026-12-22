@@ -4,7 +4,7 @@
   <p><strong>面向本地全栈开发的轻量桌面服务控制台</strong></p>
   <p>
     一站式托管 <strong>Node.js 前端</strong> · <strong>Java 多模块后端（Maven / Gradle / JAR）</strong> · <strong>Python / Go 服务</strong><br />
-    零侵入配置 · 多版本 JDK / Python / Go 切换 · Windows x64 与 macOS Apple Silicon
+    零侵入配置 · 多版本 JDK / Python / Go 切换 · Windows x64 与 macOS（Apple Silicon / Intel）
   </p>
   <p>
     <strong>简体中文</strong> · <a href="README_en.md">English</a>
@@ -14,7 +14,7 @@
     <a href="https://github.com/Venustar-ZL/StackDock/actions/workflows/ci.yml"><img src="https://github.com/Venustar-ZL/StackDock/actions/workflows/ci.yml/badge.svg?branch=main" alt="Windows and macOS CI" /></a>
     <a href="https://github.com/Venustar-ZL/StackDock/actions/workflows/release.yml"><img src="https://github.com/Venustar-ZL/StackDock/actions/workflows/release.yml/badge.svg?branch=main&amp;event=workflow_dispatch" alt="Windows and macOS release validation" /></a>
     <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg" alt="License: MIT OR Apache-2.0" /></a>
-    <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20macOS%2011%2B%20arm64-0078D4.svg" alt="Platform: Windows 10/11 | macOS 11+ arm64" />
+    <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20macOS%2011%2B-0078D4.svg" alt="Platform: Windows 10/11 | macOS 11+" />
     <img src="https://img.shields.io/badge/Tauri-v2-24C8DB.svg" alt="Tauri v2" />
     <img src="https://img.shields.io/badge/Rust-2021-DEA584.svg" alt="Rust" />
     <img src="https://img.shields.io/badge/React-19-61DAFB.svg" alt="React 19" />
@@ -116,23 +116,22 @@ StackDock 不替代代码编辑器，也不替代 Docker 运行数据库与中�
 
 ## 下载与安装
 
-> 当前源码为 v0.4.0 候选版。下方下载链接仍指向 v0.3.0 正式版，其中不含 Go 服务、Git 分支显示、vfox 等版本管理器的完整探测和 Intel Mac 安装包。详见[版本记录](CHANGELOG.md)。
-
-从 [GitHub Releases](https://github.com/Venustar-ZL/StackDock/releases) 下载程序和同版校验清单。下表对应 v0.3.0，可直接下载 [SHA256SUMS.txt](https://github.com/Venustar-ZL/StackDock/releases/download/v0.3.0/SHA256SUMS.txt)。
+从 [GitHub Releases](https://github.com/Venustar-ZL/StackDock/releases) 下载程序和同版校验清单。下表对应 v0.4.0，可直接下载 [SHA256SUMS.txt](https://github.com/Venustar-ZL/StackDock/releases/download/v0.4.0/SHA256SUMS.txt)。
 
 | 平台 | 文件 | 操作 |
 | --- | --- | --- |
-| macOS 11+ · Apple Silicon | [StackDock_0.3.0_aarch64.dmg](https://github.com/Venustar-ZL/StackDock/releases/download/v0.3.0/StackDock_0.3.0_aarch64.dmg) | 打开镜像，拖入「应用程序」。请先读[校验和首次打开指南](docs/MACOS.md) |
-| Windows 10/11 x64 · 便携版 | [stackdock.exe](https://github.com/Venustar-ZL/StackDock/releases/download/v0.3.0/stackdock.exe) | 双击启动 |
-| Windows 10/11 x64 · 安装版 | [StackDock_0.3.0_x64-setup.exe](https://github.com/Venustar-ZL/StackDock/releases/download/v0.3.0/StackDock_0.3.0_x64-setup.exe) | 按简体中文或英文向导安装 |
+| macOS 11+ · Apple Silicon | [StackDock_0.4.0_aarch64.dmg](https://github.com/Venustar-ZL/StackDock/releases/download/v0.4.0/StackDock_0.4.0_aarch64.dmg) | 打开镜像，拖入「应用程序」。请先读[校验和首次打开指南](docs/MACOS.md) |
+| macOS 11+ · Intel | [StackDock_0.4.0_x64.dmg](https://github.com/Venustar-ZL/StackDock/releases/download/v0.4.0/StackDock_0.4.0_x64.dmg) | 同上 |
+| Windows 10/11 x64 · 便携版 | [stackdock.exe](https://github.com/Venustar-ZL/StackDock/releases/download/v0.4.0/stackdock.exe) | 双击启动 |
+| Windows 10/11 x64 · 安装版 | [StackDock_0.4.0_x64-setup.exe](https://github.com/Venustar-ZL/StackDock/releases/download/v0.4.0/StackDock_0.4.0_x64-setup.exe) | 按简体中文或英文向导安装 |
 
-**macOS** 使用 ad hoc 签名，未经 Apple 公证，首次打开可能受 Gatekeeper 限制。v0.3.0 仅提供 Apple Silicon 镜像。
+**macOS** 使用 ad hoc 签名，未经 Apple 公证，首次打开可能受 Gatekeeper 限制。请按「关于本机」显示的芯片选择镜像：M 系列选 `aarch64`，Intel 选 `x64`。
 
 **Windows** 需要 [WebView2 Runtime](https://learn.microsoft.com/zh-cn/microsoft-edge/webview2/concepts/distribution)。便携版和安装版均未签名，SmartScreen 可能提示风险。在 PowerShell 中按下载的文件选择一条命令，将结果与同版清单核对。来源不明或校验不符时请勿运行。
 
 ```powershell
 Get-FileHash .\stackdock.exe -Algorithm SHA256
-Get-FileHash .\StackDock_0.3.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\StackDock_0.4.0_x64-setup.exe -Algorithm SHA256
 ```
 
 ## 首次运行
@@ -148,8 +147,8 @@ Get-FileHash .\StackDock_0.3.0_x64-setup.exe -Algorithm SHA256
 
 ## 平台支持与项目边界
 
-- v0.3.0 提供 Windows 10/11 x64 和 macOS Apple Silicon 安装包。macOS 最低系统版本设为 11.0，实机测试环境见[性能记录](docs/PERFORMANCE.md)。
-- Intel Mac 和 Linux 尚未实机验证，本版未提供安装包。可在 [#1](https://github.com/Venustar-ZL/StackDock/issues/1) 反馈需求。
+- v0.4.0 提供 Windows 10/11 x64、macOS Apple Silicon 和 macOS Intel 安装包。macOS 最低系统版本设为 11.0，实机测试环境见[性能记录](docs/PERFORMANCE.md)。
+- Intel 版只在 GitHub 的 macOS 26 Intel 机器上做过自动化测试，界面尚未人工检查。Linux 尚未实机验证，本版未提供安装包。可在 [#1](https://github.com/Venustar-ZL/StackDock/issues/1) 反馈需求。
 - **明确非目标**：不做代码编辑器、Git 客户端、JVM 断点调试器，不做容器/K8s 编排，也不向业务仓库注入配置文件。
 - **已知限制**：
   - 带自定义 `doFirst` / `doLast` / `finalizedBy`、使用 Java 8 运行、声明 `mainModule` 或单命令启动多应用的 Gradle 任务仍回退由 Gradle 直接启动，停止时直接结束进程树。

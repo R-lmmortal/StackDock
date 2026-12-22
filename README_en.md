@@ -4,7 +4,7 @@
   <p><strong>Lightweight Desktop Service Dock for Local Full-Stack Development</strong></p>
   <p>
     Manage <strong>Node.js frontends</strong> · <strong>Java multi-module backends (Maven / Gradle / JAR)</strong> · <strong>Python and Go services</strong> in one place<br />
-    Local configuration · Multiple JDKs, Python runtimes and Go SDKs · Windows x64 and macOS on Apple Silicon
+    Local configuration · Multiple JDKs, Python runtimes and Go SDKs · Windows x64 and macOS (Apple Silicon / Intel)
   </p>
   <p>
     <a href="README.md">简体中文</a> · <strong>English</strong>
@@ -14,7 +14,7 @@
     <a href="https://github.com/Venustar-ZL/StackDock/actions/workflows/ci.yml"><img src="https://github.com/Venustar-ZL/StackDock/actions/workflows/ci.yml/badge.svg?branch=main" alt="Windows and macOS CI" /></a>
     <a href="https://github.com/Venustar-ZL/StackDock/actions/workflows/release.yml"><img src="https://github.com/Venustar-ZL/StackDock/actions/workflows/release.yml/badge.svg?branch=main&amp;event=workflow_dispatch" alt="Windows and macOS release validation" /></a>
     <a href="LICENSE-MIT"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg" alt="License: MIT OR Apache-2.0" /></a>
-    <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20macOS%2011%2B%20arm64-0078D4.svg" alt="Platform: Windows 10/11 | macOS 11+ arm64" />
+    <img src="https://img.shields.io/badge/platform-Windows%2010%2F11%20%7C%20macOS%2011%2B-0078D4.svg" alt="Platform: Windows 10/11 | macOS 11+" />
     <img src="https://img.shields.io/badge/Tauri-v2-24C8DB.svg" alt="Tauri v2" />
     <img src="https://img.shields.io/badge/Rust-2021-DEA584.svg" alt="Rust" />
     <img src="https://img.shields.io/badge/React-19-61DAFB.svg" alt="React 19" />
@@ -116,23 +116,22 @@ This v0.2.0 session on Apple Silicon runs two Node.js services, one Python servi
 
 ## Download & Install
 
-> The source tree contains the v0.4.0 release candidate. Downloads below still point to the v0.3.0 stable release, which does not include Go services, Git branch display, full detection for version managers such as vfox or an Intel Mac build. See the [changelog](CHANGELOG.md).
-
-Download the app and checksums from the same [GitHub release](https://github.com/Venustar-ZL/StackDock/releases). For the v0.3.0 files below, use [SHA256SUMS.txt](https://github.com/Venustar-ZL/StackDock/releases/download/v0.3.0/SHA256SUMS.txt).
+Download the app and checksums from the same [GitHub release](https://github.com/Venustar-ZL/StackDock/releases). For the v0.4.0 files below, use [SHA256SUMS.txt](https://github.com/Venustar-ZL/StackDock/releases/download/v0.4.0/SHA256SUMS.txt).
 
 | Platform | File | Installation |
 | --- | --- | --- |
-| macOS 11+ · Apple Silicon | [StackDock_0.3.0_aarch64.dmg](https://github.com/Venustar-ZL/StackDock/releases/download/v0.3.0/StackDock_0.3.0_aarch64.dmg) | [Verify the download](docs/MACOS_en.md), open the image and drag StackDock into Applications |
-| Windows 10/11 x64 · Portable | [stackdock.exe](https://github.com/Venustar-ZL/StackDock/releases/download/v0.3.0/stackdock.exe) | Double-click to launch |
-| Windows 10/11 x64 · Installer | [StackDock_0.3.0_x64-setup.exe](https://github.com/Venustar-ZL/StackDock/releases/download/v0.3.0/StackDock_0.3.0_x64-setup.exe) | Follow the English or Simplified Chinese installation wizard |
+| macOS 11+ · Apple Silicon | [StackDock_0.4.0_aarch64.dmg](https://github.com/Venustar-ZL/StackDock/releases/download/v0.4.0/StackDock_0.4.0_aarch64.dmg) | [Verify the download](docs/MACOS_en.md), open the image and drag StackDock into Applications |
+| macOS 11+ · Intel | [StackDock_0.4.0_x64.dmg](https://github.com/Venustar-ZL/StackDock/releases/download/v0.4.0/StackDock_0.4.0_x64.dmg) | Same as above |
+| Windows 10/11 x64 · Portable | [stackdock.exe](https://github.com/Venustar-ZL/StackDock/releases/download/v0.4.0/stackdock.exe) | Double-click to launch |
+| Windows 10/11 x64 · Installer | [StackDock_0.4.0_x64-setup.exe](https://github.com/Venustar-ZL/StackDock/releases/download/v0.4.0/StackDock_0.4.0_x64-setup.exe) | Follow the English or Simplified Chinese installation wizard |
 
-The **macOS** build of StackDock v0.3.0 is available for Apple Silicon only. It uses ad hoc signing and has no Apple notarization. Gatekeeper may block the [first launch](docs/MACOS_en.md).
+For **macOS**, check the chip in About This Mac: choose `aarch64` for Apple M-series chips or `x64` for Intel. Both images use ad hoc signing and have no Apple notarization. Gatekeeper may block the [first launch](docs/MACOS_en.md).
 
 **Windows** requires the [WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution). Both Windows builds are unsigned and may trigger SmartScreen. Run the matching PowerShell command and compare the output with the same release's checksum list. Stop if the source is uncertain or the hash differs.
 
 ```powershell
 Get-FileHash .\stackdock.exe -Algorithm SHA256
-Get-FileHash .\StackDock_0.3.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\StackDock_0.4.0_x64-setup.exe -Algorithm SHA256
 ```
 
 ## First run
@@ -148,8 +147,8 @@ Get-FileHash .\StackDock_0.3.0_x64-setup.exe -Algorithm SHA256
 
 ## Platform Support & Scope
 
-- v0.3.0 ships Windows x64 builds for Windows 10/11 and a macOS build for Apple Silicon. The macOS deployment target is 11.0. See the [test environment](docs/PERFORMANCE.md).
-- Intel Macs and Linux remain unverified and have no installers in this release. Share feedback in [#1](https://github.com/Venustar-ZL/StackDock/issues/1).
+- v0.4.0 ships Windows x64 builds for Windows 10/11 and macOS builds for Apple Silicon and Intel. The macOS deployment target is 11.0. See the [test environment](docs/PERFORMANCE.md).
+- The Intel build has only been through automated tests on GitHub macOS 26 Intel machines; its interface has not been checked by hand. Linux remains unverified and has no installer in this release. Share feedback in [#1](https://github.com/Venustar-ZL/StackDock/issues/1).
 - **Explicit Non-Goals**: StackDock is not a code editor, Git client, JVM debugger, or container/Kubernetes orchestrator, and never writes config files into user repos.
 - **Known Limitations**:
   - Gradle tasks with custom `doFirst` / `doLast` / `finalizedBy` hooks, Java 8 runtimes, `mainModule`, or multi-app commands fall back to running directly through Gradle and use the platform’s process cleanup mechanism on stop.
