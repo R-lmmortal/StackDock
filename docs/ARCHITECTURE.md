@@ -23,7 +23,7 @@ StackDock 在本机启动和管理开发服务。React 界面通过 Tauri IPC �
 | 信号 | 可以确认的事实 |
 | --- | --- |
 | `starting` 且有 PID | 已创建进程，可能仍在预构建或尚未输出日志。 |
-| `running` | 已收到服务的 stdout 或 stderr 输出。 |
+| `running` | 未配置预期端口的 Python 和自定义命令在主进程创建并取得 PID 后进入此状态，不要求先输出日志。其他服务仍等待 stdout 或 stderr。此状态不等于业务就绪，编排探针仍单独判断。 |
 | 预期端口已监听 | 服务或允许的外部进程已绑定该端口。业务请求能否成功仍取决于应用自身。 |
 
 Windows 通过 [Job Object](../src-tauri/src/process/windows.rs) 管理子进程树；服务进程先以挂起状态创建，绑定 Job Object 后才恢复执行。macOS / Unix 通过独立[进程组](../src-tauri/src/process/unix.rs)隔离（`process_group(0)`），在 macOS 上结合 `libproc` 与 `mach_timebase_info` 原生采集进程树 PID、RSS 与 CPU 时间，并通过 POSIX 启动脚本实现 Gradle 去常驻。[停止流程](../src-tauri/src/process/control.rs)对支持优雅停止的进程发送 Ctrl+C（Windows）或 `SIGTERM`（Unix），最多等待 3 秒，超时后清理整棵进程树。完全退出应用时会停止受管服务。

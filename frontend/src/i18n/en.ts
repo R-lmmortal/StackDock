@@ -406,7 +406,7 @@ export const en: Record<MessageKey, string> = {
   'kind.java_maven': 'Java Maven Module',
   'kind.java_gradle': 'Java Gradle Project',
   'kind.java_jar': 'Java Executable JAR',
-  'kind.python': 'Python Service (FastAPI / Django / Flask)',
+  'kind.python': 'Python script / service',
   'kind.go': 'Go Service (Gin / Echo / net/http)',
   'kind.custom': 'Custom Command',
 

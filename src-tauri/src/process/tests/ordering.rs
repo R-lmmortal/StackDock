@@ -20,6 +20,37 @@ fn add_sibling(db: &Database, svc: &Service, name: &str) -> Service {
 }
 
 #[tokio::test]
+async fn silent_script_status_depends_on_launch_not_output() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let secrets: Arc<dyn SecretStore> = Arc::new(InMemorySecretStore::new());
+    let pm = ProcessManager::new(200, tmp.path().into());
+    let quiet = if cfg!(windows) {
+        "ping -n 10 127.0.0.1 > NUL"
+    } else {
+        "sleep 10"
+    };
+    for (kind, port, expected) in [
+        ("python", None, "running"),
+        ("custom", None, "running"),
+        ("python", Some(8000), "starting"),
+        ("node", None, "starting"),
+    ] {
+        let svc = test_service(&db, tmp.path(), kind, quiet, "");
+        db.update_service(
+            &svc.id,
+            serde_json::from_value(json!({"expected_port":port})).unwrap(),
+        )
+        .unwrap();
+        let snap = pm.start_service(&db, &secrets, &svc.id).await.unwrap();
+        pm.stop_service(&db, &svc.id).await.unwrap();
+        assert!(snap.pid.is_some());
+        assert_eq!(snap.status, expected, "{kind}, port={port:?}");
+        assert_eq!(pm.get_snapshot(&svc.id).status, "stopped");
+    }
+}
+
+#[tokio::test]
 async fn retry_in_same_tier_requires_a_fresh_log_match() {
     let tmp = tempfile::tempdir().unwrap();
     let db = Arc::new(Database::open_in_memory().unwrap());

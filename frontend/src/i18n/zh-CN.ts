@@ -404,7 +404,7 @@ export const zhCN = {
   'kind.java_maven': 'Java Maven 模块',
   'kind.java_gradle': 'Java Gradle 项目',
   'kind.java_jar': 'Java 可执行 JAR',
-  'kind.python': 'Python 服务 (FastAPI / Django / Flask)',
+  'kind.python': 'Python 脚本 / 服务',
   'kind.go': 'Go 服务 (Gin / Echo / net/http)',
   'kind.custom': '自定义命令',
 
