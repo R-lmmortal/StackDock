@@ -235,6 +235,13 @@ export const zhCN = {
   'settings.searchFontPlaceholder': '搜索字体...',
   'settings.noMatchingFont': '没有匹配的字体',
 
+  'logs.console': '脚本与控制台',
+  'logs.palette': '控制台主题',
+  'logs.paletteHint': '单独设置实时日志和聚合日志的底色与 ANSI 配色。',
+  'logs.native': '原生彩色输出',
+  'logs.nativeHint': '保留脚本颜色，不叠加警告底色。新日志不会仅因写入 stderr 就标为警告。',
+  'logs.time': '显示接收时间',
+  'logs.timeHint': '脚本已打印时间戳时可关闭，避免同一行显示两次时间。',
   'settings.groupProcess': '进程与日志',
   'settings.bufferLinesTitle': '每个服务保留的日志行数',
   'settings.bufferLinesHint': '超出后丢弃最早的日志，推荐 3000 行。',

@@ -41,6 +41,7 @@ impl AppState {
                 .filter(|cfg| cfg.valid())
                 .unwrap_or_default();
         processes.configure_health(config);
+        processes.set_native_console(db.get_setting("native_console", "false") == "true");
         Arc::new(Self {
             db,
             secrets,

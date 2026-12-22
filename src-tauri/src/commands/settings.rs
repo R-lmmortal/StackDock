@@ -61,6 +61,9 @@ fn read_settings_snapshot(state: &AppState, os_auto_start: Option<bool>) -> Sett
         .unwrap_or("auto")
         .to_string();
     Settings {
+        native_console: state.db.get_setting("native_console", "false") == "true",
+        log_theme: state.db.get_setting("log_theme", "dark"),
+        log_timestamps: state.db.get_setting("log_timestamps", "true") != "false",
         health: state.processes.health_config(),
         notifications: state.db.get_setting("notifications", "false") == "true",
         theme: state.db.get_setting("theme", "dark"),
@@ -92,6 +95,13 @@ pub async fn update_settings(
     state: State<'_, Arc<AppState>>,
     input: SettingsUpdateIn,
 ) -> AppResult<Settings> {
+    if let Some(ref theme) = input.log_theme {
+        if !matches!(theme.as_str(), "light" | "dark" | "auto") {
+            return Err(AppError::BadRequest(
+                tr("无效的日志主题", "Invalid log theme").into(),
+            ));
+        }
+    }
     if let Some(ref theme) = input.theme {
         if theme != "dark" && theme != "light" {
             return Err(AppError::BadRequest(
@@ -208,6 +218,20 @@ pub async fn update_settings(
     }
     if let Some(size) = input.log_font_size {
         state.db.set_setting("log_font_size", &size.to_string())?;
+    }
+    if let Some(theme) = input.log_theme {
+        state.db.set_setting("log_theme", &theme)?;
+    }
+    if let Some(enabled) = input.native_console {
+        state
+            .db
+            .set_setting("native_console", if enabled { "true" } else { "false" })?;
+        state.processes.set_native_console(enabled);
+    }
+    if let Some(enabled) = input.log_timestamps {
+        state
+            .db
+            .set_setting("log_timestamps", if enabled { "true" } else { "false" })?;
     }
 
     if let Some(enabled) = input.notifications {

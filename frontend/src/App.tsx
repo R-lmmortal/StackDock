@@ -91,6 +91,19 @@ export function App() {
   const [toolchains, setToolchains] = React.useState<Toolchain[]>([]);
   const [secrets, setSecrets] = React.useState<SecretEntryMeta[]>([]);
   const [settings, setSettings] = React.useState<Settings | null>(null);
+  React.useEffect(() => {
+    if (!settings) return;
+    const media = window.matchMedia('(prefers-color-scheme: light)');
+    const root = document.documentElement.dataset;
+    const apply = () => {
+      root.logTheme = settings.log_theme === 'auto' ? (media.matches ? 'light' : 'dark') : settings.log_theme;
+    };
+    root.nativeConsole = String(settings.native_console);
+    root.logTimestamps = String(settings.log_timestamps);
+    apply();
+    media.addEventListener('change', apply);
+    return () => media.removeEventListener('change', apply);
+  }, [settings]);
   const [snapshots, setSnapshots] = React.useState<Record<string, ServiceRuntimeSnapshot>>({});
   const [panel, setPanel] = React.useState<'workflow' | 'search' | null>(null);
   const [aggregateIds, setAggregateIds] = React.useState<string[]>([]);

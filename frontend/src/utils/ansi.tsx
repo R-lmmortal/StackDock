@@ -17,22 +17,22 @@ interface AnsiSpan {
 
 // Balanced dark-terminal palette harmonized with Swiss carbon terminal background
 const ANSI_STANDARD: Record<number, string> = {
-  30: '#64748b',
-  31: '#f87171',
-  32: '#4ade80',
-  33: '#fbbf24',
-  34: '#60a5fa',
-  35: '#c084fc',
-  36: '#22d3ee',
-  37: '#e2e8f0',
-  90: '#94a3b8',
-  91: '#fca5a5',
-  92: '#86efac',
-  93: '#fde68a',
-  94: '#93c5fd',
-  95: '#d8b4fe',
-  96: '#67e8f9',
-  97: '#f8fafc',
+  30: 'var(--ansi-30, #64748b)',
+  31: 'var(--ansi-31, #f87171)',
+  32: 'var(--ansi-32, #4ade80)',
+  33: 'var(--ansi-33, #fbbf24)',
+  34: 'var(--ansi-34, #60a5fa)',
+  35: 'var(--ansi-35, #c084fc)',
+  36: 'var(--ansi-36, #22d3ee)',
+  37: 'var(--ansi-37, #e2e8f0)',
+  90: 'var(--ansi-90, #94a3b8)',
+  91: 'var(--ansi-91, #fca5a5)',
+  92: 'var(--ansi-92, #86efac)',
+  93: 'var(--ansi-93, #fde68a)',
+  94: 'var(--ansi-94, #93c5fd)',
+  95: 'var(--ansi-95, #d8b4fe)',
+  96: 'var(--ansi-96, #67e8f9)',
+  97: 'var(--ansi-97, #f8fafc)',
 };
 
 const ANSI_BG: Record<number, string> = {

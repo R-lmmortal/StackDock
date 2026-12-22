@@ -459,6 +459,9 @@ pub struct Overview {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
+    pub native_console: bool,
+    pub log_theme: String,
+    pub log_timestamps: bool,
     pub health: crate::process::HealthConfig,
     pub notifications: bool,
     pub theme: String,
@@ -480,6 +483,9 @@ pub struct Settings {
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct SettingsUpdateIn {
+    pub native_console: Option<bool>,
+    pub log_theme: Option<String>,
+    pub log_timestamps: Option<bool>,
     pub health: Option<crate::process::HealthConfig>,
     pub notifications: Option<bool>,
     pub theme: Option<String>,

@@ -237,6 +237,13 @@ export const en: Record<MessageKey, string> = {
   'settings.searchFontPlaceholder': 'Search fonts...',
   'settings.noMatchingFont': 'No matching fonts',
 
+  'logs.console': 'Scripts & console',
+  'logs.palette': 'Console theme',
+  'logs.paletteHint': 'Set the background and ANSI palette for individual and combined logs.',
+  'logs.native': 'Native console output',
+  'logs.nativeHint': 'Preserve script colors without warning backgrounds. New stderr lines require an explicit warning marker.',
+  'logs.time': 'Show receive time',
+  'logs.timeHint': 'Turn this off if your script already prints a timestamp.',
   'settings.groupProcess': 'Process Engine & Logs',
   'settings.bufferLinesTitle': 'Log Buffer Lines per Service',
   'settings.bufferLinesHint': 'Oldest lines are evicted past this limit. Recommended: 3000.',

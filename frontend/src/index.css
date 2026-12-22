@@ -198,6 +198,47 @@ html.light {
   --ds-term-fg: oklch(0.915 0.005 260);
 }
 
+/* Scoped to the console: a light workspace can still have a dark terminal. */
+html[data-log-theme='light'] {
+  --ds-term-bg: #fff;
+  --ds-term-fg: #28303c;
+  --ansi-30: #182230;
+  --ansi-31: #b42318;
+  --ansi-32: #227322;
+  --ansi-33: #886100;
+  --ansi-34: #1559b5;
+  --ansi-35: #8932a9;
+  --ansi-36: #006e79;
+  --ansi-37: #646871;
+  --ansi-90: #626a75;
+  --ansi-91: #c41e39;
+  --ansi-92: #127e42;
+  --ansi-93: #895600;
+  --ansi-94: #005fce;
+  --ansi-95: #9e2682;
+  --ansi-96: #00727d;
+  --ansi-97: #363f4a;
+}
+html[data-log-theme='light'] .console-meta,
+html[data-log-theme='light'] .log-terminal > div:not(:first-child) > p {
+  color: var(--ansi-37);
+}
+html[data-log-theme='light'] .console-line[data-log-stream='system'],
+html[data-log-theme='light'] .console-line button.inline {
+  color: var(--ansi-34);
+}
+html[data-log-theme='light'] .console-line mark {
+  background: #ffec9f;
+  color: #332800;
+}
+html[data-native-console='true'] .console-line:not([data-log-stream='system']) {
+  background: transparent;
+  box-shadow: none;
+}
+html[data-log-timestamps='false'] .console-clock {
+  display: none;
+}
+
 /* Native macOS vibrancy shell (NSVisualEffectView Sidebar behind translucent rail & titlebar) */
 html[data-macos='true'],
 html[data-macos='true'] body,

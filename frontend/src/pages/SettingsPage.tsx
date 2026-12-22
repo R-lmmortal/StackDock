@@ -1,4 +1,5 @@
 import { version as appVersion } from '../../package.json';
+import type { ConsoleSettings } from '../api/types';
 import React from 'react';
 import { FolderOpen } from 'lucide-react';
 import { api, isTauriRuntime, type Settings, type SystemFont } from '../api';
@@ -246,6 +247,9 @@ export function SettingsPage({
   );
   const [healthEdits, setHealthEdits] = React.useState<Partial<Settings['health']>>({});
   const [notifyEdit, setNotifyEdit] = React.useState<boolean>();
+  const [localEdits, editLocal] = React.useState<Partial<ConsoleSettings>>({});
+  const local = settings && { ...settings, ...localEdits };
+  const setLocal = (patch: Partial<ConsoleSettings>) => editLocal((prev) => ({ ...prev, ...patch }));
   const health = settings && { ...settings.health, ...healthEdits };
   const notifications = notifyEdit ?? settings?.notifications ?? false;
   const [saving, setSaving] = React.useState(false);
@@ -277,6 +281,7 @@ export function SettingsPage({
   const isDirty = React.useMemo(() => {
     if (!settings) return false;
     return (
+      (Object.keys(localEdits) as (keyof ConsoleSettings)[]).some((key) => localEdits[key] !== settings[key]) ||
       notifications !== settings.notifications ||
       (Object.keys(healthEdits) as (keyof Settings['health'])[]).some(
         (key) => healthEdits[key] !== settings.health[key],
@@ -287,11 +292,12 @@ export function SettingsPage({
       parsedLines !== settings.log_buffer_lines ||
       javaDefaultUtf8 !== settings.java_default_utf8
     );
-  }, [healthEdits, notifications, closeToTray, autoStart, startMinimized, parsedLines, javaDefaultUtf8, settings]);
+  }, [localEdits, healthEdits, notifications, closeToTray, autoStart, startMinimized, parsedLines, javaDefaultUtf8, settings]);
 
   function handleReset() {
     if (!settings) return;
     setHealthEdits({});
+    editLocal({});
     setNotifyEdit(undefined);
     setCloseToTray(settings.close_to_tray);
     setAutoStart(settings.auto_start);
@@ -308,6 +314,7 @@ export function SettingsPage({
     setSaving(true);
     try {
       await api.updateSettings({
+        ...localEdits,
         theme,
         locale: localeSetting,
         health: health ?? undefined,
@@ -318,6 +325,7 @@ export function SettingsPage({
         log_buffer_lines: parsedLines,
         java_default_utf8: javaDefaultUtf8,
       });
+      editLocal({});
       onSaved();
       onToast(t('settings.savedToast'));
     } catch (err) {
@@ -437,6 +445,30 @@ export function SettingsPage({
         </section>
 
         {settings && <FontSettings settings={settings} onChange={onChangeAppearance} />}
+        {local && (
+          <section className="space-y-2">
+            <h2 className="px-1 text-xs font-semibold text-[var(--ds-fg-2)]">{t('logs.console')}</h2>
+            <div className="divide-y divide-[var(--ds-hairline)] overflow-hidden rounded-xl border border-[var(--ds-hairline)] bg-[var(--ds-card-bg)]">
+              <SettingRow title={t('logs.palette')} hint={t('logs.paletteHint')}>
+                <SegmentedControl size="xs" value={local.log_theme}
+                  onChange={(v) => setLocal({ log_theme: v as ConsoleSettings['log_theme'] })}
+                  options={[
+                    { value: 'auto', label: t('settings.langAuto') },
+                    { value: 'light', label: t('settings.themeLight') },
+                    { value: 'dark', label: t('settings.themeDark') },
+                  ]} />
+              </SettingRow>
+              <SettingRow title={t('logs.native')} hint={t('logs.nativeHint')}>
+                <AppleSwitch checked={local.native_console} label={t('logs.native')}
+                  onChange={(native_console) => setLocal({ native_console })} />
+              </SettingRow>
+              <SettingRow title={t('logs.time')} hint={t('logs.timeHint')}>
+                <AppleSwitch checked={local.log_timestamps} label={t('logs.time')}
+                  onChange={(log_timestamps) => setLocal({ log_timestamps })} />
+              </SettingRow>
+            </div>
+          </section>
+        )}
 
         {/* Group 2: Process Engine & Logging */}
         <section className="space-y-2.5">

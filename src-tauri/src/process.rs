@@ -136,6 +136,7 @@ impl ServiceRuntimeEntry {
     }
 }
 pub struct ProcessManager {
+    native_console: AtomicBool,
     health: tokio::sync::watch::Sender<HealthConfig>,
     entries: Mutex<HashMap<String, ServiceRuntimeEntry>>,
     interest: Mutex<LogInterest>,
@@ -153,8 +154,13 @@ pub struct ProcessManager {
 }
 
 impl ProcessManager {
+    pub fn set_native_console(&self, enabled: bool) {
+        self.native_console.store(enabled, Ordering::Relaxed);
+    }
+
     pub fn new(buffer_lines: usize, support_dir: PathBuf) -> Arc<Self> {
         Arc::new(Self {
+            native_console: AtomicBool::new(false),
             health: tokio::sync::watch::channel(HealthConfig::default()).0,
             entries: Mutex::new(HashMap::new()),
             interest: Mutex::default(),
