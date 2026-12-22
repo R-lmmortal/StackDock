@@ -1,4 +1,4 @@
-/** Global Ctrl/⌘ shortcuts: 1–5 switch tabs, K search, `,` settings, R refresh, O import. */
+/** Global Ctrl/⌘ shortcuts: 1–5 switch tabs, K search, `,` settings, R refresh, O import, B navigation. */
 import React from 'react';
 import { NAV_ITEMS, type TabKey } from './navigation';
 
@@ -7,9 +7,16 @@ interface ShortcutActions {
   setPanel: (panel: 'search') => void;
   fetchAll: () => unknown;
   openImportDrawer: (projectId: null) => void;
+  toggleRail: () => void;
 }
 
-export function useGlobalShortcuts({ setTab, setPanel, fetchAll, openImportDrawer }: ShortcutActions) {
+export function useGlobalShortcuts({
+  setTab,
+  setPanel,
+  fetchAll,
+  openImportDrawer,
+  toggleRail,
+}: ShortcutActions) {
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
@@ -39,9 +46,14 @@ export function useGlobalShortcuts({ setTab, setPanel, fetchAll, openImportDrawe
       if (e.key.toLowerCase() === 'o') {
         e.preventDefault();
         openImportDrawer(null);
+        return;
+      }
+      if (e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        toggleRail();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [fetchAll, openImportDrawer, setTab, setPanel]);
+  }, [fetchAll, openImportDrawer, setTab, setPanel, toggleRail]);
 }

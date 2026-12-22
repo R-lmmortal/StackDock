@@ -252,6 +252,8 @@ export interface LogEntry {
 
 export interface LogBatchEvent {
   first_seq?: number;
+  /** Older lines were dropped to stay within the buffer limits. */
+  evicted?: boolean;
   service_id: string;
   entries: LogEntry[];
 }
@@ -284,6 +286,8 @@ export interface LaunchProgress {
   tier: number;
   total: number;
   services: string[];
+  /** Ids of the services in later tiers, not started yet. */
+  queued: string[];
   waiting: string | null;
 }
 
@@ -302,6 +306,8 @@ export interface ServiceRuntimeSnapshot {
   pid: number | null;
   exit_code: number | null;
   started_at: string | null;
+  /** When this run became usable; kept after a crash. */
+  ready_at?: string | null;
   detected_urls: string[];
   detected_ports: number[];
   resolved_jdk: string | null;
@@ -478,7 +484,7 @@ export interface Overview {
 export interface Settings {
   health: HealthConfig;
   notifications: boolean;
-  theme: 'dark' | 'light' | string;
+  theme: 'dark' | 'light' | 'auto' | string;
   locale: LocaleSetting | string;
   close_to_tray: boolean;
   auto_start: boolean;
@@ -497,7 +503,7 @@ export interface Settings {
 export interface SettingsUpdateIn {
   health?: HealthConfig;
   notifications?: boolean;
-  theme?: 'dark' | 'light';
+  theme?: 'dark' | 'light' | 'auto';
   locale?: LocaleSetting;
   close_to_tray?: boolean;
   auto_start?: boolean;

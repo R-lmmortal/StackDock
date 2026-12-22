@@ -58,6 +58,9 @@ impl ExitMonitor {
                     chain_after = retry;
                 }
                 let continues = chain_after.is_some();
+                if continues {
+                    entry.snapshot.ready_at = None;
+                }
                 let old_active = entry.active.take();
                 entry.snapshot.health = None;
                 entry.last_cpu_sample = None;
@@ -65,7 +68,8 @@ impl ExitMonitor {
                 entry.snapshot.pid = None;
                 entry.snapshot.exit_code = exit_code;
                 entry.handoff = continues.then_some(run_id);
-                entry.snapshot.is_prebuilding = continues && is_prebuild;
+                // Kept after a failed build, so it is not mistaken for a service that crashed.
+                entry.snapshot.is_prebuilding = is_prebuild && (continues || exit_code != Some(0));
                 entry.snapshot.memory_mb = None;
                 entry.snapshot.cpu_percent = None;
                 entry.snapshot.process_count = 0;

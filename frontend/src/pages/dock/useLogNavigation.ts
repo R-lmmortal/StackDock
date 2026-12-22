@@ -31,6 +31,7 @@ export function useLogNavigation(lines: LogEntry[], filters: Filters) {
   const { active, service, levelFilter, logSearch } = filters;
   const [pausedAt, setPausedAt] = React.useState<number | null>(null);
   const [target, setTarget] = React.useState<number | null>(null);
+  const [jumps, setJumps] = React.useState(0);
   const [jumpTo, jump] = React.useState<number | null>(null);
   const empty = !lines.length;
   const focus = useFocusMode(active && !!service);
@@ -45,6 +46,7 @@ export function useLogNavigation(lines: LogEntry[], filters: Filters) {
     if (!active || !lines.some((line) => line.seq === jumpTo)) return;
     setPausedAt(lines.at(-1)?.seq ?? null);
     setTarget(jumpTo);
+    setJumps((n) => n + 1);
   }, [active, jumpTo, lines]);
 
   function setFollow(follow: boolean) {
@@ -67,6 +69,7 @@ export function useLogNavigation(lines: LogEntry[], filters: Filters) {
     setFollow,
     step,
     index,
+    jumps,
     targetSeq: target === null ? undefined : lines[index]?.seq,
     unread: countNew(lines, pausedAt),
   };

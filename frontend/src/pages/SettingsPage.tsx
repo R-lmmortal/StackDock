@@ -1,7 +1,7 @@
-import { version as appVersion } from '../../package.json';
 import React from 'react';
 import { FolderOpen } from 'lucide-react';
-import { api, isTauriRuntime, type Settings, type SystemFont } from '../api';
+import { api, isTauriRuntime, type Settings, type SettingsUpdateIn, type SystemFont } from '../api';
+import type { ThemeSetting } from '../app/useTheme';
 import { UpdateCheck } from '../components/UpdateCheck';
 import { FontPicker } from '../components/FontPicker';
 import { LicenseNotices } from '../components/LicenseNotices';
@@ -29,6 +29,8 @@ const SHORTCUTS: Array<{ keys: string[]; labelKey: MessageKey }> = [
   { keys: [MOD_KEY, '3'], labelKey: 'settings.scPorts' },
   { keys: [MOD_KEY, '4'], labelKey: 'settings.scToolchains' },
   { keys: [MOD_KEY, '5'], labelKey: 'settings.scSettings' },
+  { keys: [MOD_KEY, 'K'], labelKey: 'settings.scSearch' },
+  { keys: [MOD_KEY, 'B'], labelKey: 'settings.scRail' },
   { keys: [MOD_KEY, 'O'], labelKey: 'settings.scImport' },
   { keys: [MOD_KEY, 'R'], labelKey: 'settings.scRefresh' },
   { keys: ['Esc'], labelKey: 'settings.scEsc' },
@@ -96,7 +98,7 @@ function FontSettings({
   return (
     <section className="space-y-2.5">
       <div className="flex h-7 items-center justify-between px-1">
-        <h2 className="text-xs font-semibold text-[var(--ds-fg-2)]">{t('settings.groupFonts')}</h2>
+        <h2 className="text-sm font-semibold text-[var(--ds-fg)]">{t('settings.groupFonts')}</h2>
         {!isDefault && (
           <Button size="xs" variant="ghost" onClick={() => onChange(DEFAULT_APPEARANCE)}>
             {t('settings.resetDefaults')}
@@ -147,186 +149,156 @@ function FontSettings({
   );
 }
 
+/** Saves once the field loses focus, and says so in place when the value cannot be saved. */
+function BufferLinesField({ saved, onSave }: { saved: number; onSave: (lines: number) => void }) {
+  const { t } = useI18n();
+  const [draft, setDraft] = React.useState(String(saved));
+  React.useEffect(() => setDraft(String(saved)), [saved]);
+  const lines = Number(draft);
+  const valid = Number.isInteger(lines) && lines >= 200 && lines <= 20000;
+
+  const commit = () => {
+    if (valid && lines !== saved) onSave(lines);
+  };
+  // Leaving the page with a shortcut removes the field without a blur event.
+  const commitRef = React.useRef(commit);
+  commitRef.current = commit;
+  React.useEffect(() => () => commitRef.current(), []);
+
+  return (
+    <div className="flex shrink-0 flex-col items-end gap-1.5 self-start sm:self-center">
+      <div className="flex items-center gap-2">
+        <div className="hidden sm:block">
+          <SegmentedControl
+            size="xs"
+            value={BUFFER_PRESETS.includes(lines) ? String(lines) : ''}
+            onChange={(v) => {
+              setDraft(v);
+              onSave(Number(v));
+            }}
+            options={BUFFER_PRESETS.map((n) => ({ value: String(n), label: String(n) }))}
+          />
+        </div>
+        <input
+          type="number"
+          min={200}
+          max={20000}
+          step={100}
+          aria-label={t('settings.bufferLinesAria')}
+          aria-invalid={!valid}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commit();
+          }}
+          className={`${inputClass} w-[76px] px-2.5 text-center font-mono-code tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
+        />
+      </div>
+      {!valid && (
+        <p role="alert" className="text-2xs text-[var(--ds-danger-text)]">
+          {t('settings.bufferLinesInvalid')}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const THEMES: Array<{ mode: ThemeSetting; labelKey: MessageKey }> = [
+  { mode: 'auto', labelKey: 'settings.themeAuto' },
+  { mode: 'light', labelKey: 'settings.themeLight' },
+  { mode: 'dark', labelKey: 'settings.themeDark' },
+];
+
 /** macOS System Settings inspired miniature window theme thumbnail */
 function ThemePreviewCard({
   mode,
+  label,
   selected,
   onSelect,
 }: {
-  mode: 'dark' | 'light';
+  mode: ThemeSetting;
+  label: string;
   selected: boolean;
   onSelect: () => void;
 }) {
-  const { t } = useI18n();
-  const isDark = mode === 'dark';
   return (
     <button
       type="button"
       onClick={onSelect}
+      aria-pressed={selected}
       className="group flex flex-col items-center gap-2 cursor-pointer active:scale-[0.98] transition-transform duration-150"
     >
       <div
-        className={`relative h-[68px] w-[108px] overflow-hidden rounded-lg p-1.5 transition-shadow duration-150 ${
-          isDark ? 'bg-[#1c1d21]' : 'bg-[#e9eaee]'
-        } ${
+        className={`relative h-[68px] w-[108px] overflow-hidden rounded-lg transition-shadow duration-150 ${
           selected
             ? 'ring-2 ring-[var(--ds-accent)] ring-offset-2 ring-offset-[var(--ds-canvas)]'
             : 'ring-1 ring-[var(--ds-hairline-strong)] [@media(hover:hover)]:group-hover:ring-[var(--ds-fg-3)]'
         }`}
       >
-        <div className="flex h-full gap-1.5">
-          {/* Mini sidebar */}
-          <div className="flex w-6 flex-col gap-1 pt-0.5">
-            <div className="mb-0.5 flex items-center gap-[2.5px]">
-              <span className="h-[4px] w-[4px] rounded-full bg-[#ff5f57]" />
-              <span className="h-[4px] w-[4px] rounded-full bg-[#febc2e]" />
-              <span className="h-[4px] w-[4px] rounded-full bg-[#28c840]" />
-            </div>
-            <span className={`h-1.5 w-4 rounded-full ${isDark ? 'bg-white/28' : 'bg-black/22'}`} />
-            <span className={`h-1.5 w-4.5 rounded-full ${isDark ? 'bg-white/14' : 'bg-black/10'}`} />
-            <span className={`h-1.5 w-3.5 rounded-full ${isDark ? 'bg-white/14' : 'bg-black/10'}`} />
+        <MiniWindow isDark={mode === 'dark'} />
+        {mode === 'auto' && (
+          <div className="absolute inset-0 [clip-path:inset(0_0_0_50%)]">
+            <MiniWindow isDark />
           </div>
-          {/* Mini floating cabin */}
-          <div
-            className={`flex-1 rounded-sm p-1.5 ${
-              isDark ? 'bg-[#26282e]' : 'bg-white shadow-xs'
-            }`}
-          >
-            <div className="flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              <span className={`h-1.5 w-8 rounded-full ${isDark ? 'bg-white/30' : 'bg-black/20'}`} />
-            </div>
-            <div
-              className={`mt-2 h-6 rounded-sm ${
-                isDark ? 'bg-[#141519]' : 'bg-[#1e2026]'
-              }`}
-            />
-          </div>
-        </div>
+        )}
       </div>
       <span
         className={`text-xs font-medium ${
           selected ? 'text-[var(--ds-fg)]' : 'text-[var(--ds-fg-3)]'
         }`}
       >
-        {isDark ? t('settings.themeDark') : t('settings.themeLight')}
+        {label}
       </span>
     </button>
   );
 }
 
+function MiniWindow({ isDark }: { isDark: boolean }) {
+  return (
+    <div className={`h-full p-1.5 ${isDark ? 'bg-[#1c1d21]' : 'bg-[#e9eaee]'}`}>
+      <div className="flex h-full gap-1.5">
+        {/* Mini sidebar */}
+        <div className="flex w-6 flex-col gap-1 pt-0.5">
+          <div className="mb-0.5 flex items-center gap-[2.5px]">
+            <span className="h-[4px] w-[4px] rounded-full bg-[#ff5f57]" />
+            <span className="h-[4px] w-[4px] rounded-full bg-[#febc2e]" />
+            <span className="h-[4px] w-[4px] rounded-full bg-[#28c840]" />
+          </div>
+          <span className={`h-1.5 w-4 rounded-full ${isDark ? 'bg-white/28' : 'bg-black/22'}`} />
+          <span className={`h-1.5 w-4.5 rounded-full ${isDark ? 'bg-white/14' : 'bg-black/10'}`} />
+          <span className={`h-1.5 w-3.5 rounded-full ${isDark ? 'bg-white/14' : 'bg-black/10'}`} />
+        </div>
+        {/* Mini floating cabin */}
+        <div
+          className={`flex-1 rounded-sm p-1.5 ${isDark ? 'bg-[#26282e]' : 'bg-white shadow-xs'}`}
+        >
+          <div className="flex items-center gap-1">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            <span className={`h-1.5 w-8 rounded-full ${isDark ? 'bg-white/30' : 'bg-black/20'}`} />
+          </div>
+          <div className={`mt-2 h-6 rounded-sm ${isDark ? 'bg-[#141519]' : 'bg-[#1e2026]'}`} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function SettingsPage({
   settings,
-  theme,
+  themeSetting,
   localeSetting,
-  onChangeTheme,
-  onChangeLocale,
-  onChangeAppearance,
-  onSaved,
+  onChange,
   onToast,
 }: {
   settings: Settings | null;
-  theme: 'dark' | 'light';
+  themeSetting: ThemeSetting;
   localeSetting: LocaleSetting;
-  onChangeTheme: (t: 'dark' | 'light') => void;
-  onChangeLocale: (next: LocaleSetting) => void;
-  onChangeAppearance: (patch: Partial<Appearance>) => void;
-  onSaved: () => void;
+  /** Applies and saves at once; there is no separate save step. */
+  onChange: (patch: SettingsUpdateIn) => void;
   onToast: (msg: string, tone?: 'ok' | 'error') => void;
 }) {
   const { t } = useI18n();
-  const [closeToTray, setCloseToTray] = React.useState(settings?.close_to_tray ?? true);
-  const [autoStart, setAutoStart] = React.useState(settings?.auto_start ?? false);
-  const [startMinimized, setStartMinimized] = React.useState(settings?.start_minimized ?? true);
-  const [logBufferLines, setLogBufferLines] = React.useState(
-    String(settings?.log_buffer_lines ?? 3000),
-  );
-  const [javaDefaultUtf8, setJavaDefaultUtf8] = React.useState(
-    settings?.java_default_utf8 ?? true,
-  );
-  const [healthEdits, setHealthEdits] = React.useState<Partial<Settings['health']>>({});
-  const [notifyEdit, setNotifyEdit] = React.useState<boolean>();
-  const health = settings && { ...settings.health, ...healthEdits };
-  const notifications = notifyEdit ?? settings?.notifications ?? false;
-  const [saving, setSaving] = React.useState(false);
-
-  // Keyed on the saved values, so changing the theme or a font keeps unsaved edits below.
-  const savedCloseToTray = settings?.close_to_tray;
-  const savedAutoStart = settings?.auto_start;
-  const savedStartMinimized = settings?.start_minimized;
-  const savedLogBufferLines = settings?.log_buffer_lines;
-  const savedJavaDefaultUtf8 = settings?.java_default_utf8;
-  React.useEffect(() => {
-    if (savedCloseToTray !== undefined) setCloseToTray(savedCloseToTray);
-  }, [savedCloseToTray]);
-  React.useEffect(() => {
-    if (savedAutoStart !== undefined) setAutoStart(savedAutoStart);
-  }, [savedAutoStart]);
-  React.useEffect(() => {
-    if (savedStartMinimized !== undefined) setStartMinimized(savedStartMinimized);
-  }, [savedStartMinimized]);
-  React.useEffect(() => {
-    if (savedLogBufferLines !== undefined) setLogBufferLines(String(savedLogBufferLines));
-  }, [savedLogBufferLines]);
-  React.useEffect(() => {
-    if (savedJavaDefaultUtf8 !== undefined) setJavaDefaultUtf8(savedJavaDefaultUtf8);
-  }, [savedJavaDefaultUtf8]);
-
-  const parsedLines = Number.parseInt(logBufferLines, 10);
-
-  const isDirty = React.useMemo(() => {
-    if (!settings) return false;
-    return (
-      notifications !== settings.notifications ||
-      (Object.keys(healthEdits) as (keyof Settings['health'])[]).some(
-        (key) => healthEdits[key] !== settings.health[key],
-      ) ||
-      closeToTray !== settings.close_to_tray ||
-      autoStart !== settings.auto_start ||
-      startMinimized !== settings.start_minimized ||
-      parsedLines !== settings.log_buffer_lines ||
-      javaDefaultUtf8 !== settings.java_default_utf8
-    );
-  }, [healthEdits, notifications, closeToTray, autoStart, startMinimized, parsedLines, javaDefaultUtf8, settings]);
-
-  function handleReset() {
-    if (!settings) return;
-    setHealthEdits({});
-    setNotifyEdit(undefined);
-    setCloseToTray(settings.close_to_tray);
-    setAutoStart(settings.auto_start);
-    setStartMinimized(settings.start_minimized);
-    setLogBufferLines(String(settings.log_buffer_lines));
-    setJavaDefaultUtf8(settings.java_default_utf8);
-  }
-
-  async function handleSave() {
-    if (Number.isNaN(parsedLines) || parsedLines < 200 || parsedLines > 20000) {
-      onToast(t('settings.bufferLinesInvalid'), 'error');
-      return;
-    }
-    setSaving(true);
-    try {
-      await api.updateSettings({
-        theme,
-        locale: localeSetting,
-        health: health ?? undefined,
-        notifications,
-        close_to_tray: closeToTray,
-        auto_start: autoStart,
-        start_minimized: startMinimized,
-        log_buffer_lines: parsedLines,
-        java_default_utf8: javaDefaultUtf8,
-      });
-      onSaved();
-      onToast(t('settings.savedToast'));
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : t('common.saveFailed'), 'error');
-    } finally {
-      setSaving(false);
-    }
-  }
-
   async function handleOpenDataDir() {
     try {
       await api.openDataDir();
@@ -335,22 +307,21 @@ export function SettingsPage({
     }
   }
 
+  if (!settings) return <div className="p-4 text-sm">{t('common.loading')}</div>;
+  const { health } = settings;
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[700px] space-y-7 px-6 py-7">
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto max-w-[700px] space-y-7 px-6 py-7">
         {/* Group 1: Appearance (macOS System Settings visual thumbnails) */}
         <section className="space-y-2.5">
-          <h2 className="px-1 text-xs font-semibold text-[var(--ds-fg-2)]">
+          <h2 className="px-1 text-sm font-semibold text-[var(--ds-fg)]">
             {t('settings.groupAppearance')}
           </h2>
-          <div
-            className="shadow-[var(--ds-card-shadow)] divide-y divide-[var(--ds-hairline)] rounded-xl bg-[var(--ds-card-bg)] ring-1 ring-inset ring-[var(--ds-hairline)]"
-          >
+          <div className="shadow-[var(--ds-card-shadow)] divide-y divide-[var(--ds-hairline)] rounded-xl bg-[var(--ds-card-bg)] ring-1 ring-inset ring-[var(--ds-hairline)]">
             <SettingRow title={t('settings.languageTitle')} hint={t('settings.languageHint')}>
               <SegmentedControl<LocaleSetting>
                 value={localeSetting}
-                onChange={onChangeLocale}
+                onChange={(locale) => onChange({ locale })}
                 options={[
                   { value: 'auto', label: t('settings.langAuto') },
                   { value: 'zh-CN', label: t('settings.langZh') },
@@ -364,21 +335,18 @@ export function SettingsPage({
                 <div className="text-sm font-medium text-[var(--ds-fg)]">
                   {t('settings.themeTitle')}
                 </div>
-                <p className="mt-0.5 text-xs text-[var(--ds-fg-3)]">
-                  {t('settings.themeHint')}
-                </p>
+                <p className="mt-0.5 text-xs text-[var(--ds-fg-3)]">{t('settings.themeHint')}</p>
               </div>
               <div className="flex items-center gap-4 self-start sm:self-center">
-                <ThemePreviewCard
-                  mode="dark"
-                  selected={theme === 'dark'}
-                  onSelect={() => onChangeTheme('dark')}
-                />
-                <ThemePreviewCard
-                  mode="light"
-                  selected={theme === 'light'}
-                  onSelect={() => onChangeTheme('light')}
-                />
+                {THEMES.map(({ mode, labelKey }) => (
+                  <ThemePreviewCard
+                    key={mode}
+                    mode={mode}
+                    label={t(labelKey)}
+                    selected={themeSetting === mode}
+                    onSelect={() => onChange({ theme: mode })}
+                  />
+                ))}
               </div>
             </div>
 
@@ -392,8 +360,8 @@ export function SettingsPage({
                 </p>
               </div>
               <AppleSwitch
-                checked={closeToTray}
-                onChange={setCloseToTray}
+                checked={settings.close_to_tray}
+                onChange={(close_to_tray) => onChange({ close_to_tray })}
                 label={t('settings.closeToTrayAria')}
               />
             </div>
@@ -408,8 +376,8 @@ export function SettingsPage({
                 </p>
               </div>
               <AppleSwitch
-                checked={autoStart}
-                onChange={setAutoStart}
+                checked={settings.auto_start}
+                onChange={(auto_start) => onChange({ auto_start })}
                 label={t('settings.autoStartTitle')}
               />
             </div>
@@ -428,24 +396,22 @@ export function SettingsPage({
                 </p>
               </div>
               <AppleSwitch
-                checked={startMinimized}
-                onChange={setStartMinimized}
+                checked={settings.start_minimized}
+                onChange={(start_minimized) => onChange({ start_minimized })}
                 label={t('settings.startMinimizedTitle')}
               />
             </div>
           </div>
         </section>
 
-        {settings && <FontSettings settings={settings} onChange={onChangeAppearance} />}
+        <FontSettings settings={settings} onChange={onChange} />
 
         {/* Group 2: Process Engine & Logging */}
         <section className="space-y-2.5">
-          <h2 className="px-1 text-xs font-semibold text-[var(--ds-fg-2)]">
+          <h2 className="px-1 text-sm font-semibold text-[var(--ds-fg)]">
             {t('settings.groupProcess')}
           </h2>
-          <div
-            className="shadow-[var(--ds-card-shadow)] divide-y divide-[var(--ds-hairline)] rounded-xl bg-[var(--ds-card-bg)] ring-1 ring-inset ring-[var(--ds-hairline)]"
-          >
+          <div className="shadow-[var(--ds-card-shadow)] divide-y divide-[var(--ds-hairline)] rounded-xl bg-[var(--ds-card-bg)] ring-1 ring-inset ring-[var(--ds-hairline)]">
             <div className="flex flex-col justify-between gap-3 px-5 py-4 sm:flex-row sm:items-center">
               <div className="min-w-0">
                 <div className="text-sm font-medium text-[var(--ds-fg)]">
@@ -455,26 +421,10 @@ export function SettingsPage({
                   {t('settings.bufferLinesHint')}
                 </p>
               </div>
-              <div className="flex shrink-0 items-center gap-2 self-start sm:self-center">
-                <div className="hidden sm:block">
-                  <SegmentedControl
-                    size="xs"
-                    value={BUFFER_PRESETS.includes(parsedLines) ? String(parsedLines) : ''}
-                    onChange={(v) => setLogBufferLines(v)}
-                    options={BUFFER_PRESETS.map((n) => ({ value: String(n), label: String(n) }))}
-                  />
-                </div>
-                <input
-                  type="number"
-                  min={200}
-                  max={20000}
-                  step={100}
-                  aria-label={t('settings.bufferLinesAria')}
-                  value={logBufferLines}
-                  onChange={(e) => setLogBufferLines(e.target.value)}
-                  className={`${inputClass} w-[76px] px-2.5 text-center font-mono-code tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
-                />
-              </div>
+              <BufferLinesField
+                saved={settings.log_buffer_lines}
+                onSave={(log_buffer_lines) => onChange({ log_buffer_lines })}
+              />
             </div>
 
             <div className="flex items-center justify-between gap-6 px-5 py-4">
@@ -485,73 +435,83 @@ export function SettingsPage({
                     -Dfile.encoding=UTF-8
                   </code>
                 </div>
-                <p className="mt-0.5 text-xs text-[var(--ds-fg-3)]">
-                  {t('settings.javaUtf8Hint')}
-                </p>
+                <p className="mt-0.5 text-xs text-[var(--ds-fg-3)]">{t('settings.javaUtf8Hint')}</p>
               </div>
               <AppleSwitch
-                checked={javaDefaultUtf8}
-                onChange={setJavaDefaultUtf8}
+                checked={settings.java_default_utf8}
+                onChange={(java_default_utf8) => onChange({ java_default_utf8 })}
                 label={t('settings.javaUtf8Aria')}
               />
             </div>
           </div>
         </section>
 
-        {health && (
-          <section className="space-y-2.5">
-            <h2 className="px-1 text-xs font-semibold text-[var(--ds-fg-2)]">{t('health.title')}</h2>
-            <div className="divide-y divide-[var(--ds-hairline)] rounded-xl bg-[var(--ds-card-bg)] shadow-[var(--ds-card-shadow)] ring-1 ring-inset ring-[var(--ds-hairline)]">
-              <SettingRow title={t('health.enable')} hint={t('health.hint')}>
-                <AppleSwitch checked={health.enabled} label={t('health.enable')}
-                  onChange={(enabled) => setHealthEdits((old) => ({ ...old, enabled }))} />
-              </SettingRow>
-              {health.enabled && (
-                <div className="grid grid-cols-1 gap-3 px-5 py-3 sm:grid-cols-3">
-                  {([
+        <section className="space-y-2.5">
+          <h2 className="px-1 text-sm font-semibold text-[var(--ds-fg)]">{t('health.title')}</h2>
+          <div className="divide-y divide-[var(--ds-hairline)] rounded-xl bg-[var(--ds-card-bg)] shadow-[var(--ds-card-shadow)] ring-1 ring-inset ring-[var(--ds-hairline)]">
+            <SettingRow title={t('health.enable')} hint={t('health.hint')}>
+              <AppleSwitch
+                checked={health.enabled}
+                label={t('health.enable')}
+                onChange={(enabled) => onChange({ health: { ...health, enabled } })}
+              />
+            </SettingRow>
+            {health.enabled && (
+              <div className="grid grid-cols-1 gap-3 px-5 py-3 sm:grid-cols-3">
+                {(
+                  [
                     ['interval_secs', 'health.interval', [5, 10, 15, 30, 60, 120, 300]],
                     ['timeout_ms', 'health.timeoutMs', [200, 500, 1000, 2000, 3000, 5000]],
                     ['threshold', 'health.threshold', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]],
-                  ] as const).map(([key, label, values]) => (
-                    <label key={key} className="space-y-1 text-xs text-[var(--ds-fg-2)]">
-                      <span>{t(label)}</span>
-                      <select className={selectClass} value={health[key]}
-                        onChange={(event) => {
-                          const value = Number(event.target.value);
-                          setHealthEdits((old) => ({ ...old, [key]: value }));
-                        }}>
-                        {values.map((value) => <option key={value} value={value}>{value}</option>)}
-                      </select>
-                    </label>
-                  ))}
-                </div>
-              )}
-              <SettingRow title={t('health.notify')} hint={t('health.notifyHint')}>
-                <AppleSwitch checked={notifications} onChange={setNotifyEdit} label={t('health.notify')} />
-              </SettingRow>
-            </div>
-          </section>
-        )}
+                  ] as const
+                ).map(([key, label, values]) => (
+                  <label key={key} className="space-y-1 text-xs text-[var(--ds-fg-2)]">
+                    <span>{t(label)}</span>
+                    <select
+                      className={selectClass}
+                      value={health[key]}
+                      onChange={(event) => {
+                        const value = Number(event.target.value);
+                        onChange({ health: { ...health, [key]: value } });
+                      }}
+                    >
+                      {values.map((value) => (
+                        <option key={value} value={value}>
+                          {value}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </div>
+            )}
+            <SettingRow title={t('health.notify')} hint={t('health.notifyHint')}>
+              <AppleSwitch
+                checked={settings.notifications}
+                onChange={(notifications) => onChange({ notifications })}
+                label={t('health.notify')}
+              />
+            </SettingRow>
+          </div>
+        </section>
 
-        {settings && isTauriRuntime() && <UpdateCheck current={settings.app_version} />}
+        {isTauriRuntime() && <UpdateCheck current={settings.app_version} />}
 
         {/* Group 3: Storage */}
         <section className="space-y-2.5">
-          <h2 className="px-1 text-xs font-semibold text-[var(--ds-fg-2)]">
+          <h2 className="px-1 text-sm font-semibold text-[var(--ds-fg)]">
             {t('settings.groupStorage')}
           </h2>
-          <div
-            className="shadow-[var(--ds-card-shadow)] flex flex-col justify-between gap-3 rounded-xl bg-[var(--ds-surface)]/55 px-5 py-4 ring-1 ring-inset ring-[var(--ds-hairline)] sm:flex-row sm:items-center"
-          >
+          <div className="shadow-[var(--ds-card-shadow)] flex flex-col justify-between gap-3 rounded-xl bg-[var(--ds-surface)]/55 px-5 py-4 ring-1 ring-inset ring-[var(--ds-hairline)] sm:flex-row sm:items-center">
             <div className="min-w-0">
               <div className="text-sm font-medium text-[var(--ds-fg)]">
                 {t('settings.dataDirTitle')}
               </div>
               <p className="mt-1 truncate font-mono-code text-xs text-[var(--ds-fg-3)] selectable">
-                {settings?.data_dir ?? '-'}
+                {settings.data_dir}
               </p>
             </div>
-            {settings?.data_dir && (
+            {settings.data_dir && (
               <div className="flex shrink-0 items-center gap-1.5 self-start sm:self-center">
                 {isTauriRuntime() && (
                   <Button size="xs" variant="secondary" onClick={handleOpenDataDir}>
@@ -567,7 +527,7 @@ export function SettingsPage({
 
         {/* Group 4: Shortcuts */}
         <section className="space-y-2.5">
-          <h2 className="px-1 text-xs font-semibold text-[var(--ds-fg-2)]">
+          <h2 className="px-1 text-sm font-semibold text-[var(--ds-fg)]">
             {t('settings.groupShortcuts')}
           </h2>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -589,34 +549,13 @@ export function SettingsPage({
             ))}
           </div>
         </section>
-        </div>
-      </div>
 
-      {/* Sticky Footer Save Bar */}
-      <div className="shrink-0 border-t border-[var(--ds-hairline)] bg-[var(--ds-canvas)] px-6 py-3">
-        <div className="mx-auto flex max-w-[700px] items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="font-mono-code text-xs text-[var(--ds-fg-3)]">
-              StackDock v{settings?.app_version ?? appVersion}
-            </span>
-            <LicenseNotices />
-            {isDirty && (
-              <span className="rounded-md bg-[var(--ds-warn-soft)] px-2 py-1 text-xs font-medium text-[var(--ds-warn-text)]">
-                {t('settings.unsavedBadge')}
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            {isDirty && (
-              <Button size="sm" variant="ghost" onClick={handleReset} disabled={saving}>
-                {t('settings.discardChanges')}
-              </Button>
-            )}
-            <Button variant="accent" size="sm" onClick={handleSave} disabled={saving || !isDirty}>
-              {saving ? t('common.saving') : t('settings.saveButton')}
-            </Button>
-          </div>
-        </div>
+        <footer className="flex items-center justify-between gap-3 px-1 pb-1">
+          <span className="font-mono-code text-xs text-[var(--ds-fg-3)]">
+            StackDock v{settings.app_version}
+          </span>
+          <LicenseNotices />
+        </footer>
       </div>
     </div>
   );

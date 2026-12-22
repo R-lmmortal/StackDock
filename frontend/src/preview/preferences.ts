@@ -85,7 +85,7 @@ export const preferences: PreviewHandlers = {
     return undefined;
   },
   get_launch_progress() {
-    return [];
+    return previewState.launches;
   },
   get_settings() {
     return {

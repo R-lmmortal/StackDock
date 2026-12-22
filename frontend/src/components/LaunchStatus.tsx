@@ -1,30 +1,16 @@
-import React from 'react';
 import { LoaderCircle } from 'lucide-react';
-import { api, subscribeLaunchProgress, type LaunchProgress, type Project } from '../api';
+import type { LaunchProgress, Project } from '../api';
 import { useI18n } from '../i18n';
 
-export function LaunchStatus({ projects }: { projects: Project[] }) {
+/** Progress of group launches, for the pages that do not show the service list. */
+export function LaunchStatus({
+  projects,
+  batches,
+}: {
+  projects: Project[];
+  batches: LaunchProgress[];
+}) {
   const { t } = useI18n();
-  const [batches, setBatches] = React.useState<LaunchProgress[]>([]);
-  React.useEffect(() => {
-    let cancelled = false;
-    let revision = 0;
-    async function refresh() {
-      const request = ++revision;
-      try {
-        const current = await api.getLaunchProgress();
-        if (!cancelled && revision === request) setBatches(current);
-      } catch (err) {
-        console.warn(err);
-      }
-    }
-    const off = subscribeLaunchProgress(refresh);
-    void off.then(() => { if (!cancelled) void refresh(); });
-    return () => {
-      cancelled = true;
-      void off.then((fn) => fn());
-    };
-  }, []);
   if (!batches.length) return null;
   return (
     <aside role="status" className="pointer-events-none fixed right-5 bottom-20 z-[80] flex w-80 max-w-[90vw] flex-col gap-2">

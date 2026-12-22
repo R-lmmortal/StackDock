@@ -13,6 +13,8 @@ pub struct LaunchProgress {
     pub tier: usize,
     pub total: usize,
     pub services: Vec<String>,
+    /// Ids of the services in later tiers, which have not been started yet.
+    pub queued: Vec<String>,
     pub waiting: Option<String>,
 }
 
@@ -145,6 +147,11 @@ impl ProcessManager {
                     tier: index + 1,
                     total: tiers.len(),
                     services: tier.iter().map(|svc| svc.name.clone()).collect(),
+                    queued: tiers[index + 1..]
+                        .iter()
+                        .flatten()
+                        .map(|svc| svc.id.clone())
+                        .collect(),
                     waiting: None,
                 })
             });

@@ -41,14 +41,43 @@ export const projects: PreviewHandlers = {
     const project = previewState.projects.find((p) => p.id === args?.project);
     if (!project) throw new Error(t('plan.invalid'));
     const flow = await previewCall<Workflow>('get_workflow', { project: project.id });
-    return previewPlan(previewState.services.filter((s) => s.project_id === project.id),
-      flow, args?.name as string | null, project.wait_for_port_ready, Boolean(args?.check));
+    return previewPlan(
+      previewState.services.filter((s) => s.project_id === project.id),
+      flow,
+      args?.name as string | null,
+      project.wait_for_port_ready,
+      Boolean(args?.check),
+    );
   },
   async start_project({ args, previewCall }) {
     const plan = await previewCall<LaunchPlan>('get_launch_plan', { project: args?.projectId });
-    for (const { id } of plan.tiers.flat()) {
-      if (previewState.snapshots.get(id)?.status !== 'running') await previewCall('start_service', { id });
-    }
+    const project_id = String(args?.projectId);
+    const launch = async () => {
+      for (const [index, tier] of plan.tiers.entries()) {
+        previewState.launches = [
+          {
+            project_id,
+            tier: index + 1,
+            total: plan.tiers.length,
+            services: tier.map(
+              (row) => previewState.services.find((s) => s.id === row.id)?.name ?? row.id,
+            ),
+            queued: plan.tiers.slice(index + 1).flatMap((later) => later.map((row) => row.id)),
+            waiting: null,
+          },
+        ];
+        emitPreview('launch-progress');
+        for (const { id } of tier) {
+          const status = previewState.snapshots.get(id)?.status;
+          if (status !== 'running' && status !== 'starting')
+            await previewCall('start_service', { id });
+        }
+        if (index + 1 < plan.tiers.length) await new Promise((done) => setTimeout(done, 3500));
+      }
+      previewState.launches = [];
+      emitPreview('launch-progress');
+    };
+    void launch();
     return Array.from(previewState.snapshots.values());
   },
   async run_set({ args, previewCall }) {
@@ -56,7 +85,8 @@ export const projects: PreviewHandlers = {
     const ids = plan.tiers.flat().map((row) => row.id);
     if (args?.action === 'stop') ids.reverse();
     for (const id of ids) {
-      if (args?.action === 'start' && previewState.snapshots.get(id)?.status === 'running') continue;
+      if (args?.action === 'start' && previewState.snapshots.get(id)?.status === 'running')
+        continue;
       await previewCall(args?.action + '_service', { id });
     }
     return undefined;

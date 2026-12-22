@@ -90,6 +90,8 @@ export function LogViewport({
   wordWrap,
   searchQuery,
   targetSeq,
+  jumps = 0,
+  topNote,
   stickBottom,
   onStickBottomChange,
   bookmarks,
@@ -101,6 +103,10 @@ export function LogViewport({
   wordWrap: boolean;
   searchQuery: string;
   targetSeq?: number;
+  /** Changes on every jump, so that the same line can be brought back into view. */
+  jumps?: number;
+  /** Shown above the first line. */
+  topNote?: string;
   stickBottom: boolean;
   onStickBottomChange: (stick: boolean) => void;
 }) {
@@ -123,7 +129,7 @@ export function LogViewport({
     estimateSize: () => estimatedRowHeight,
     getItemKey,
     overscan: 12,
-    paddingStart: 12,
+    paddingStart: topNote ? 38 : 12,
     paddingEnd: 12,
     // Keeps the line being read in place when old lines are dropped from the top.
     anchorTo: 'end',
@@ -144,17 +150,18 @@ export function LogViewport({
   }, [logs, totalSize, stickBottom]);
 
   // 仅在用户切换匹配行时定位，后续追加日志不打断阅读。
-  const lastTarget = React.useRef<number | undefined>(undefined);
+  const lastTarget = React.useRef('');
   React.useLayoutEffect(() => {
-    if (targetSeq === lastTarget.current) return;
-    lastTarget.current = targetSeq;
+    const target = `${jumps}:${targetSeq}`;
+    if (target === lastTarget.current) return;
+    lastTarget.current = target;
     if (targetSeq === undefined) return;
     const index = logs.findIndex((entry) => entry.seq === targetSeq);
     if (index >= 0) {
       lastUserInputAt.current = -Infinity;
       virtualizer.scrollToIndex(index, { align: 'center' });
     }
-  }, [targetSeq, logs, virtualizer]);
+  }, [targetSeq, jumps, logs, virtualizer]);
 
   function handleScroll() {
     const el = scrollRef.current;
@@ -188,6 +195,11 @@ export function LogViewport({
       className="flex-1 overflow-auto px-4 -outline-offset-2 font-mono-code text-[length:var(--ds-log-size)] leading-[1.65] text-[var(--ds-term-fg)] selectable"
     >
       <div className="relative w-full" style={{ height: totalSize }}>
+        {topNote && (
+          <p className="absolute inset-x-0 top-3 truncate text-center font-sans text-2xs text-white/45 select-none">
+            {topNote}
+          </p>
+        )}
         {virtualizer.getVirtualItems().map((item) => (
           <div
             key={item.key}

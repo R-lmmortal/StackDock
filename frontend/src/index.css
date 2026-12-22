@@ -365,8 +365,9 @@ pre,
   animation: pulse-live 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
+/* Not filled forwards: a kept transform would offset the fixed menus inside the page. */
 .animate-view-in {
-  animation: view-enter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: view-enter 180ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 .animate-toast-in {

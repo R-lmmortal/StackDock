@@ -17,21 +17,38 @@ export function dockActions({
   snapshots,
   rawLogs,
   buildPlainLogDump,
-  setDetailTab,
+  selectedId,
+  showLogs,
 }: {
   onToast: (msg: string, tone?: 'error' | 'ok') => void;
   snapshots: Record<string, ServiceRuntimeSnapshot>;
   rawLogs: LogEntry[];
   buildPlainLogDump: () => string;
-  setDetailTab: (tab: 'logs') => void;
+  selectedId: string | undefined;
+  showLogs: () => void;
 }) {
-  // Action handlers
-  async function handleStart(svc: Service) {
-    try {
-      await api.startService(svc.id);
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : t('common.startFailed'), 'error');
-    }
+  /** Launching the open service shows its log; any other one leaves the view alone. */
+  function launch(svc: Service, run: () => Promise<unknown>, failed: () => string) {
+    const start = async () => {
+      try {
+        await run();
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : failed(), 'error');
+      }
+    };
+    if (svc.id !== selectedId) return void start();
+    leaveConfig(() => {
+      showLogs();
+      void start();
+    });
+  }
+
+  function handleStart(svc: Service) {
+    launch(
+      svc,
+      () => api.startService(svc.id),
+      () => t('common.startFailed'),
+    );
   }
 
   async function handleStop(svc: Service) {
@@ -42,25 +59,20 @@ export function dockActions({
     }
   }
 
-  async function handleRestart(svc: Service) {
-    try {
-      await api.restartService(svc.id);
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : t('common.restartFailed'), 'error');
-    }
+  function handleRestart(svc: Service) {
+    launch(
+      svc,
+      () => api.restartService(svc.id),
+      () => t('common.restartFailed'),
+    );
   }
 
   function handleBuildAction(svc: Service, action: BuildAction) {
-    leaveConfig(() => runBuild(svc, action));
-  }
-
-  async function runBuild(svc: Service, action: BuildAction) {
-    setDetailTab('logs');
-    try {
-      await api.runServiceBuildAction(svc.id, action);
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : t('dockActions.buildFailed'), 'error');
-    }
+    launch(
+      svc,
+      () => api.runServiceBuildAction(svc.id, action),
+      () => t('dockActions.buildFailed'),
+    );
   }
 
   async function handleStartProject(project: Project) {

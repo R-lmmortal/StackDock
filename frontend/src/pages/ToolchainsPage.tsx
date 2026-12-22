@@ -31,6 +31,7 @@ import {
   SlideDrawer,
   Tag,
 } from '../components/UiPrimitives';
+import { EmptyState } from '../components/EmptyState';
 import { useI18n } from '../i18n';
 import { IS_MAC } from '../utils/platform';
 import { toolchainPlaceholders } from '../utils/toolchainPlaceholders';
@@ -235,7 +236,7 @@ export function ToolchainsPage({
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-2">
                 <Cpu className="h-4 w-4 text-[var(--ds-fg-2)]" />
-                <h2 className="text-base font-semibold text-[var(--ds-fg)]">
+                <h2 className="text-sm font-semibold text-[var(--ds-fg)]">
                   {t('toolchains.sectionTitle')}
                 </h2>
               </div>
@@ -273,16 +274,16 @@ export function ToolchainsPage({
           </div>
 
           {filteredToolchains.length === 0 ? (
-            <div className="rounded-xl bg-[var(--ds-surface)]/50 p-6 ring-1 ring-inset ring-[var(--ds-hairline)]">
-              <p className="text-sm font-semibold text-[var(--ds-fg)]">
-                {kindFilter === 'all'
-                  ? t('toolchains.emptyAll')
-                  : t('toolchains.emptyKind', { kind: kindLabel(kindFilter) })}
-              </p>
-              <p className="mt-1 max-w-[540px] text-sm leading-relaxed text-[var(--ds-fg-3)]">
-                {t('toolchains.emptyDesc', { jdkCacheDir })}
-              </p>
-              <div className="mt-4 flex gap-2">
+            <div className="rounded-xl bg-[var(--ds-surface)]/45 ring-1 ring-inset ring-[var(--ds-hairline)]">
+              <EmptyState
+                icon={Cpu}
+                title={
+                  kindFilter === 'all'
+                    ? t('toolchains.emptyAll')
+                    : t('toolchains.emptyKind', { kind: kindLabel(kindFilter) })
+                }
+                hint={t('toolchains.emptyDesc', { jdkCacheDir })}
+              >
                 <Button size="sm" variant="accent" disabled={detecting} onClick={handleDetect}>
                   <Radar className="h-3.5 w-3.5" />
                   {t('toolchains.autoDetect')}
@@ -291,7 +292,7 @@ export function ToolchainsPage({
                   <Plus className="h-3.5 w-3.5" />
                   {t('toolchains.pickDirManual')}
                 </Button>
-              </div>
+              </EmptyState>
             </div>
           ) : (
             <div
@@ -395,7 +396,7 @@ export function ToolchainsPage({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2.5">
               <KeyRound className="h-4 w-4 text-[var(--ds-fg-2)]" />
-              <h2 className="text-base font-semibold text-[var(--ds-fg)]">
+              <h2 className="text-sm font-semibold text-[var(--ds-fg)]">
                 {t('toolchains.vaultTitle')}
               </h2>
               <Tag tone="neutral">{secrets.length}</Tag>
@@ -414,13 +415,12 @@ export function ToolchainsPage({
           </div>
 
           {secrets.length === 0 ? (
-            <div className="rounded-xl bg-[var(--ds-surface)]/45 p-5 ring-1 ring-inset ring-[var(--ds-hairline)]">
-              <p className="text-sm font-medium text-[var(--ds-fg)]">
-                {t('toolchains.vaultEmptyTitle')}
-              </p>
-              <p className="mt-1 max-w-[540px] text-xs leading-relaxed text-[var(--ds-fg-3)]">
-                {t('toolchains.vaultEmptyDesc')}
-              </p>
+            <div className="rounded-xl bg-[var(--ds-surface)]/45 ring-1 ring-inset ring-[var(--ds-hairline)]">
+              <EmptyState
+                icon={KeyRound}
+                title={t('toolchains.vaultEmptyTitle')}
+                hint={t('toolchains.vaultEmptyDesc')}
+              />
             </div>
           ) : (
             <div

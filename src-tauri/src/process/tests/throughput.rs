@@ -55,6 +55,85 @@ fn concurrent_streams_and_resuming_delivery_are_ordered() {
     assert!(pm.get_snapshots().is_empty());
 }
 
+/// A real child writes about 20 MB without pause while the window is closed and opened again.
+#[tokio::test]
+async fn megabytes_of_output_stay_bounded_and_resume_after_reopening_the_window() {
+    const LINES: usize = 100_000;
+    let tmp = tempfile::tempdir().unwrap();
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let secrets: Arc<dyn SecretStore> = Arc::new(InMemorySecretStore::new());
+    let pm = ProcessManager::new(3000, tmp.path().into());
+    fs::write(
+        tmp.path().join("flood.cjs"),
+        format!(
+            r#"
+        const pad = '日志'.repeat(30);
+        let n = 0;
+        (function write() {{
+            while (n < {LINES}) {{
+                n += 1;
+                if (!process.stdout.write('line ' + n + ' ' + pad + '\n')) {{
+                    process.stdout.once('drain', write);
+                    return;
+                }}
+            }}
+            setInterval(() => {{}}, 1000);
+        }})();
+    "#
+        ),
+    )
+    .unwrap();
+    let batches = Arc::new(Mutex::new(Vec::<LogBatchEvent>::new()));
+    let sink = batches.clone();
+    pm.set_emitter(Arc::new(move |event, payload| {
+        if event == "service-logs-batch" {
+            let batch = serde_json::from_value(payload).unwrap();
+            sink.lock().unwrap().push(batch);
+        }
+    }));
+    let svc = test_service(&db, tmp.path(), "custom", "node flood.cjs", "");
+    pm.watch_logs([(svc.id.clone(), 0)].into());
+    pm.start_service(&db, &secrets, &svc.id).await.unwrap();
+
+    // Closing the window stops delivery; the child keeps writing.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    pm.pause_logs(true);
+    pm.watch_logs(HashMap::new());
+    let last = format!("line {LINES} ");
+    let done = tokio::time::timeout(Duration::from_secs(60), async {
+        while !pm
+            .get_logs(&svc.id, Some(1))
+            .iter()
+            .any(|line| line.text.starts_with(&last))
+        {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await;
+
+    // A new window starts without any lines and gets everything still buffered.
+    batches.lock().unwrap().clear();
+    pm.watch_logs([(svc.id.clone(), 0)].into());
+    pm.pause_logs(false);
+    for _ in 0..20 {
+        pm.flush_pending_logs();
+    }
+    let buffered = pm.get_logs(&svc.id, None);
+    pm.stop_all_blocking();
+
+    assert!(done.is_ok(), "the child was still writing after a minute");
+    let batches = batches.lock().unwrap();
+    let seqs: Vec<u64> = batches
+        .iter()
+        .flat_map(|b| b.entries.iter().map(|e| e.seq))
+        .collect();
+    assert!(batches[0].evicted);
+    assert_eq!(buffered.len(), 3000);
+    assert!(seqs.windows(2).all(|w| w[1] == w[0] + 1));
+    assert_eq!(seqs, buffered.iter().map(|e| e.seq).collect::<Vec<_>>());
+    assert!(buffered.iter().all(|e| e.text.ends_with("日志")));
+}
+
 async fn wait_for_startup(pm: &ProcessManager, id: &str) -> ServiceRuntimeSnapshot {
     const TIMEOUT: Duration = Duration::from_secs(10);
     const POLL_INTERVAL: Duration = Duration::from_millis(25);

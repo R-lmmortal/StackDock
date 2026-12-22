@@ -1,5 +1,6 @@
 import { type Project, type Service, type ServiceKind, type Toolchain } from '../../api';
 import { t } from '../../i18n';
+import type { LaunchPhase } from '../../utils/launch';
 
 export function formatUptime(startedAt: string | null, nowMs: number): string {
   if (!startedAt) return '';
@@ -54,10 +55,28 @@ export function shortKindLabel(kind: ServiceKind): string {
   }
 }
 
-export function statusLabel(status: string, isPrebuilding?: boolean): string {
-  if (isPrebuilding && (status === 'starting' || status === 'running')) {
-    return t('status.prebuilding');
+/** Services with a build step: known build tools, or any command set to run before start. */
+export function canBuild(service: Service): boolean {
+  return (
+    ['java_maven', 'java_gradle', 'node', 'python', 'go'].includes(service.kind) ||
+    Boolean(service.pre_command)
+  );
+}
+
+export function phaseLabel(phase: LaunchPhase): string {
+  switch (phase.kind) {
+    case 'waiting':
+      return phase.other === null
+        ? t('phase.waiting', { port: phase.port })
+        : t('phase.otherPort', { port: phase.port, other: phase.other });
+    case 'ready':
+      return t('phase.ready', { seconds: phase.seconds });
+    default:
+      return t(`phase.${phase.kind}`);
   }
+}
+
+export function statusLabel(status: string): string {
   switch (status) {
     case 'running':
       return t('status.running');

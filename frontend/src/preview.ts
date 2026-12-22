@@ -3,7 +3,10 @@ import { runtime } from './preview/runtime';
 import { inspection } from './preview/inspection';
 import { preferences } from './preview/preferences';
 
+import { applyScenario } from './preview/scenarios';
 import { nowIso, type PreviewHandlers } from './preview/state';
+
+applyScenario();
 const handlers: PreviewHandlers = {
   ...projects,
   ...runtime,

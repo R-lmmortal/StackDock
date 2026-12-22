@@ -1,5 +1,29 @@
 # 版本记录 · Changelog
 
+## 0.5.0 · 未发布
+
+- 整组启动时，每个服务显示排队中、构建中、等待端口或已就绪及耗时，项目标题显示就绪数量。配置了预期端口的服务在端口监听后才算就绪。
+- 服务构建失败、启动失败或异常退出时，提示会写明服务名称并一直保留。点「查看日志」或点列表中的失败服务，直接跳到最可能的出错行。
+- 日志成为服务页的第一个标签。启动或重启正在查看的服务会自动切到日志，启动其他服务不切换视图。新增「上一个错误」「下一个错误」按钮，较早的日志因超出上限被清理时会提示。
+- 访问地址、运行时长和内存在服务名称下方始终可见。
+- 「运行总览」只回答现在有没有问题，列出异常服务、端口冲突、资源占用排名和活动记录，不再重复整份服务列表和资源趋势图。单个服务的趋势在「监控」页查看。
+- `Ctrl+K` 可以查找启动集合，用 `Ctrl+Enter` 启动或停止，用 `Shift+Enter` 重启。服务列表支持方向键。
+- 主题新增「跟随系统」。设置修改后立即生效，不再需要保存。
+- 移除服务和停止全部需要再点一次确认。部分服务运行时，项目可以「启动其余」或停止整组。
+- 收起导航的按钮移到顶栏最左侧，快捷键 `Ctrl+B`。项目折叠状态、列表宽度和日志换行设置在重启后保留。
+
+### English
+
+- During a group launch, each service shows whether it is queued, building, waiting for its port or ready, and how long it took. The project title counts the ready services. A service with an expected port counts as ready only once that port is open.
+- When a service fails to build, fails to start or crashes, a message names it and stays until closed. "View log", or a click on the failed service, jumps to the most likely cause.
+- Logs are now the first tab of a service. Starting or restarting the open service switches to its log; starting another one leaves the view alone. New buttons step to the previous and next error, and a note appears when older lines were dropped to stay within the limit.
+- The address, uptime and memory of a service are always visible below its name.
+- Overview now only answers whether anything is wrong: failed services, port conflicts, resource usage ranking and activity. The full service list and trend charts are gone from it. Trends of a single service are on its Monitor tab.
+- `Ctrl+K` also finds launch sets. `Ctrl+Enter` starts or stops, `Shift+Enter` restarts. Arrow keys move through the service list.
+- Added a "System" theme. Settings apply at once, without a save button.
+- Removing a service and stopping everything ask for a second click. A partly running project can start the rest or stop as a whole.
+- The button that collapses the navigation moved to the far left of the top bar, with `Ctrl+B` as its shortcut. Collapsed projects, list width and log wrapping are remembered.
+
 ## 0.4.0 · 2026-12-22
 
 - 新增 Go 服务类型。扫描 `go.mod` 和 `go.work` 时为每个 `package main` 生成启动项，识别常见框架与端口。迁移、代码生成等一次性命令会列出，但默认不勾选。

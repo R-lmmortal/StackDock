@@ -208,6 +208,9 @@ pub struct LogEntry {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LogBatchEvent {
     pub first_seq: u64,
+    /// Older lines were dropped to stay within the buffer limits, not cleared by the user.
+    #[serde(default)]
+    pub evicted: bool,
     pub service_id: String,
     pub entries: Vec<LogEntry>,
 }
@@ -233,6 +236,10 @@ pub struct ServiceRuntimeSnapshot {
     pub pid: Option<u32>,
     pub exit_code: Option<i32>,
     pub started_at: Option<String>,
+    /// When this run became usable: its expected port is listened on or, without one, it first
+    /// wrote output. Kept after a crash, to tell a failed launch from a later exit.
+    #[serde(default)]
+    pub ready_at: Option<String>,
     pub detected_urls: Vec<String>,
     pub detected_ports: Vec<u16>,
     pub resolved_jdk: Option<String>,
@@ -256,6 +263,7 @@ impl ServiceRuntimeSnapshot {
             pid: None,
             exit_code: None,
             started_at: None,
+            ready_at: None,
             detected_urls: Vec::new(),
             detected_ports: Vec::new(),
             resolved_jdk: None,

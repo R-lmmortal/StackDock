@@ -4,6 +4,7 @@ import { useGitBranches } from './useGitBranches';
 import { leaveConfig } from './ConfigGuard';
 import React from 'react';
 import {
+  type LaunchProgress,
   type LogEntry,
   type Project,
   type SecretEntryMeta,
@@ -14,8 +15,24 @@ import {
 } from '../../api';
 import { formatLogTime } from '../../components/LogViewport';
 import { stripAnsiCodes } from '../../utils/ansi';
+import { nextError } from './layout';
 import { shortJdkBadge, resolveJdkForDisplay } from './labels';
+import { failureLine } from '../../utils/diagnostics';
+import { isUp, launchPhase } from '../../utils/launch';
 import { useI18n } from '../../i18n';
+import { readStored, writeStored } from '../../utils/storage';
+
+const COLLAPSED_KEY = 'ds-collapsed-projects';
+const WRAP_KEY = 'ds-log-wrap';
+
+function readCollapsed(): Record<string, boolean> {
+  try {
+    const ids: unknown = JSON.parse(readStored(COLLAPSED_KEY) ?? '[]');
+    return Array.isArray(ids) ? Object.fromEntries(ids.map((id) => [String(id), true])) : {};
+  } catch {
+    return {};
+  }
+}
 
 export function useDockState({
   projects,
@@ -23,7 +40,12 @@ export function useDockState({
   toolchains,
   secrets,
   snapshots,
+  launches,
   logsByService,
+  evictedLogs,
+  failureTarget,
+  onFailureShown,
+  onShowFailure,
   telemetryByService,
   logBufferLimit,
   selectedServiceId,
@@ -43,7 +65,12 @@ export function useDockState({
   toolchains: Toolchain[];
   secrets: SecretEntryMeta[];
   snapshots: Record<string, ServiceRuntimeSnapshot>;
+  launches: LaunchProgress[];
   logsByService: Record<string, LogEntry[]>;
+  evictedLogs: Record<string, boolean>;
+  failureTarget: string | null;
+  onFailureShown: () => void;
+  onShowFailure: (serviceId: string) => void;
   telemetryByService: Record<string, ServiceTelemetryPoint[]>;
   logBufferLimit: number;
   selectedServiceId: string | null;
@@ -60,7 +87,15 @@ export function useDockState({
 }) {
   const { t, locale } = useI18n();
   const [treeQuery, setTreeQuery] = React.useState('');
-  const [collapsed, setCollapsed] = React.useState<Record<string, boolean>>({});
+  const [collapsed, setCollapsed] = React.useState(readCollapsed);
+  React.useEffect(
+    () =>
+      writeStored(
+        COLLAPSED_KEY,
+        JSON.stringify(Object.keys(collapsed).filter((id) => collapsed[id])),
+      ),
+    [collapsed],
+  );
   const [detailTab, changeDetailTab] = React.useState<'overview' | 'logs' | 'monitor' | 'config'>(
     () => {
       try {
@@ -76,7 +111,7 @@ export function useDockState({
       } catch {
         // ignore storage access errors
       }
-      return 'overview';
+      return 'logs';
     },
   );
   React.useEffect(() => {
@@ -111,7 +146,8 @@ export function useDockState({
   // Log terminal controls
   const [levelFilter, setLevelFilter] = React.useState<'all' | 'error' | 'warn'>('all');
   const [logSearch, setLogSearch] = React.useState('');
-  const [wordWrap, setWordWrap] = React.useState(true);
+  const [wordWrap, setWordWrap] = React.useState(() => readStored(WRAP_KEY) !== 'false');
+  React.useEffect(() => writeStored(WRAP_KEY, String(wordWrap)), [wordWrap]);
 
   const [nowMs, setNowMs] = React.useState(() => Date.now());
   const jdks = React.useMemo(() => toolchains.filter((t) => t.kind === 'jdk'), [toolchains]);
@@ -145,12 +181,21 @@ export function useDockState({
   const isSelectedRunning =
     selectedSnap?.status === 'running' || selectedSnap?.status === 'starting';
 
+  const batchByProject = React.useMemo(
+    () => new Map(launches.map((batch) => [batch.project_id, batch])),
+    [launches],
+  );
+  const phaseOf = (service: Service) =>
+    launchPhase(service, snapshots[service.id], batchByProject.get(service.project_id), nowMs);
+  const ticking =
+    isSelectedRunning || services.some((s) => isUp(snapshots[s.id]) && phaseOf(s) !== null);
+  // Snapshots are a dependency so that a new state is never judged by an old clock.
+  React.useEffect(() => setNowMs(Date.now()), [snapshots, selectedService?.id]);
   React.useEffect(() => {
-    if (!isSelectedRunning) return;
-    setNowMs(Date.now());
+    if (!ticking) return;
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
-  }, [isSelectedRunning, selectedService?.id]);
+  }, [ticking]);
 
   const rawLogs = React.useMemo(
     () => (selectedService ? (logsByService[selectedService.id] ?? []) : []),
@@ -182,12 +227,42 @@ export function useDockState({
     logSearch,
   });
 
+  function stepError(direction: 1 | -1) {
+    const seq = nextError(rawLogs, logNav.targetSeq ?? null, direction);
+    if (seq === null) return;
+    // Shown among the lines around it, so any filter is dropped.
+    setLogSearch('');
+    setLevelFilter('all');
+    logNav.jump(seq);
+  }
+
+  // The buffer arrives in several parts, so wait until it is complete before looking for the cause.
+  const showingFailure = failureTarget !== null && failureTarget === selectedService?.id;
+  const { jump } = logNav;
+  React.useEffect(() => {
+    if (!showingFailure) return;
+    changeDetailTab('logs');
+    setLogSearch('');
+    setLevelFilter('all');
+  }, [showingFailure]);
+  const selectedStatus = selectedSnap?.status ?? 'stopped';
+  React.useEffect(() => {
+    if (!showingFailure || !rawLogs.length) return;
+    const timer = window.setTimeout(() => {
+      const seq = failureLine(rawLogs, selectedStatus);
+      if (seq !== null) jump(seq);
+      onFailureShown();
+    }, 150);
+    return () => window.clearTimeout(timer);
+    // The callback only clears the target, so its identity does not matter.
+  }, [showingFailure, rawLogs, selectedStatus, jump]);
+
   const filteredGroups = React.useMemo(() => {
     const q = treeQuery.trim().toLowerCase();
     return projects
       .map((project) => {
         const projServices = services.filter((s) => s.project_id === project.id);
-        if (!q) return { project, services: projServices };
+        if (!q) return { project, services: projServices, all: projServices };
         const projMatches = project.name.toLowerCase().includes(q);
         const matchingServices = projMatches
           ? projServices
@@ -198,9 +273,9 @@ export function useDockState({
                 s.command.toLowerCase().includes(q),
             );
         if (!projMatches && matchingServices.length === 0) return null;
-        return { project, services: matchingServices };
+        return { project, services: matchingServices, all: projServices };
       })
-      .filter((x): x is { project: Project; services: Service[] } => x !== null);
+      .filter((x) => x !== null);
   }, [projects, services, treeQuery]);
 
   function buildPlainLogDump(): string {
@@ -228,7 +303,15 @@ export function useDockState({
     if (detailTab !== next) leaveConfig(() => changeDetailTab(next));
   }
   const actions = dockActions({
-    onToast, snapshots, rawLogs, buildPlainLogDump, setDetailTab: changeDetailTab,
+    onToast,
+    snapshots,
+    rawLogs,
+    buildPlainLogDump,
+    selectedId: selectedService?.id,
+    showLogs: () => {
+      changeDetailTab('logs');
+      logNav.setFollow(true);
+    },
   });
   const activeUrls = selectedSnap?.detected_urls ?? [];
 
@@ -236,6 +319,11 @@ export function useDockState({
     secrets,
     snapshots,
     branches,
+    batchByProject,
+    phaseOf,
+    onShowFailure,
+    stepError,
+    logsEvicted: Boolean(selectedService && evictedLogs[selectedService.id]),
     telemetryByService,
     logBufferLimit,
     onOpenWorkflow,

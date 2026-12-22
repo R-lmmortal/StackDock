@@ -26,7 +26,7 @@ export function ServiceFeedback({ selectedService, selectedSnap, rawLogs, detail
       setBusy(false);
     }
   }
-  if (selectedSnap?.health) {
+  if (selectedSnap?.health && status !== 'crashed') {
     return (
       <div className="service-feedback mb-2 flex shrink-0 text-xs">
         <HealthLabel sample={selectedSnap.health} />

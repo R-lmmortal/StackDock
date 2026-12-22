@@ -1,9 +1,15 @@
 import React from 'react';
 import { splitBounds, treeWidth } from './layout';
 import { useI18n } from '../../i18n';
+import { readStored, writeStored } from '../../utils/storage';
 
 const KEY_STEP = 12;
-let preferred: number | undefined;
+const WIDTH_KEY = 'ds-tree-width';
+
+function readWidth() {
+  const saved = Number(readStored(WIDTH_KEY));
+  return saved > 0 ? saved : undefined;
+}
 
 function useWidth(ref: React.RefObject<HTMLDivElement | null>) {
   const [space, setSpace] = React.useState(0);
@@ -22,12 +28,13 @@ export function DockSplit({ children, focused }: { children: React.ReactNode; fo
   const { t } = useI18n();
   const root = React.useRef<HTMLDivElement>(null);
   const space = useWidth(root);
-  const [size, setSize] = React.useState(preferred);
+  const [size, setSize] = React.useState(readWidth);
   const width = treeWidth(space, size);
   const { min, max } = splitBounds(space);
   const update = (value?: number) => {
-    preferred = value === undefined ? undefined : treeWidth(space, value);
-    setSize(preferred);
+    const next = value === undefined ? undefined : treeWidth(space, value);
+    setSize(next);
+    writeStored(WIDTH_KEY, next === undefined ? null : String(Math.round(next)));
   };
   const keys = dividerKeys(width, { min, max });
   return (

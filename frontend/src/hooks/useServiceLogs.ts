@@ -11,6 +11,7 @@ export function useServiceLogs(
   onError: (msg: string, tone: 'error') => void,
 ) {
   const [logs, setLogs] = React.useState<Cache>({});
+  const [evicted, setEvicted] = React.useState<Record<string, boolean>>({});
   const [visible, setVisible] = React.useState(!document.hidden);
   const floor = React.useRef(new Map<string, number>());
   const current = React.useRef<Cache>({});
@@ -41,9 +42,15 @@ export function useServiceLogs(
       current.current = { ...current.current, [id]: next };
       setLogs(current.current);
     }
-    const listening = subscribeServiceLogsBatch((batch) =>
-      receive(batch.service_id, batch.entries, batch.first_seq),
-    );
+    const listening = subscribeServiceLogsBatch((batch) => {
+      receive(batch.service_id, batch.entries, batch.first_seq);
+      const dropped = Boolean(batch.evicted);
+      setEvicted((prev) =>
+        Boolean(prev[batch.service_id]) === dropped
+          ? prev
+          : { ...prev, [batch.service_id]: dropped },
+      );
+    });
     listening
       .then(async () => {
         if (cancelled) return;
@@ -80,9 +87,10 @@ export function useServiceLogs(
         [id]: (current.current[id] ?? []).filter((e) => e.seq > nextFloor),
       };
       setLogs(current.current);
+      setEvicted((prev) => ({ ...prev, [id]: false }));
     } catch (e) {
       onError(e instanceof Error ? e.message : t('logs.clearFailed'), 'error');
     }
   }
-  return { logsByService: logs, handleClearServiceLogs: clear };
+  return { logsByService: logs, evictedLogs: evicted, handleClearServiceLogs: clear };
 }

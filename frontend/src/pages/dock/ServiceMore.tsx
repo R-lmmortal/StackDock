@@ -1,42 +1,47 @@
 import React from 'react';
-import { Ellipsis, FolderOpen, Layers } from 'lucide-react';
+import { Ellipsis, FolderOpen, Layers, Trash2 } from 'lucide-react';
 import { isTauriRuntime } from '../../api';
-import { Button, ConfirmDeleteButton } from '../../components/UiPrimitives';
+import { ConfirmMenuItem, menuClass, MenuDivider, MenuItem } from '../../components/Menu';
+import { Button } from '../../components/UiPrimitives';
 import type { DockState } from './useDockState';
 import { useI18n } from '../../i18n';
 
 function MenuActions(props: DockState & { close: () => void }) {
   const { t } = useI18n();
-  const { selectedService: service, handleOpenDir, onOpenWorkflow, handleDeleteService, close } = props;
+  const {
+    selectedService: service,
+    handleOpenDir,
+    onOpenWorkflow,
+    handleDeleteService,
+    close,
+  } = props;
   if (!service) return null;
   const run = (action: () => void) => {
     close();
     action();
   };
   return (
-    <div className="service-more">
+    <div role="menu" className={`${menuClass} absolute right-0 z-40 mt-1.5 w-[168px]`}>
       {isTauriRuntime() && (
-        <Button
-          size="sm"
-          variant="ghost"
+        <MenuItem
+          icon={FolderOpen}
           title={service.working_dir}
           onClick={() => run(() => handleOpenDir(service.working_dir))}
         >
-          <FolderOpen size={14} />
           {t('row.openWorkingDir')}
-        </Button>
+        </MenuItem>
       )}
-      <Button size="sm" variant="ghost" onClick={() => run(onOpenWorkflow)}>
-        <Layers size={14} />
+      <MenuItem icon={Layers} onClick={() => run(onOpenWorkflow)}>
         {t('topbar.workflow')}
-      </Button>
-      <hr className="my-1 border-[var(--ds-hairline)]" />
-      <ConfirmDeleteButton
-        size="sm"
-        label={t('more.removeService')}
+      </MenuItem>
+      <MenuDivider />
+      <ConfirmMenuItem
+        icon={Trash2}
         confirmLabel={t('common.confirmRemoveQuestion')}
         onConfirm={() => run(() => handleDeleteService(service))}
-      />
+      >
+        {t('more.removeService')}
+      </ConfirmMenuItem>
     </div>
   );
 }
@@ -64,6 +69,7 @@ export function ServiceMore(props: DockState) {
         className="px-2"
         title={t('more.title')}
         aria-label={t('more.title')}
+        aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >

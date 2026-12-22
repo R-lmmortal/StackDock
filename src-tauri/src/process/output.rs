@@ -82,6 +82,13 @@ impl ProcessManager {
             let mut new_endpoint = false;
             if entry.snapshot.status == "starting" && stream != "system" {
                 entry.snapshot.status = "running".to_string();
+                if entry
+                    .active
+                    .as_ref()
+                    .is_some_and(|a| !a.is_prebuild && a.probe.port.is_none())
+                {
+                    entry.snapshot.ready_at = Some(utc_now_iso());
+                }
                 snap_changed = true;
             }
             for port in found_ports {
@@ -179,15 +186,29 @@ impl ProcessManager {
         }
     }
 
+    /// Whether a recently started service is still expected to open its port. Bounded in time, so a
+    /// wrong port does not keep the port table being polled while the window is closed.
+    pub fn awaits_ready(&self) -> bool {
+        const RECENT: Duration = Duration::from_secs(180);
+        let entries = self.entries.lock().unwrap_or_else(|p| p.into_inner());
+        entries.values().any(|e| {
+            e.awaited_port().is_some()
+                && e.active
+                    .as_ref()
+                    .is_some_and(|a| a.started_at_sys.elapsed().is_ok_and(|t| t < RECENT))
+        })
+    }
+
     /// Reports the logged ports a service really listens on. If none is held by its own processes
     /// (the server may run elsewhere, e.g. in a container), a port held by a process that belongs
     /// to no managed service is accepted; one held by another managed service never is.
-    pub(super) fn refresh_detected_endpoints(&self) {
+    /// Also records when a service starts listening on its expected port, which it may never log.
+    pub fn refresh_detected_endpoints(&self) {
         let has_candidates = {
             let entries = self.entries.lock().unwrap_or_else(|p| p.into_inner());
-            entries
-                .values()
-                .any(|e| e.active.is_some() && !e.logged_endpoints.is_empty())
+            entries.values().any(|e| {
+                e.active.is_some() && (!e.logged_endpoints.is_empty() || e.awaited_port().is_some())
+            })
         };
         if !has_candidates {
             return;
@@ -201,7 +222,21 @@ impl ProcessManager {
         {
             let mut entries = self.entries.lock().unwrap_or_else(|p| p.into_inner());
             for (sid, entry) in entries.iter_mut() {
-                if entry.active.is_none() || entry.logged_endpoints.is_empty() {
+                if entry.active.is_none() {
+                    continue;
+                }
+                let became_ready = entry.awaited_port().is_some_and(|(port, probe)| {
+                    listeners
+                        .get(&port)
+                        .is_some_and(|pids| probe.accepts(sid, pids, &managed))
+                });
+                if became_ready {
+                    entry.snapshot.ready_at = Some(utc_now_iso());
+                }
+                if entry.logged_endpoints.is_empty() {
+                    if became_ready {
+                        changed.push(entry.snapshot.clone());
+                    }
                     continue;
                 }
                 let held_by = |wanted: Option<&String>| -> Vec<&(u16, String)> {
@@ -221,7 +256,10 @@ impl ProcessManager {
                 }
                 let ports: Vec<u16> = found.iter().map(|(port, _)| *port).collect();
                 let urls: Vec<String> = found.iter().map(|(_, url)| url.clone()).collect();
-                if entry.snapshot.detected_ports != ports || entry.snapshot.detected_urls != urls {
+                if became_ready
+                    || entry.snapshot.detected_ports != ports
+                    || entry.snapshot.detected_urls != urls
+                {
                     entry.snapshot.detected_ports = ports;
                     entry.snapshot.detected_urls = urls;
                     changed.push(entry.snapshot.clone());

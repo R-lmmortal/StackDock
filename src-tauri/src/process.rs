@@ -134,6 +134,15 @@ impl ServiceRuntimeEntry {
             logged_endpoints: Vec::new(),
         }
     }
+
+    /// The probe of a run that is up but not yet known to listen on its expected port.
+    fn awaited_port(&self) -> Option<(u16, health::Probe)> {
+        let active = self.active.as_ref().filter(|a| !a.is_prebuild)?;
+        if self.snapshot.ready_at.is_some() || self.snapshot.status == "stopping" {
+            return None;
+        }
+        Some((active.probe.port?, active.probe.clone()))
+    }
 }
 pub struct ProcessManager {
     health: tokio::sync::watch::Sender<HealthConfig>,

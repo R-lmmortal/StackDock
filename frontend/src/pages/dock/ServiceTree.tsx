@@ -1,7 +1,9 @@
+import type React from 'react';
 import type { DockState } from './useDockState';
 import { ServiceRow } from './ServiceRow';
 import { BranchLabel } from './BranchLabel';
 import { sharedBranch } from '../../utils/branches';
+import { isUp, launchCount } from '../../utils/launch';
 import {
   ChevronDown,
   ChevronRight,
@@ -21,12 +23,15 @@ export function ServiceTree(props: DockState) {
   const { t } = useI18n();
   const {
     snapshots,
+    batchByProject,
+    nowMs,
     branches,
     onOpenImport,
     onOpenBundleImport,
     onOpenNewProject,
     onOpenEditProject,
     onOpenNewService,
+    onSelectService,
     filteredGroups,
     handleStartProject,
     handleStopProject,
@@ -35,9 +40,28 @@ export function ServiceTree(props: DockState) {
     collapsed,
     setCollapsed,
   } = props;
+  /** Arrow keys move through the visible services; from the search field, down enters the list. */
+  function onKeyDown(e: React.KeyboardEvent<HTMLElement>) {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.nativeEvent.isComposing) return;
+    const target = e.target as HTMLElement;
+    const rows = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-row-focus]')];
+    const at = rows.indexOf(target);
+    let next: HTMLElement | undefined;
+    if (at < 0) {
+      if (e.key === 'ArrowDown' && target.tagName === 'INPUT') next = rows[0];
+    } else if (e.key === 'ArrowDown') next = rows[at + 1];
+    else if (e.key === 'ArrowUp') next = rows[at - 1];
+    else if (e.key === 'Home') next = rows[0];
+    else if (e.key === 'End') next = rows[rows.length - 1];
+    if (!next) return;
+    e.preventDefault();
+    next.focus();
+    onSelectService(next.dataset.rowFocus!);
+  }
+
   return (
     <>
-      <aside id="service-tree" className="service-tree">
+      <aside id="service-tree" className="service-tree" onKeyDown={onKeyDown}>
         {/* Clean Search + Add Toolbar */}
         <div className="flex shrink-0 items-center gap-2 p-3 pb-2">
           <div className="relative flex min-w-0 flex-1 items-center">
@@ -83,14 +107,20 @@ export function ServiceTree(props: DockState) {
         {/* Project Groups & Service Items */}
         <div className="flex-1 overflow-y-auto px-2.5 pb-3 space-y-3">
           {!filteredGroups.length && (
-            <p className="px-2 py-5 text-center text-xs text-[var(--ds-fg-3)]">{t('tree.noMatch')}</p>
+            <p className="px-2 py-5 text-center text-xs text-[var(--ds-fg-3)]">
+              {t('tree.noMatch')}
+            </p>
           )}
-          {filteredGroups.map(({ project, services: projServices }) => {
+          {filteredGroups.map(({ project, services: projServices, all }) => {
             const isCollapsed = Boolean(collapsed[project.id]);
-            const runningCount = projServices.filter((s) => {
-              const st = snapshots[s.id]?.status;
-              return st === 'running' || st === 'starting';
-            }).length;
+            // Counted over the whole project, which is what the group buttons act on.
+            const runningCount = all.filter((s) => isUp(snapshots[s.id])).length;
+            const batch = batchByProject.get(project.id);
+            const launch = launchCount(all, snapshots, batch, nowMs);
+            const canStart = all.length > runningCount;
+            const startLabel = t(runningCount ? 'tree.startRest' : 'tree.startGroup', {
+              count: all.length - runningCount,
+            });
             const projectBranch = sharedBranch(
               projServices.map((s) => s.id),
               branches,
@@ -128,9 +158,18 @@ export function ServiceTree(props: DockState) {
                         <ListOrdered className="h-3 w-3" />
                       </span>
                     )}
-                    <span className="shrink-0 tabular-nums font-mono-code text-2xs text-[var(--ds-fg-3)]">
-                      {runningCount}/{projServices.length}
-                    </span>
+                    {launch ? (
+                      <span
+                        title={batch?.waiting ?? undefined}
+                        className="shrink-0 tabular-nums text-2xs font-medium text-[var(--ds-warn-text)]"
+                      >
+                        {t('tree.readyCount', launch)}
+                      </span>
+                    ) : (
+                      <span className="shrink-0 tabular-nums font-mono-code text-2xs text-[var(--ds-fg-3)]">
+                        {runningCount}/{all.length}
+                      </span>
+                    )}
                     {projectBranch && (
                       <BranchLabel
                         branch={{ name: projectBranch, current: null }}
@@ -140,7 +179,18 @@ export function ServiceTree(props: DockState) {
                   </button>
 
                   <div className="flex shrink-0 items-center gap-0.5">
-                    {runningCount > 0 ? (
+                    {canStart && (
+                      <button
+                        type="button"
+                        onClick={() => handleStartProject(project)}
+                        title={startLabel}
+                        aria-label={startLabel}
+                        className="flex h-6 w-6 items-center justify-center rounded-sm text-[var(--ds-ok-text)] opacity-75 transition-[opacity,background-color] group-hover:opacity-100 [@media(hover:hover)]:hover:bg-[var(--ds-ok-soft)] cursor-pointer"
+                      >
+                        <Play className="h-3 w-3 fill-current" />
+                      </button>
+                    )}
+                    {runningCount > 0 && (
                       <button
                         type="button"
                         onClick={() => handleStopProject(project)}
@@ -149,16 +199,6 @@ export function ServiceTree(props: DockState) {
                         className="flex h-6 w-6 items-center justify-center rounded-sm text-[var(--ds-fg-2)] opacity-75 transition-[opacity,background-color,color] group-hover:opacity-100 [@media(hover:hover)]:hover:bg-[var(--ds-danger-soft)] [@media(hover:hover)]:hover:text-[var(--ds-danger-text)] cursor-pointer"
                       >
                         <Square className="h-2.5 w-2.5 fill-current" />
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleStartProject(project)}
-                        title={t('tree.startGroup')}
-                        aria-label={t('tree.startGroup')}
-                        className="flex h-6 w-6 items-center justify-center rounded-sm text-[var(--ds-ok-text)] opacity-75 transition-[opacity,background-color] group-hover:opacity-100 [@media(hover:hover)]:hover:bg-[var(--ds-ok-soft)] cursor-pointer"
-                      >
-                        <Play className="h-3 w-3 fill-current" />
                       </button>
                     )}
                     <div className="hidden items-center gap-0.5 group-hover:flex group-focus-within:flex">

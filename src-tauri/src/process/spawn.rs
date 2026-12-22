@@ -128,6 +128,7 @@ impl ProcessManager {
                 pid,
                 exit_code: None,
                 started_at: Some(utc_now_iso()),
+                ready_at: None,
                 detected_urls: Vec::new(),
                 detected_ports: Vec::new(),
                 resolved_jdk: prepared.resolved_jdk_label.clone(),

@@ -2,9 +2,8 @@ import React from 'react';
 import { Check, ChevronDown, Coffee } from 'lucide-react';
 import { type Toolchain } from '../../api';
 import { shortJdkBadge } from './labels';
+import { menuClass } from '../../components/Menu';
 import { useI18n } from '../../i18n';
-
-// =============================================================================
 
 export function JdkQuickMenu({
   jdks,
@@ -74,7 +73,7 @@ export function JdkQuickMenu({
       {open && (
         <div
           role="listbox"
-          className="mac-glass shadow-[var(--ds-workspace-shadow)] animate-toast-in absolute right-0 z-40 mt-1.5 w-[230px] max-h-[55vh] overflow-y-auto rounded-lg border border-[var(--ds-hairline-strong)] p-1.5"
+          className={`${menuClass} absolute right-0 z-40 mt-1.5 max-h-[55vh] w-[230px] !overflow-y-auto`}
         >
           <button
             type="button"

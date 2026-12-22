@@ -10,7 +10,8 @@ import {
 } from 'lucide-react';
 import { openExternalUrl } from '../../api';
 import { Button, ServiceIconBadge, Tag } from '../../components/UiPrimitives';
-import { formatUptime, statusLabel } from './labels';
+import { isPending } from '../../utils/launch';
+import { canBuild, formatMemoryMb, formatUptime, phaseLabel, statusLabel } from './labels';
 import { JdkQuickMenu } from './JdkQuickMenu';
 import { BuildActionMenu } from './BuildActionMenu';
 import { BranchLabel } from './BranchLabel';
@@ -34,10 +35,19 @@ export function Header(props: DockState) {
     handleBuildAction,
     handleQuickSwitchJdk,
     activeUrls,
+    phaseOf,
     nowMs,
   } = props;
   if (!selectedService) return null;
   const branch = serviceBranch(selectedService.id, selectedSnap, branches);
+  const phase = phaseOf(selectedService);
+  const memory = formatMemoryMb(selectedSnap?.memory_mb);
+  // A service that never logs its address still has one once its expected port is open.
+  const url =
+    activeUrls[0] ??
+    (isSelectedRunning && selectedSnap?.ready_at && selectedService.expected_port
+      ? `http://localhost:${selectedService.expected_port}`
+      : null);
   return (
     <>
       <header className="service-heading shrink-0 pt-4 pb-3">
@@ -45,7 +55,7 @@ export function Header(props: DockState) {
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <ServiceIconBadge
               kind={selectedService.kind}
-              status={selectedSnap?.status ?? 'stopped'}
+              status={isPending(phase) ? 'starting' : (selectedSnap?.status ?? 'stopped')}
               size="md"
             />
             <div className="min-w-0 flex-1">
@@ -59,37 +69,56 @@ export function Header(props: DockState) {
                 <span className="shrink-0">
                   <Tag
                     tone={
-                      selectedSnap?.status === 'running'
-                        ? 'ok'
-                        : selectedSnap?.status === 'crashed'
-                          ? 'danger'
-                          : selectedSnap?.status === 'starting' ||
-                              selectedSnap?.status === 'stopping'
-                            ? 'warn'
-                            : 'neutral'
+                      isPending(phase)
+                        ? 'warn'
+                        : selectedSnap?.status === 'running'
+                          ? 'ok'
+                          : selectedSnap?.status === 'crashed'
+                            ? 'danger'
+                            : selectedSnap?.status === 'stopping'
+                              ? 'warn'
+                              : 'neutral'
                     }
                   >
-                    {statusLabel(selectedSnap?.status ?? 'stopped', selectedSnap?.is_prebuilding)}
+                    {phase && phase.kind !== 'ready'
+                      ? phaseLabel(phase)
+                      : statusLabel(selectedSnap?.status ?? 'stopped')}
                   </Tag>
                 </span>
-                {activeUrls.slice(0, 1).map((url) => (
-                  <button
-                    key={url}
-                    title={url}
-                    type="button"
-                    onClick={() => openExternalUrl(url)}
-                    className="service-url shrink-0 items-center gap-1 rounded-sm bg-[var(--ds-accent-soft)] px-2 py-[2px] font-mono-code text-2xs font-medium text-[var(--ds-accent-text)] [@media(hover:hover)]:hover:opacity-85 active:scale-95 transition-[transform,opacity] duration-150 cursor-pointer"
-                  >
-                    <span>{url.replace(/^https?:\/\//, '')}</span>
-                    <ExternalLink className="h-2.5 w-2.5" />
-                  </button>
-                ))}
               </div>
 
               {/* Crisp Single-Line Metadata */}
               <div className="mt-0.5 flex items-center gap-1.5 overflow-hidden text-xs text-[var(--ds-fg-3)]">
+                {url && (
+                  <button
+                    title={url}
+                    type="button"
+                    onClick={() => openExternalUrl(url)}
+                    className="flex min-w-0 shrink-0 items-center gap-1 font-mono-code text-xs font-medium text-[var(--ds-accent-text)] [@media(hover:hover)]:hover:underline cursor-pointer"
+                  >
+                    <span className="max-w-[220px] truncate">
+                      {url.replace(/^https?:\/\//, '')}
+                    </span>
+                    <ExternalLink className="h-3 w-3 shrink-0" />
+                  </button>
+                )}
+                {isSelectedRunning && selectedSnap?.started_at && (
+                  <span
+                    className={`${url ? 'service-meta' : ''} shrink-0 tabular-nums font-mono-code text-2xs text-[var(--ds-fg-2)]`}
+                  >
+                    {formatUptime(selectedSnap.started_at, nowMs)}
+                  </span>
+                )}
+                {isSelectedRunning && memory && (
+                  <span className="service-meta shrink-0 tabular-nums font-mono-code text-2xs text-[var(--ds-fg-2)]">
+                    {memory}
+                  </span>
+                )}
                 {selectedProject && (
-                  <span title={selectedProject.name} className="truncate">
+                  <span
+                    title={selectedProject.name}
+                    className={`truncate ${isSelectedRunning ? 'service-meta service-project' : ''}`}
+                  >
                     {selectedProject.name}
                   </span>
                 )}
@@ -99,7 +128,7 @@ export function Header(props: DockState) {
                     <BranchLabel branch={branch} running={isSelectedRunning} />
                   </>
                 )}
-                {/* While running, the uptime takes this slot so the project name stays readable. */}
+                {/* While running, the address and uptime need the room. */}
                 {!isSelectedRunning &&
                   selectedService.module_name &&
                   selectedService.module_name !== selectedService.name && (
@@ -110,14 +139,6 @@ export function Header(props: DockState) {
                       </span>
                     </>
                   )}
-                {isSelectedRunning && selectedSnap?.started_at && (
-                  <>
-                    <span className="shrink-0">·</span>
-                    <span className="shrink-0 tabular-nums font-mono-code text-2xs text-[var(--ds-fg-2)]">
-                      {formatUptime(selectedSnap.started_at, nowMs)}
-                    </span>
-                  </>
-                )}
                 {!isSelectedRunning && selectedService.spring_profile && (
                   <>
                     <span className="shrink-0">·</span>
@@ -173,12 +194,7 @@ export function Header(props: DockState) {
               </Button>
             )}
 
-            {(selectedService.kind === 'java_maven' ||
-              selectedService.kind === 'java_gradle' ||
-              selectedService.kind === 'node' ||
-              selectedService.kind === 'python' ||
-              selectedService.kind === 'go' ||
-              Boolean(selectedService.pre_command)) && (
+            {canBuild(selectedService) && (
               <BuildActionMenu
                 service={selectedService}
                 isRunning={isSelectedRunning}

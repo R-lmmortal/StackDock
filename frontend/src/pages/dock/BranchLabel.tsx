@@ -5,10 +5,13 @@ import { useI18n } from '../../i18n';
 export function BranchLabel({
   branch,
   running = false,
+  iconOnly = false,
   className = '',
 }: {
   branch: ServiceBranch;
   running?: boolean;
+  /** Only the icon, with the names in its tooltip. */
+  iconOnly?: boolean;
   className?: string;
 }) {
   const { t } = useI18n();
@@ -16,6 +19,17 @@ export function BranchLabel({
   const title = current
     ? t('branch.switched', { name, current })
     : t(running ? 'branch.startedFrom' : 'branch.current', { name });
+  if (iconOnly) {
+    return (
+      <span
+        title={title}
+        className={`shrink-0 ${current ? 'text-[var(--ds-warn-text)]' : 'text-[var(--ds-fg-3)]'} ${className}`}
+      >
+        <GitBranch aria-hidden className="h-3 w-3" />
+        <span className="sr-only">{title}</span>
+      </span>
+    );
+  }
   return (
     <span
       title={title}

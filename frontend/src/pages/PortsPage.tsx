@@ -20,6 +20,8 @@ import {
 } from '../components/UiPrimitives';
 import { formatLocaleClock, useI18n } from '../i18n';
 import { IS_MAC } from '../utils/platform';
+import { isConflict } from '../utils/ports';
+import { EmptyState } from '../components/EmptyState';
 
 const COMMON_DEV_PORTS = new Set([80, 443, 3306, 5432, 6379, 27017, 15672]);
 
@@ -39,10 +41,6 @@ function isDevOrRelevantPort(entry: PortEntry): boolean {
     pname.includes('vite') ||
     pname.includes('nginx')
   );
-}
-
-function isConflict(entry: PortEntry): boolean {
-  return !entry.managed_service_id && entry.expected_by_services.length > 0;
 }
 
 function isProtectedPid(entry: PortEntry): boolean {
@@ -233,17 +231,11 @@ export function PortsPage({
       {/* Ports Table */}
       <div className="flex-1 overflow-auto border-t border-[var(--ds-hairline)]">
         {filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
-            <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg-3)]">
-              <Radio className="h-5 w-5" />
-            </span>
-            <p className="mt-3 text-sm font-semibold text-[var(--ds-fg)]">
-              {filterMode === 'conflict' ? t('ports.emptyConflictTitle') : t('ports.emptyTitle')}
-            </p>
-            <p className="mt-1 text-xs text-[var(--ds-fg-3)]">
-              {filterMode === 'dev' ? t('ports.emptyDevHint') : t('ports.emptyOtherHint')}
-            </p>
-          </div>
+          <EmptyState
+            icon={Radio}
+            title={filterMode === 'conflict' ? t('ports.emptyConflictTitle') : t('ports.emptyTitle')}
+            hint={filterMode === 'dev' ? t('ports.emptyDevHint') : t('ports.emptyOtherHint')}
+          />
         ) : (
           <table className="w-full min-w-[680px] border-collapse text-left text-sm">
             <thead className="mac-glass sticky top-0 z-10">

@@ -36,6 +36,7 @@ export function Detail({
   logSearch,
   wordWrap,
   logNav,
+  logsEvicted,
   stickBottom,
   setStickBottom,
   nowMs,
@@ -50,14 +51,7 @@ export function Detail({
           key={`ov-${selectedService.id}`}
           service={selectedService}
           snapshot={selectedSnap}
-          logs={rawLogs}
-          onStart={() => handleStart(selectedService)}
           onBuildAction={(action) => handleBuildAction(selectedService, action)}
-          onJumpToLogs={(filter) => {
-            if (filter) setLevelFilter(filter);
-            setDetailTab('logs');
-          }}
-          onJumpToMonitor={() => setDetailTab('monitor')}
           onToast={onToast}
         />
       ) : detailTab === 'monitor' ? (
@@ -128,6 +122,8 @@ export function Detail({
               wordWrap={wordWrap}
               searchQuery={logSearch.trim()}
               targetSeq={logNav.targetSeq}
+              jumps={logNav.jumps}
+              topNote={logsEvicted ? t('logs.evicted', { limit: logBufferLimit }) : undefined}
               stickBottom={stickBottom}
               onStickBottomChange={setStickBottom}
             />

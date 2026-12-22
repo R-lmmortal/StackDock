@@ -60,7 +60,11 @@ function LogSearch({ logNav, filteredLogs, logSearch, setLogSearch }: DockState)
         </>
       )}
       {logSearch && (
-        <button type="button" aria-label={t('logs.clearSearchAria')} onClick={() => setLogSearch('')}>
+        <button
+          type="button"
+          aria-label={t('logs.clearSearchAria')}
+          onClick={() => setLogSearch('')}
+        >
           <X size={13} />
         </button>
       )}
@@ -70,7 +74,8 @@ function LogSearch({ logNav, filteredLogs, logSearch, setLogSearch }: DockState)
 
 function LogActions(props: DockState) {
   const { t } = useI18n();
-  const { selectedService, rawLogs, handleExportLogs, onClearServiceLogs, buildPlainLogDump } = props;
+  const { selectedService, rawLogs, handleExportLogs, onClearServiceLogs, buildPlainLogDump } =
+    props;
   if (!selectedService) return null;
   return (
     <>
@@ -144,12 +149,13 @@ function LogTools(props: DockState) {
 
 export function LogControls(props: DockState) {
   const { t } = useI18n();
-  const { detailTab, setDetailTab, levelFilter, setLevelFilter, errorCount, rawLogs } = props;
+  const { detailTab, setDetailTab, levelFilter, setLevelFilter, errorCount, rawLogs, stepError } =
+    props;
   const logs = detailTab === 'logs';
   const tabs = [
-    ['overview', t('detail.tabOverview')],
     ['logs', t('detail.tabLogs')],
     ['monitor', t('detail.tabMonitor')],
+    ['overview', t('detail.tabOverview')],
     ['config', t('detail.tabConfig')],
   ] as const;
   return (
@@ -186,10 +192,35 @@ export function LogControls(props: DockState) {
             onChange={setLevelFilter}
             options={[
               { value: 'all', label: t('common.all') },
-              { value: 'error', label: t('common.error'), count: errorCount || undefined, tone: 'danger' },
+              {
+                value: 'error',
+                label: t('common.error'),
+                count: errorCount || undefined,
+                tone: 'danger',
+              },
               { value: 'warn', label: t('common.warn') },
             ]}
           />
+          {errorCount > 0 && (
+            <div className="log-errors">
+              <button
+                type="button"
+                aria-label={t('logs.prevErrorAria')}
+                title={t('logs.prevErrorAria')}
+                onClick={() => stepError(-1)}
+              >
+                <ChevronUp size={14} />
+              </button>
+              <button
+                type="button"
+                aria-label={t('logs.nextErrorAria')}
+                title={t('logs.nextErrorAria')}
+                onClick={() => stepError(1)}
+              >
+                <ChevronDown size={14} />
+              </button>
+            </div>
+          )}
           <LogSearch {...props} />
         </div>
       )}

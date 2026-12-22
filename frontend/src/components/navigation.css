@@ -34,21 +34,13 @@
   transform: scale(0.95);
 }
 
-.rail-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 32px;
-  margin: 0 10px 10px;
-  border-radius: 6px;
-  color: var(--ds-fg-2);
-  font-size: var(--text-xs);
-  cursor: pointer;
+/* The log focus mode hides the rail, so there is nothing to toggle. */
+#root:has(.dock-split[data-focused='true']) .topbar-rail-toggle {
+  display: none;
 }
 
-.rail-toggle:hover {
-  background: var(--ds-hover);
+.rail-compact-stop {
+  display: none;
 }
 
 .navigation-rail[data-macos='true'] .rail-brand {
@@ -69,6 +61,10 @@
   .rail-brand > div:last-child,
   .rail-status-footer {
     display: none;
+  }
+
+  .rail-compact-stop {
+    display: flex;
   }
 
   nav {

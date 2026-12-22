@@ -1,4 +1,5 @@
 import type {
+  LaunchProgress,
   Toolchain,
   Project,
   Service,
@@ -18,7 +19,7 @@ export const nowIso = () => new Date().toISOString();
 export const previewState: {
   health: Settings['health'];
   notifications: boolean;
-  theme: 'dark' | 'light';
+  theme: 'dark' | 'light' | 'auto';
   locale: LocaleSetting;
   close_to_tray: boolean;
   auto_start: boolean;
@@ -33,6 +34,7 @@ export const previewState: {
   serviceLogs: Map<string, LogEntry[]>;
   secrets: Map<string, { meta: SecretEntryMeta; value: string }>;
   activity: ActivityLog[];
+  launches: LaunchProgress[];
   nextLogId: number;
   nextSeq: number;
 } = {
@@ -160,6 +162,7 @@ export const previewState: {
       created_at: nowIso(),
     },
   ],
+  launches: [],
   nextLogId: 2,
   nextSeq: 1,
 };
@@ -194,7 +197,11 @@ export function pushPreviewServiceLog(
   const arr = previewState.serviceLogs.get(service_id) ?? [];
   arr.push(entry);
   previewState.serviceLogs.set(service_id, arr.slice(-previewState.log_buffer_lines));
-  emitPreview('service-logs-batch', { service_id, entries: [entry] } satisfies LogBatchEvent);
+  emitPreview('service-logs-batch', {
+    service_id,
+    entries: [entry],
+    evicted: arr.length > previewState.log_buffer_lines,
+  } satisfies LogBatchEvent);
 }
 
 export type PreviewHandlers = Record<

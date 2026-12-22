@@ -93,11 +93,11 @@ pub async fn update_settings(
     input: SettingsUpdateIn,
 ) -> AppResult<Settings> {
     if let Some(ref theme) = input.theme {
-        if theme != "dark" && theme != "light" {
+        if !matches!(theme.as_str(), "dark" | "light" | "auto") {
             return Err(AppError::BadRequest(
                 tr(
-                    "外观主题仅支持 dark 或 light",
-                    "Theme must be either dark or light",
+                    "外观主题仅支持 dark、light 或 auto",
+                    "Theme must be dark, light, or auto",
                 )
                 .into(),
             ));

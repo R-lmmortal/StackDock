@@ -1,55 +1,98 @@
 import type { ServiceRuntimeSnapshot, PortEntry, ServiceOrderItem } from '../api';
 import { previewState, emitPreview, pushPreviewServiceLog } from './state';
 import type { PreviewHandlers } from './state';
+import { FAILING_SERVICE } from './scenarios';
 import { t } from '../i18n';
+const timers = new Map<string, ReturnType<typeof setTimeout>[]>();
+
+function cancelLaunch(id: string) {
+  timers.get(id)?.forEach(clearTimeout);
+  timers.delete(id);
+}
+
+function listeningLine(kind: string | undefined, port: number): string {
+  switch (kind) {
+    case 'node':
+      return `  \x1b[32m➜\x1b[0m  Local:   \x1b[36mhttp://localhost:${port}/\x1b[0m`;
+    case 'python':
+      return `\x1b[32mINFO\x1b[0m:     Uvicorn running on \x1b[36mhttp://127.0.0.1:${port}\x1b[0m (Press CTRL+C to quit)`;
+    case 'go':
+      return `[GIN-debug] Listening and serving HTTP on :${port}`;
+    default:
+      return `\x1b[32mINFO\x1b[0m Tomcat started on port(s): ${port} (http)`;
+  }
+}
+
 export const runtime: PreviewHandlers = {
+  /** Plays a launch: optional build, first output, then the port opens or the service fails. */
   run_service_build_action({ args, now }) {
     const id = args?.id as string;
     const svc = previewState.services.find((s) => s.id === id);
-    const port =
-      svc?.expected_port ?? (svc?.kind === 'node' ? 5173 : svc?.kind === 'python' ? 8000 : 8080);
-    const snap: ServiceRuntimeSnapshot = {
+    const java = svc?.kind.startsWith('java_') ?? false;
+    const port = svc?.expected_port ?? null;
+    const build = String(args?.action ?? 'start') !== 'start';
+    let snap: ServiceRuntimeSnapshot = {
       service_id: id,
-      status: 'running',
+      status: 'starting',
       pid: Math.floor(10000 + Math.random() * 20000),
       exit_code: null,
       started_at: now,
-      detected_urls: [`http://localhost:${port}`],
-      detected_ports: [port],
-      resolved_jdk: svc?.kind.startsWith('java_') ? 'JDK 21 (21.0.5)' : null,
+      ready_at: null,
+      detected_urls: [],
+      detected_ports: [],
+      resolved_jdk: java ? 'JDK 21 (21.0.5)' : null,
       git_branch: 'main',
-      is_prebuilding: false,
-      memory_mb: svc?.kind.startsWith('java_') ? 246.5 : 88.2,
-      cpu_percent: svc?.kind.startsWith('java_') ? 3.4 : 1.2,
-      process_count: 2,
+      is_prebuilding: build,
+      memory_mb: null,
+      cpu_percent: null,
+      process_count: 1,
       stale_kind: null,
       stale_reason: null,
     };
-    previewState.snapshots.set(id, snap);
-    pushPreviewServiceLog(
-      id,
-      'system',
-      'info',
-      t('preview.startLog', { name: svc?.name ?? id, pid: snap.pid ?? 0 }),
-    );
-    pushPreviewServiceLog(
-      id,
-      'stdout',
-      'info',
-      svc?.kind === 'node'
-        ? `  \x1b[32m➜\x1b[0m  Local:   \x1b[36mhttp://localhost:${port}/\x1b[0m`
-        : svc?.kind === 'python'
-          ? `\x1b[32mINFO\x1b[0m:     Uvicorn running on \x1b[36mhttp://127.0.0.1:${port}\x1b[0m (Press CTRL+C to quit)`
-          : svc?.kind === 'go'
-            ? `[GIN-debug] Listening and serving HTTP on :${port}`
-            : `\x1b[32mINFO\x1b[0m Tomcat started on port(s): ${port} (http)`,
-    );
-    emitPreview('service-status', snap);
+    const apply = (patch: Partial<ServiceRuntimeSnapshot>) => {
+      snap = { ...snap, ...patch };
+      previewState.snapshots.set(id, snap);
+      emitPreview('service-status', snap);
+    };
+    const log = (stream: string, level: string, text: string) =>
+      pushPreviewServiceLog(id, stream, level, text);
+
+    cancelLaunch(id);
+    apply({});
+    log('system', 'info', t('preview.startLog', { name: svc?.name ?? id, pid: snap.pid ?? 0 }));
+    const offset = build ? 1800 : 0;
+    const at = (ms: number, run: () => void) => setTimeout(run, offset + ms);
+    timers.set(id, [
+      at(0, () => apply({ is_prebuilding: false, started_at: new Date().toISOString() })),
+      at(400, () => {
+        log('stdout', 'info', java ? 'Starting application using Java 21.0.5' : 'booting…');
+        const memory_mb = java ? 246.5 : 88.2;
+        apply({ status: 'running', memory_mb, cpu_percent: java ? 3.4 : 1.2, process_count: 2 });
+        if (!port) apply({ ready_at: new Date().toISOString() });
+      }),
+      at(java ? 3200 : 1500, () => {
+        if (id === FAILING_SERVICE) {
+          log('stderr', 'error', 'APPLICATION FAILED TO START');
+          log('stderr', 'error', `Web server failed to start. Port ${port} was already in use.`);
+          log('system', 'error', '✖ exit=1');
+          apply({ status: 'crashed', pid: null, exit_code: 1, memory_mb: null, cpu_percent: null });
+        } else if (port) {
+          log('stdout', 'info', listeningLine(svc?.kind, port));
+          apply({
+            ready_at: new Date().toISOString(),
+            detected_urls: [`http://localhost:${port}/`],
+            detected_ports: [port],
+          });
+        }
+        emitPreview('state-changed');
+      }),
+    ]);
     emitPreview('state-changed');
     return snap;
   },
   stop_service({ args }) {
     const id = args?.id as string;
+    cancelLaunch(id);
     const snap: ServiceRuntimeSnapshot = {
       service_id: id,
       status: 'stopped',
@@ -72,6 +115,14 @@ export const runtime: PreviewHandlers = {
     emitPreview('service-status', snap);
     emitPreview('state-changed');
     return snap;
+  },
+  async stop_all_services({ previewCall }) {
+    for (const { service_id, status } of [...previewState.snapshots.values()]) {
+      if (status === 'running' || status === 'starting') {
+        await previewCall('stop_service', { id: service_id });
+      }
+    }
+    return undefined;
   },
   get_runtime_snapshots() {
     return Array.from(previewState.snapshots.values());

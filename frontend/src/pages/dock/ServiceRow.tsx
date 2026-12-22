@@ -4,6 +4,7 @@ import { LoaderCircle, Play, Square } from 'lucide-react';
 import { ServiceIconBadge } from '../../components/UiPrimitives';
 import {
   formatMemoryMb,
+  phaseLabel,
   statusLabel,
   shortKindLabel,
   shortJdkBadge,
@@ -11,6 +12,7 @@ import {
 } from './labels';
 import { BranchLabel } from './BranchLabel';
 import { serviceBranch } from '../../utils/branches';
+import { isPending } from '../../utils/launch';
 import { HealthLabel } from '../../components/HealthLabel';
 import { useI18n } from '../../i18n';
 
@@ -20,7 +22,9 @@ export function ServiceRow({
   projectBranch,
   snapshots,
   branches,
+  phaseOf,
   onSelectService,
+  onShowFailure,
   jdks,
   selectedService,
   handleStart,
@@ -39,12 +43,15 @@ export function ServiceRow({
   // Already shown on the project line unless this service differs from it.
   const branch = serviceBranch(svc.id, snap, branches);
   const ownBranch = branch && branch.name !== projectBranch ? branch : null;
+  const phase = phaseOf(svc);
+  const failed = status === 'crashed';
+  const label = phase ? phaseLabel(phase) : statusLabel(status);
   const memText = isRunning ? formatMemoryMb(snap?.memory_mb) : '';
 
   return (
     <div
       key={svc.id}
-      onClick={() => onSelectService(svc.id)}
+      onClick={() => (failed ? onShowFailure(svc.id) : onSelectService(svc.id))}
       onContextMenu={(e) => {
         e.preventDefault();
         onSelectService(svc.id);
@@ -56,30 +63,45 @@ export function ServiceRow({
       }}
       data-selected={isSelected}
       className="service-row"
-      title={svc.name + ' · ' + statusLabel(status, snap?.is_prebuilding)}
+      title={svc.name + ' · ' + label}
     >
-      <ServiceIconBadge kind={svc.kind} status={status} size="sm" />
+      <ServiceIconBadge
+        kind={svc.kind}
+        status={isPending(phase) && isRunning ? 'starting' : status}
+        size="sm"
+      />
 
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
           {/* Keyboard target for the row; its click bubbles to the row handler. */}
           <button
             type="button"
-            data-row-focus
-            aria-description={statusLabel(status, snap?.is_prebuilding)}
+            data-row-focus={svc.id}
+            aria-description={label}
             aria-current={isSelected || undefined}
             className="truncate text-left text-sm font-medium leading-tight text-[var(--ds-fg)] outline-none cursor-pointer"
           >
             {svc.name}
           </button>
-          {snap?.health && <span className="shrink-0 text-2xs"><HealthLabel sample={snap.health} compact /></span>}
+          {ownBranch && <BranchLabel branch={ownBranch} running={isRunning} iconOnly />}
+          {snap?.health && (
+            <span className="shrink-0 text-2xs">
+              <HealthLabel sample={snap.health} compact />
+            </span>
+          )}
           {!!snap?.log_stats?.error_count && (
-            <span title={t('row.errorCountTitle')} className="shrink-0 text-2xs text-[var(--ds-danger-text)]">
+            <span
+              title={t('row.errorCountTitle')}
+              className="shrink-0 text-2xs text-[var(--ds-danger-text)]"
+            >
               E {snap.log_stats.error_count}
             </span>
           )}
           {!!snap?.log_stats?.warn_count && (
-            <span title={t('row.warnCountTitle')} className="shrink-0 text-2xs text-[var(--ds-warn-text)]">
+            <span
+              title={t('row.warnCountTitle')}
+              className="shrink-0 text-2xs text-[var(--ds-warn-text)]"
+            >
               W {snap.log_stats.warn_count}
             </span>
           )}
@@ -91,10 +113,23 @@ export function ServiceRow({
           )}
         </div>
         <div className="mt-1 flex items-center gap-1 overflow-hidden text-2xs leading-none text-[var(--ds-fg-3)]">
-          {shownPort ? (
+          {phase ? (
+            <span
+              className={`truncate font-medium ${
+                failed
+                  ? 'text-[var(--ds-danger-text)]'
+                  : isPending(phase)
+                    ? 'text-[var(--ds-warn-text)]'
+                    : 'text-[var(--ds-ok-text)]'
+              }`}
+            >
+              {phaseLabel(phase)}
+              {failed && snap?.exit_code != null && ` · exit ${snap.exit_code}`}
+            </span>
+          ) : shownPort ? (
             <span
               className={`shrink-0 tabular-nums font-mono-code ${
-                activePort ? 'font-medium text-[var(--ds-ok-text)]' : ''
+                activePort || (isRunning && snap?.ready_at) ? 'font-medium text-[var(--ds-ok-text)]' : ''
               }`}
             >
               :{shownPort}
@@ -102,7 +137,7 @@ export function ServiceRow({
           ) : (
             <span className="shrink-0">{shortKindLabel(svc.kind)}</span>
           )}
-          {jdkInfo?.tc && (
+          {!phase && jdkInfo?.tc && (
             <>
               <span className="shrink-0">·</span>
               <span
@@ -114,7 +149,7 @@ export function ServiceRow({
               </span>
             </>
           )}
-          {!jdkInfo?.tc && shownPort && (
+          {!phase && !jdkInfo?.tc && shownPort && (
             <>
               <span className="shrink-0">·</span>
               <span className="shrink-0">{shortKindLabel(svc.kind)}</span>
@@ -126,9 +161,6 @@ export function ServiceRow({
             </span>
           )}
         </div>
-        {ownBranch && (
-          <BranchLabel branch={ownBranch} running={isRunning} className="mt-1 leading-tight" />
-        )}
       </div>
       <div
         className="service-quick"
@@ -147,7 +179,7 @@ export function ServiceRow({
             aria-label={t('row.stopService')}
             className="flex h-7 w-7 items-center justify-center rounded-sm text-[var(--ds-fg-2)] [@media(hover:hover)]:hover:bg-[var(--ds-danger-soft)] [@media(hover:hover)]:hover:text-[var(--ds-danger-text)] active:scale-95 transition-[transform,background-color,color] duration-150 cursor-pointer"
           >
-            {status === 'starting' || snap?.is_prebuilding ? (
+            {isPending(phase) ? (
               <LoaderCircle className="size-4 animate-spin text-[var(--ds-warn-text)]" />
             ) : (
               <Square className="h-3 w-3 fill-current" />

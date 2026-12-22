@@ -84,41 +84,17 @@
   padding-inline: clamp(14px, 3cqw, 24px);
 }
 
-.service-url {
-  display: none;
-  max-width: 160px;
-}
-
-.service-url span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.service-more {
-  position: absolute;
-  z-index: 40;
-  right: 0;
-  top: calc(100% + 6px);
-  width: 156px;
-  padding: 5px;
-  border-radius: 9px;
-  border: 1px solid var(--ds-hairline-strong);
-  background: var(--ds-popover-bg);
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  box-shadow: var(--ds-workspace-shadow);
-}
-
-.service-more button {
-  width: 100%;
-  justify-content: flex-start;
-}
-
-@container detail (width >= 920px) {
-  .service-url {
-    display: inline-flex;
+/* A running service shows its address and uptime here; the list already names the project. */
+@container detail (width < 820px) {
+  .service-project {
+    display: none;
   }
+}
+
+.service-meta::before {
+  content: '·';
+  margin-right: 6px;
+  color: var(--ds-fg-3);
 }
 
 @container detail (width < 600px) {

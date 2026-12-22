@@ -33,6 +33,23 @@ export function matchIndex(lines: LogEntry[], seq: number | null, step = 0) {
   return (position + step + size) % size;
 }
 
+/**
+ * The start of the next or previous run of error lines, wrapping around. A stack trace counts once.
+ * Without a position, the search starts from the end of the log.
+ */
+export function nextError(lines: LogEntry[], seq: number | null, direction: 1 | -1) {
+  const starts = lines.filter(
+    (line, i) => line.level === 'error' && lines[i - 1]?.level !== 'error',
+  );
+  if (!starts.length) return null;
+  const from = seq ?? Infinity;
+  const found =
+    direction > 0
+      ? (starts.find((line) => line.seq > from) ?? starts[0])
+      : (starts.filter((line) => line.seq < from).at(-1) ?? starts[starts.length - 1]);
+  return found.seq;
+}
+
 export function countNew(lines: LogEntry[], through: number | null) {
   return through === null ? 0 : lines.length - lowerBound(lines, through + 1);
 }

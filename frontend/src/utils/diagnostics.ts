@@ -17,22 +17,46 @@ const rules = [
   ['connection', /ECONNREFUSED|connection refused|connect timed out|connection timed out/i],
 ] as const;
 
+/** The line that best explains a failure: a known cause, else the last error, else the last line. */
+export function failureLine(logs: LogEntry[], status: ServiceStatus): number | null {
+  const known = diagnoseFailure(logs, status)?.seq;
+  if (known) return known;
+  let fallback: LogEntry | undefined;
+  for (let i = logs.length - 1; i >= 0; i--) {
+    const entry = logs[i];
+    if (entry.stream === 'system') {
+      // Do not look past the start of the last run.
+      if (entry.text.startsWith('▶')) break;
+      continue;
+    }
+    if (entry.level === 'error') return entry.seq;
+    fallback ??= entry;
+  }
+  return (fallback ?? logs.at(-1))?.seq ?? null;
+}
+
 export function diagnoseFailure(logs: LogEntry[], status: ServiceStatus) {
   if (status !== 'crashed' && status !== 'stopped') return null;
   const last = logs.at(-1);
   const launchError = last?.stream === 'system' && /^✖ (启动失败|Launch failed)/.test(last.text);
   if (status !== 'crashed' && !launchError) return null;
-  const recent: { seq: number; text: string }[] = [];
+  const recent: { seq: number; text: string; level: string }[] = [];
   for (let i = logs.length - 1; i >= 0 && recent.length < 200; i--) {
     const entry = logs[i];
     if (entry.stream === 'system' && entry.text.startsWith('▶')) break;
     if (entry.stream !== 'system' || entry.text.startsWith('✖')) {
-      recent.push({ seq: entry.seq, text: entry.text.slice(0, 2048).replace(/\x1b\[[0-9;]*m/g, '') });
+      recent.push({
+        seq: entry.seq,
+        level: entry.level,
+        text: entry.text.slice(0, 2048).replace(/\x1b\[[0-9;]*m/g, ''),
+      });
     }
     if (launchError) break;
   }
   for (const [key, match] of rules) {
-    const hit = recent.find((entry) => match.test(entry.text));
+    const hits = recent.filter((entry) => match.test(entry.text));
+    // The error itself, rather than a detail repeated further down its stack trace.
+    const hit = hits.find((entry) => entry.level === 'error') ?? hits[0];
     if (hit) return { key, seq: hit.seq };
   }
   return { key: 'unknown' as const, seq: null };

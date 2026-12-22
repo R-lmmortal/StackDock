@@ -20,7 +20,10 @@ export async function subscribeProjectStartFailed(
 }
 
 export async function subscribeLaunchProgress(onChange: () => void): Promise<() => void> {
-  if (!isTauriRuntime()) return () => {};
+  if (!isTauriRuntime()) {
+    previewBus.addEventListener('launch-progress', onChange);
+    return () => previewBus.removeEventListener('launch-progress', onChange);
+  }
   return listen('launch-progress', onChange);
 }
 

@@ -366,6 +366,36 @@ export function CopyButton({
   );
 }
 
+/** Two-step click: the first one arms for a moment, the second one runs `onConfirm`. */
+export function useConfirmClick(onConfirm: () => void) {
+  const [armed, setArmed] = React.useState(false);
+  const timerRef = React.useRef<number | null>(null);
+
+  const disarm = React.useCallback(() => {
+    setArmed(false);
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    timerRef.current = null;
+  }, []);
+  React.useEffect(
+    () => () => {
+      if (timerRef.current) window.clearTimeout(timerRef.current);
+    },
+    [],
+  );
+
+  function click(e: React.MouseEvent) {
+    e.stopPropagation();
+    if (armed) {
+      disarm();
+      onConfirm();
+      return;
+    }
+    setArmed(true);
+    timerRef.current = window.setTimeout(disarm, 2600);
+  }
+  return { armed, click, disarm };
+}
+
 /** Lightweight inline 2-step delete button with uniform height & typography to prevent layout jitter. */
 export function ConfirmDeleteButton({
   onConfirm,
@@ -387,41 +417,14 @@ export function ConfirmDeleteButton({
 }) {
   const { t: tr } = useI18n();
   const resolvedConfirm = confirmLabel ?? tr('common.confirm');
-  const [armed, setArmed] = React.useState(false);
-  const timerRef = React.useRef<number | null>(null);
-
-  React.useEffect(() => {
-    return () => {
-      if (timerRef.current) window.clearTimeout(timerRef.current);
-    };
-  }, []);
-
-  function disarm() {
-    setArmed(false);
-    if (timerRef.current) {
-      window.clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  }
-
-  function handleClick(e: React.MouseEvent) {
-    e.stopPropagation();
-    if (!armed) {
-      setArmed(true);
-      if (timerRef.current) window.clearTimeout(timerRef.current);
-      timerRef.current = window.setTimeout(() => setArmed(false), 2600);
-      return;
-    }
-    disarm();
-    onConfirm();
-  }
+  const { armed, click, disarm } = useConfirmClick(onConfirm);
 
   return (
     <Button
       type="button"
       size={size}
       variant={armed ? 'danger' : compact ? 'ghost' : quiet ? 'stop' : 'danger'}
-      onClick={handleClick}
+      onClick={click}
       onBlur={disarm}
       aria-label={armed ? resolvedConfirm : (label ?? tr('common.delete'))}
       title={armed ? resolvedConfirm : (label ?? tr('common.delete'))}

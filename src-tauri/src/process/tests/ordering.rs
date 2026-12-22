@@ -216,6 +216,78 @@ async fn ordered_start_stops_when_an_earlier_service_crashes() {
 }
 
 /// Dev servers log their proxy target too; that port belongs to the backend, not to them.
+#[tokio::test]
+async fn ready_time_needs_the_expected_port_or_first_output() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let secrets: Arc<dyn SecretStore> = Arc::new(InMemorySecretStore::new());
+    let pm = ProcessManager::new(500, tmp.path().into());
+    // Writes output at once, but opens its port only when told to, and never logs it.
+    fs::write(
+        tmp.path().join("late.cjs"),
+        r#"
+        const fs = require('node:fs');
+        console.log('booting');
+        const timer = setInterval(() => {
+            if (!fs.existsSync('open')) return;
+            clearInterval(timer);
+            require('node:http').createServer().listen(+process.argv[2], '127.0.0.1');
+        }, 20);
+    "#,
+    )
+    .unwrap();
+    let port = {
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        free.local_addr().unwrap().port()
+    };
+    let web = test_service(
+        &db,
+        tmp.path(),
+        "custom",
+        &format!("node late.cjs {port}"),
+        "",
+    );
+    db.update_service(
+        &web.id,
+        serde_json::from_value(json!({ "expected_port": port })).unwrap(),
+    )
+    .unwrap();
+    let plain = add_sibling(&db, &web, "no-port");
+    pm.start_service(&db, &secrets, &web.id).await.unwrap();
+    pm.start_service(&db, &secrets, &plain.id).await.unwrap();
+    pm.append_log_line(&plain.id, "stdout", "hello".into());
+
+    let running = |id: &str| pm.get_snapshot(id).status == "running";
+    for _ in 0..200 {
+        if running(&web.id) && running(&plain.id) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    pm.refresh_detected_endpoints();
+    let early = pm.get_snapshot(&web.id);
+    let without_port = pm.get_snapshot(&plain.id);
+    let awaited = pm.awaits_ready();
+
+    fs::write(tmp.path().join("open"), "").unwrap();
+    for _ in 0..200 {
+        pm.refresh_detected_endpoints();
+        if pm.get_snapshot(&web.id).ready_at.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let late = pm.get_snapshot(&web.id);
+    let still_awaited = pm.awaits_ready();
+    pm.stop_all_blocking();
+
+    assert_eq!(early.status, "running");
+    assert!(early.ready_at.is_none() && awaited);
+    assert!(without_port.ready_at.is_some());
+    assert!(late.ready_at.is_some() && late.detected_ports.is_empty());
+    assert!(!still_awaited);
+}
+
 #[cfg(windows)]
 #[tokio::test]
 async fn win32_detected_port_is_the_one_the_service_listens_on() {

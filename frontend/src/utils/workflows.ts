@@ -1,21 +1,41 @@
 import type { Service, LogEntry } from '../api';
 import { t } from '../i18n/core.ts';
 
+export interface LaunchSet {
+  project: string;
+  name: string;
+  ids: string[];
+}
+
+function matches(query: string, fields: unknown[]): boolean {
+  const haystack = fields.join(' ').toLowerCase();
+  return query
+    .toLowerCase()
+    .trim()
+    .split(/\s+/)
+    .every((token) => haystack.includes(token));
+}
+
 export function searchServices(services: Service[], query: string, labels: Record<string, string>) {
-  const tokens = query.toLowerCase().trim().split(/\s+/);
-  return services.filter((s) => {
-    const haystack = [
+  return services.filter((s) =>
+    matches(query, [
       s.name,
       s.kind,
       s.module_name,
       s.working_dir,
       s.expected_port,
       labels[s.project_id],
-    ]
-      .join(' ')
-      .toLowerCase();
-    return tokens.every((t) => haystack.includes(t));
-  });
+    ]),
+  );
+}
+
+export function searchSets(
+  sets: LaunchSet[],
+  query: string,
+  labels: Record<string, string>,
+  kind: string,
+) {
+  return sets.filter((set) => matches(query, [set.name, labels[set.project], kind]));
 }
 
 export function parseVars(raw: string) {
@@ -24,7 +44,8 @@ export function parseVars(raw: string) {
     if (!line.trim()) continue;
     const split = line.indexOf('=');
     const key = line.slice(0, split).trim();
-    if (split < 1 || !/^[a-zA-Z_][a-zA-Z_0-9]*$/.test(key)) throw new Error(t('workflow.envParseFormat'));
+    if (split < 1 || !/^[a-zA-Z_][a-zA-Z_0-9]*$/.test(key))
+      throw new Error(t('workflow.envParseFormat'));
     if (Object.keys(vars).some((k) => k.toLowerCase() === key.toLowerCase()))
       throw new Error(t('workflow.envParseDuplicate'));
     vars[key] = line.slice(split + 1);

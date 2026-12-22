@@ -4,7 +4,7 @@ import { useServiceLogs } from './hooks/useServiceLogs';
 import { useRailCompact } from './components/NavigationRail';
 import { leaveConfig } from './pages/dock/ConfigGuard';
 import React from 'react';
-import { Search, Layers, FolderPlus, Square } from 'lucide-react';
+import { Search, Layers, FolderPlus } from 'lucide-react';
 import {
   api,
   isTauriRuntime,
@@ -16,26 +16,27 @@ import {
   type ServiceRuntimeSnapshot,
   type ServiceTelemetryPoint,
   type Settings,
+  type SettingsUpdateIn,
   type Toolchain,
 } from './api';
 import { TopBar } from './components/TitleBar';
 import { Button, Kbd, PanelErrorBoundary } from './components/UiPrimitives';
 import { LaunchStatus } from './components/LaunchStatus';
 import { DockPage } from './pages/DockPage';
-import { applyAppearance, type Appearance } from './utils/appearance';
+import { applyAppearance } from './utils/appearance';
+import { isAbnormal } from './utils/health';
+import { writeStored } from './utils/storage';
 import { formatShortcut, IS_MAC } from './utils/platform';
-import { normalizeLocaleSetting, useI18n, type LocaleSetting } from './i18n';
+import { normalizeLocaleSetting, useI18n } from './i18n';
 import { AppSidebar, MobileNav } from './app/AppNavigation';
-import {
-  NAV_ITEMS,
-  readCachedSelectedService,
-  readCachedTab,
-  readCachedTheme,
-  type TabKey,
-} from './app/navigation';
+import { NAV_ITEMS, readCachedSelectedService, readCachedTab, type TabKey } from './app/navigation';
 import { SecretDrawer } from './app/SecretDrawer';
-import { Toast, type ToastState } from './app/Toast';
+import { Toasts } from './app/Toast';
+import { useToasts } from './app/useToasts';
+import { normalizeThemeSetting, useTheme } from './app/useTheme';
 import { useGlobalShortcuts } from './app/useGlobalShortcuts';
+import { useFailureToasts } from './app/useFailureToasts';
+import { useLaunchProgress } from './app/useLaunchProgress';
 import { useRuntimeEvents } from './app/useRuntimeEvents';
 
 const ImportDirectoryDrawer = React.lazy(() =>
@@ -68,7 +69,7 @@ const WorkflowDrawer = React.lazy(() =>
   import('./components/Workflows').then((m) => ({ default: m.WorkflowDrawer })),
 );
 const ServiceSearch = React.lazy(() =>
-  import('./components/Workflows').then((m) => ({ default: m.ServiceSearch })),
+  import('./components/ServiceSearch').then((m) => ({ default: m.ServiceSearch })),
 );
 const Aggregate = React.lazy(() =>
   import('./components/Aggregate').then((m) => ({ default: m.Aggregate })),
@@ -83,7 +84,7 @@ export function App() {
     if (next === 'dock') changeTab(next);
     else leaveConfig(() => changeTab(next));
   }, []);
-  const [theme, setTheme] = React.useState<'dark' | 'light'>(readCachedTheme);
+  const { themeSetting, setThemeSetting } = useTheme();
 
   const [overview, setOverview] = React.useState<Overview | null>(null);
   const [projects, setProjects] = React.useState<Project[]>([]);
@@ -93,6 +94,7 @@ export function App() {
   const [settings, setSettings] = React.useState<Settings | null>(null);
   const [snapshots, setSnapshots] = React.useState<Record<string, ServiceRuntimeSnapshot>>({});
   const [panel, setPanel] = React.useState<'workflow' | 'search' | null>(null);
+  const [workflowProject, setWorkflowProject] = React.useState<string | null>(null);
   const [aggregateIds, setAggregateIds] = React.useState<string[]>([]);
   const [telemetryByService, setTelemetryByService] = React.useState<
     Record<string, ServiceTelemetryPoint[]>
@@ -100,8 +102,8 @@ export function App() {
   const [selectedServiceId, setSelectedServiceId] = React.useState<string | null>(
     readCachedSelectedService,
   );
-  const [refreshing, setRefreshing] = React.useState(false);
 
+  const settingsQueue = React.useRef(Promise.resolve());
   const validIds = React.useRef<Set<string> | null>(null);
   const mountedRef = React.useRef(true);
   const latestStatus = React.useRef(new Map<string, ServiceRuntimeSnapshot>());
@@ -121,45 +123,13 @@ export function App() {
   // Secret drawer
   const [newSecretOpen, setNewSecretOpen] = React.useState(false);
 
-  const [toast, setToast] = React.useState<ToastState | null>(null);
-  const toastTimer = React.useRef<number | null>(null);
+  const { toasts, showToast, closeToast, closeTopic } = useToasts();
+  const launches = useLaunchProgress();
+  /** The service whose failure should be shown in the log once its lines are loaded. */
+  const [failureTarget, setFailureTarget] = React.useState<string | null>(null);
 
-  const showToast = React.useCallback((msg: string, tone: 'ok' | 'error' = 'ok') => {
-    setToast({ msg, tone });
-    if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 3200);
-  }, []);
-
-  React.useEffect(() => {
-    try {
-      window.localStorage.setItem('ds-active-tab', tab);
-    } catch {
-      // ignore storage errors
-    }
-  }, [tab]);
-
-  React.useEffect(() => {
-    try {
-      if (selectedServiceId) {
-        window.localStorage.setItem('ds-selected-service', selectedServiceId);
-      } else {
-        window.localStorage.removeItem('ds-selected-service');
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }, [selectedServiceId]);
-
-  React.useLayoutEffect(() => {
-    const html = document.documentElement;
-    html.classList.remove('dark', 'light');
-    html.classList.add(theme);
-    try {
-      window.localStorage.setItem('ds-theme', theme);
-    } catch {
-      // ignore storage errors
-    }
-  }, [theme]);
+  React.useEffect(() => writeStored('ds-active-tab', tab), [tab]);
+  React.useEffect(() => writeStored('ds-selected-service', selectedServiceId), [selectedServiceId]);
 
   React.useLayoutEffect(() => {
     if (!settings) return;
@@ -176,7 +146,7 @@ export function App() {
     : selectedServiceId
       ? [selectedServiceId]
       : [];
-  const { logsByService, handleClearServiceLogs } = useServiceLogs(
+  const { logsByService, evictedLogs, handleClearServiceLogs } = useServiceLogs(
     tab === 'dock' ? watchIds.filter((id) => services.some((s) => s.id === id)) : [],
     settings?.log_buffer_lines ?? 3000,
     showToast,
@@ -186,7 +156,6 @@ export function App() {
     async (kinds: Set<string>) => {
       const full = kinds.has('all') || kinds.has('tray_refresh') || !validIds.current;
       const need = (...keys: string[]) => full || keys.some((key) => kinds.has(key));
-      if (full) setRefreshing(true);
       const statusUpdates = new Map<string, ServiceRuntimeSnapshot>();
       latestStatus.current = statusUpdates;
       try {
@@ -217,7 +186,7 @@ export function App() {
         if (secs) setSecrets(secs);
         if (cfg) {
           setSettings(cfg);
-          setTheme(cfg.theme === 'dark' ? 'dark' : 'light');
+          setThemeSetting(normalizeThemeSetting(cfg.theme));
           if (cfg.locale) {
             setLocaleSetting(normalizeLocaleSetting(cfg.locale));
           }
@@ -226,11 +195,9 @@ export function App() {
         if (mountedRef.current) {
           showToast(err instanceof Error ? err.message : t('app.loadFailed'), 'error');
         }
-      } finally {
-        if (mountedRef.current && full) setRefreshing(false);
       }
     },
-    [showToast, setLocaleSetting, t],
+    [showToast, setLocaleSetting, setThemeSetting, t],
   );
   const refreshRef = React.useRef(refresh);
   refreshRef.current = refresh;
@@ -278,38 +245,31 @@ export function App() {
 
   const openCreateSecret = React.useCallback(() => setNewSecretOpen(true), []);
 
-  useGlobalShortcuts({ setTab, setPanel, fetchAll, openImportDrawer });
+  useGlobalShortcuts({
+    setTab,
+    setPanel,
+    fetchAll,
+    openImportDrawer,
+    toggleRail: toggleRailCompact,
+  });
 
-  async function handleToggleTheme(next?: 'dark' | 'light') {
-    const target = next ?? (theme === 'dark' ? 'light' : 'dark');
-    setTheme(target);
-    try {
-      await api.updateSettings({ theme: target });
-    } catch {
-      // ignore
-    }
-  }
-
-  async function handleChangeLocale(next: LocaleSetting) {
-    setLocaleSetting(next);
-    setSettings((prev) => (prev ? { ...prev, locale: next } : prev));
-    try {
-      await api.updateSettings({ locale: next });
-      fetchAll();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : t('app.localeSaveFailed'), 'error');
-      fetchAll();
-    }
-  }
-
-  async function handleChangeAppearance(patch: Partial<Appearance>) {
+  /** Every setting applies at once. A failed save restores the stored values. */
+  function handleChangeSettings(patch: SettingsUpdateIn) {
     setSettings((prev) => (prev ? { ...prev, ...patch } : prev));
-    try {
-      await api.updateSettings(patch);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : t('app.fontSaveFailed'), 'error');
-      fetchAll();
-    }
+    if (patch.theme) setThemeSetting(patch.theme);
+    if (patch.locale) setLocaleSetting(patch.locale);
+    // One at a time, so that quick changes are stored in the order they were made.
+    settingsQueue.current = settingsQueue.current.then(async () => {
+      try {
+        await api.updateSettings(patch);
+        if (patch.locale) fetchAll();
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : t('common.saveFailed'), 'error', {
+          topic: 'settings',
+        });
+        fetchAll();
+      }
+    });
   }
 
   async function handleStopAllServices() {
@@ -350,16 +310,22 @@ export function App() {
 
   const jdks = React.useMemo(() => toolchains.filter((t) => t.kind === 'jdk'), [toolchains]);
 
-  const { runningCount, totalMemoryMb } = React.useMemo(() => {
+  const { runningCount, abnormalCount, totalMemoryMb } = React.useMemo(() => {
     let n = 0;
+    let abnormal = 0;
     let mem = 0;
     for (const s of Object.values(snapshots)) {
+      if (isAbnormal(s)) abnormal += 1;
       if (s.status === 'running' || s.status === 'starting') {
         n += 1;
         if (s.memory_mb) mem += s.memory_mb;
       }
     }
-    return { runningCount: n, totalMemoryMb: Math.round(mem * 10) / 10 };
+    return {
+      runningCount: n,
+      abnormalCount: abnormal,
+      totalMemoryMb: Math.round(mem * 10) / 10,
+    };
   }, [snapshots]);
 
   const activeNav = NAV_ITEMS.find((n) => n.key === tab) ?? NAV_ITEMS[0];
@@ -367,25 +333,30 @@ export function App() {
   function selectService(id: string | null) {
     if (id !== selectedServiceId) leaveConfig(() => setSelectedServiceId(id));
   }
-  const panelProps = {
-    projects,
-    services,
-    snapshots,
-    toast: showToast,
-    selected: selectedServiceId,
-    close: () => setPanel(null),
-    openLogs: (ids: string[]) => {
-      setTab('dock');
-      leaveConfig(() => setAggregateIds(ids));
-      setPanel(null);
-    },
-    jump: (id: string) => {
-      setTab('dock');
+  function showFailure(id: string) {
+    leaveConfig(() => {
+      changeTab('dock');
       setAggregateIds([]);
-      selectService(id);
-      setPanel(null);
-    },
-  };
+      setSelectedServiceId(id);
+      setFailureTarget(id);
+    });
+  }
+  useFailureToasts({ services, snapshots, showToast, closeTopic, onShowLog: showFailure });
+  function openService(id: string) {
+    setTab('dock');
+    setAggregateIds([]);
+    selectService(id);
+    setPanel(null);
+  }
+  function openWorkflow(projectId: string | null = null) {
+    setWorkflowProject(projectId);
+    setPanel('workflow');
+  }
+  function openLogs(ids: string[]) {
+    setTab('dock');
+    leaveConfig(() => setAggregateIds(ids));
+    setPanel(null);
+  }
   const topBarActions = (
     <>
       <button
@@ -401,15 +372,9 @@ export function App() {
         </Kbd>
       </button>
       {projects.length > 0 && tab === 'dock' && (!services.length || aggregateIds.length > 0) && (
-        <Button size="xs" onClick={() => setPanel('workflow')}>
+        <Button size="xs" onClick={() => openWorkflow()}>
           <Layers className="h-3.5 w-3.5" />
           {t('topbar.workflow')}
-        </Button>
-      )}
-      {runningCount > 0 && (
-        <Button size="xs" variant="stop" onClick={handleStopAllServices}>
-          <Square className="h-2.5 w-2.5 fill-current" />
-          {t('topbar.stopAll', { count: runningCount })}
         </Button>
       )}
       {showTopImport && (
@@ -440,11 +405,14 @@ export function App() {
         onToggleCompact={toggleRailCompact}
         tab={tab}
         onSelectTab={setTab}
-        runningCount={runningCount}
-        totalMemoryMb={totalMemoryMb}
-        serviceCount={services.length}
-        jdkCount={jdks.length}
-        version={overview?.app_version ?? appVersion}
+        status={{
+          runningCount,
+          abnormalCount,
+          totalMemoryMb,
+          version: overview?.app_version ?? appVersion,
+          onShowAbnormal: () => setTab('overview'),
+          onStopAll: handleStopAllServices,
+        }}
       />
 
       {/* Right main cabin */}
@@ -453,12 +421,8 @@ export function App() {
           title={t(activeNav.labelKey)}
           subtitle={t(activeNav.subtitleKey)}
           actions={topBarActions}
-          theme={theme}
-          refreshing={refreshing}
           railCompact={railCompact}
           onToggleRail={toggleRailCompact}
-          onToggleTheme={() => handleToggleTheme()}
-          onRefresh={fetchAll}
         />
 
         <main
@@ -484,12 +448,17 @@ export function App() {
                     toolchains={toolchains}
                     secrets={secrets}
                     snapshots={snapshots}
+                    launches={launches}
                     logsByService={logsByService}
+                    evictedLogs={evictedLogs}
+                    failureTarget={failureTarget}
+                    onFailureShown={() => setFailureTarget(null)}
+                    onShowFailure={showFailure}
                     telemetryByService={telemetryByService}
                     logBufferLimit={settings?.log_buffer_lines ?? 3000}
                     selectedServiceId={selectedServiceId}
                     onSelectService={selectService}
-                    onOpenWorkflow={() => setPanel('workflow')}
+                    onOpenWorkflow={() => openWorkflow()}
                     onOpenImport={openImportDrawer}
                     onOpenBundleImport={() => setBundleDrawerOpen(true)}
                     onOpenNewProject={openNewProject}
@@ -505,30 +474,17 @@ export function App() {
                     overview={overview}
                     projects={projects}
                     services={services}
-                    toolchains={toolchains}
                     snapshots={snapshots}
-                    telemetryByService={telemetryByService}
                     onOpenImport={() => openImportDrawer(null)}
                     onDetectToolchains={handleDetectToolchains}
                     onClearActivity={handleClearActivity}
-                    onNavigate={setTab}
-                    onSelectServiceAndGoDock={(sid) => {
-                      if (sid) setSelectedServiceId(sid);
-                      setAggregateIds([]);
-                      setTab('dock');
-                    }}
-                    onToast={showToast}
+                    onOpenPorts={() => setTab('ports')}
+                    onSelectService={openService}
+                    onShowFailure={showFailure}
                   />
                 )}
                 {tab === 'ports' && (
-                  <PortsPage
-                    onSelectServiceAndGoDock={(sid) => {
-                      setSelectedServiceId(sid);
-                      setAggregateIds([]);
-                      setTab('dock');
-                    }}
-                    onToast={showToast}
-                  />
+                  <PortsPage onSelectServiceAndGoDock={openService} onToast={showToast} />
                 )}
                 {tab === 'toolchains' && (
                   <ToolchainsPage
@@ -542,12 +498,9 @@ export function App() {
                 {tab === 'settings' && (
                   <SettingsPage
                     settings={settings}
-                    theme={theme}
+                    themeSetting={themeSetting}
                     localeSetting={localeSetting}
-                    onChangeTheme={handleToggleTheme}
-                    onChangeLocale={handleChangeLocale}
-                    onChangeAppearance={handleChangeAppearance}
-                    onSaved={fetchAll}
+                    onChange={handleChangeSettings}
                     onToast={showToast}
                   />
                 )}
@@ -561,8 +514,30 @@ export function App() {
       <MobileNav tab={tab} onSelectTab={setTab} />
 
       <React.Suspense fallback={null}>
-        {panel === 'workflow' && <WorkflowDrawer {...panelProps} />}
-        {panel === 'search' && <ServiceSearch {...panelProps} />}
+        {panel === 'workflow' && (
+          <WorkflowDrawer
+            projects={projects}
+            services={services}
+            snapshots={snapshots}
+            selected={selectedServiceId}
+            initialProject={workflowProject}
+            openLogs={openLogs}
+            jump={openService}
+            toast={showToast}
+            close={() => setPanel(null)}
+          />
+        )}
+        {panel === 'search' && (
+          <ServiceSearch
+            projects={projects}
+            services={services}
+            snapshots={snapshots}
+            jump={openService}
+            openSet={openWorkflow}
+            toast={showToast}
+            close={() => setPanel(null)}
+          />
+        )}
         {importDrawerOpen && (
           <ImportDirectoryDrawer
             open={importDrawerOpen}
@@ -627,8 +602,10 @@ export function App() {
         onToast={showToast}
       />
 
-      <LaunchStatus projects={projects} />
-      {toast && <Toast toast={toast} onClose={() => setToast(null)} />}
+      {(tab !== 'dock' || aggregateIds.length > 0) && (
+        <LaunchStatus projects={projects} batches={launches} />
+      )}
+      <Toasts toasts={toasts} onClose={closeToast} />
     </div>
   );
 }

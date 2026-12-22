@@ -1,9 +1,8 @@
 import React from 'react';
 import { ChevronDown, Hammer, Package, Play, RefreshCw, Sparkles } from 'lucide-react';
 import { type BuildAction, type Service } from '../../api';
+import { menuClass, MenuDivider, MenuItem } from '../../components/Menu';
 import { useI18n } from '../../i18n';
-
-// =============================================================================
 
 export function BuildActionMenu({
   service,
@@ -60,6 +59,11 @@ export function BuildActionMenu({
             ? t('build.goPackage')
             : t('build.nodePackage');
 
+  const pick = (action: BuildAction) => () => {
+    setOpen(false);
+    onAction(action);
+  };
+
   return (
     <div ref={wrapRef} className="relative">
       <button
@@ -81,91 +85,36 @@ export function BuildActionMenu({
       </button>
 
       {open && (
-        <div
-          role="menu"
-          className="mac-glass shadow-[var(--ds-workspace-shadow)] animate-toast-in absolute right-0 z-40 mt-1.5 w-[248px] overflow-hidden rounded-lg border border-[var(--ds-hairline-strong)] p-1.5 text-xs"
-        >
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setOpen(false);
-              onAction(isRunning ? 'build_and_restart' : 'build_and_start');
-            }}
-            className="flex w-full items-start gap-2.5 rounded-sm px-2.5 py-2 text-left text-[var(--ds-fg)] [@media(hover:hover)]:hover:bg-[var(--ds-hover)] cursor-pointer"
+        <div role="menu" className={`${menuClass} absolute right-0 z-40 mt-1.5 w-[248px]`}>
+          <MenuItem
+            icon={Play}
+            hint={t('build.chainHint')}
+            onClick={pick(isRunning ? 'build_and_restart' : 'build_and_start')}
           >
-            <Play className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--ds-ok-text)]" />
-            <div className="min-w-0">
-              <div className="font-medium">
-                {isRunning ? t('row.buildAndRestart') : t('row.buildAndStart')}
-              </div>
-              <div className="text-2xs text-[var(--ds-fg-3)]">{t('build.chainHint')}</div>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setOpen(false);
-              onAction(isRunning ? 'refresh_and_restart' : 'refresh_deps');
-            }}
-            className="flex w-full items-start gap-2.5 rounded-sm px-2.5 py-2 text-left text-[var(--ds-fg)] [@media(hover:hover)]:hover:bg-[var(--ds-hover)] cursor-pointer"
+            {isRunning ? t('row.buildAndRestart') : t('row.buildAndStart')}
+          </MenuItem>
+          <MenuItem
+            icon={RefreshCw}
+            hint={refreshHint}
+            onClick={pick(isRunning ? 'refresh_and_restart' : 'refresh_deps')}
           >
-            <RefreshCw className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--ds-accent-text)]" />
-            <div className="min-w-0">
-              <div className="font-medium">
-                {isRunning ? t('header.refreshAndRestart') : t('row.refreshDepsBuild')}
-              </div>
-              <div className="text-2xs text-[var(--ds-fg-3)]">{refreshHint}</div>
-            </div>
-          </button>
-
-          <div className="my-1 h-px bg-[var(--ds-hairline)]" />
-
+            {isRunning ? t('header.refreshAndRestart') : t('row.refreshDepsBuild')}
+          </MenuItem>
           {!isRunning && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                onAction('prebuild');
-              }}
-              className="flex w-full items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-left text-[var(--ds-fg-2)] [@media(hover:hover)]:hover:bg-[var(--ds-hover)] [@media(hover:hover)]:hover:text-[var(--ds-fg)] cursor-pointer"
-            >
-              <Hammer className="h-3.5 w-3.5 shrink-0" />
-              <span>{t('build.onlyPrebuild')}</span>
-            </button>
-          )}
-
-          {isJava && !isRunning && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                onAction('clean');
-              }}
-              className="flex w-full items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-left text-[var(--ds-fg-2)] [@media(hover:hover)]:hover:bg-[var(--ds-hover)] [@media(hover:hover)]:hover:text-[var(--ds-fg)] cursor-pointer"
-            >
-              <Sparkles className="h-3.5 w-3.5 shrink-0" />
-              <span>{t('build.cleanRebuild')}</span>
-            </button>
-          )}
-
-          {!isRunning && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                onAction('package');
-              }}
-              className="flex w-full items-center gap-2.5 rounded-sm px-2.5 py-1.5 text-left text-[var(--ds-fg-2)] [@media(hover:hover)]:hover:bg-[var(--ds-hover)] [@media(hover:hover)]:hover:text-[var(--ds-fg)] cursor-pointer"
-            >
-              <Package className="h-3.5 w-3.5 shrink-0" />
-              <span>{packageLabel}</span>
-            </button>
+            <>
+              <MenuDivider />
+              <MenuItem icon={Hammer} onClick={pick('prebuild')}>
+                {t('build.onlyPrebuild')}
+              </MenuItem>
+              {isJava && (
+                <MenuItem icon={Sparkles} onClick={pick('clean')}>
+                  {t('build.cleanRebuild')}
+                </MenuItem>
+              )}
+              <MenuItem icon={Package} onClick={pick('package')}>
+                {packageLabel}
+              </MenuItem>
+            </>
           )}
         </div>
       )}

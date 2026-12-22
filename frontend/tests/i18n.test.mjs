@@ -44,8 +44,8 @@ test('resolveLocale handles explicit and auto settings cleanly', () => {
 });
 
 test('translate and reactive locale switching interpolate parameters cleanly', () => {
-  assert.equal(translate('en', 'topbar.stopAll', { count: 3 }), 'Stop All (3)');
-  assert.equal(translate('zh-CN', 'topbar.stopAll', { count: 3 }), '停止全部 (3)');
+  assert.equal(translate('en', 'sidebar.confirmStopAll', { count: 3 }), 'Stop 3 now?');
+  assert.equal(translate('zh-CN', 'sidebar.confirmStopAll', { count: 3 }), '确认停止 3 个？');
 
   const prev = setLocaleSetting('en');
   assert.equal(prev, 'en');

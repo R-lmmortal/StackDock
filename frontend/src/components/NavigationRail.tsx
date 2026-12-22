@@ -1,9 +1,9 @@
 import './navigation.css';
 import React from 'react';
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { PanelLeftClose } from 'lucide-react';
 import { isTauriRuntime } from '../api';
 import { useI18n } from '../i18n';
-import { IS_MAC } from '../utils/platform';
+import { formatShortcut, IS_MAC } from '../utils/platform';
 
 const COMPACT_MEDIA = '(max-width: 980px)';
 const STORAGE_KEY = 'ds-rail-compact';
@@ -66,8 +66,7 @@ export function NavigationRail({
 }) {
   const { t } = useI18n();
   const macDesktop = IS_MAC && isTauriRuntime();
-  const Toggle = compact ? PanelLeftOpen : PanelLeftClose;
-  const label = compact ? t('nav.expand') : t('nav.collapse');
+  const label = t('nav.collapse', { shortcut: formatShortcut('B') });
   return (
     <aside
       className="navigation-rail hidden shrink-0 flex-col md:flex"
@@ -80,7 +79,7 @@ export function NavigationRail({
             <button
               type="button"
               aria-label={label}
-              aria-expanded={!compact}
+              aria-expanded
               title={label}
               onClick={onToggleCompact}
               className="rail-macos-toggle"
@@ -91,19 +90,6 @@ export function NavigationRail({
         </header>
       )}
       {children}
-      {!macDesktop && (
-        <button
-          type="button"
-          aria-label={label}
-          aria-expanded={!compact}
-          title={label}
-          className="rail-toggle"
-          onClick={onToggleCompact}
-        >
-          <Toggle size={16} />
-          {!compact && <span>{label}</span>}
-        </button>
-      )}
     </aside>
   );
 }

@@ -1,6 +1,6 @@
 import React from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { Minus, Moon, PanelLeftOpen, RefreshCw, Square, Sun, X } from 'lucide-react';
+import { Minus, PanelLeftClose, PanelLeftOpen, Square, X } from 'lucide-react';
 import { isTauriRuntime } from '../api';
 import { useI18n } from '../i18n';
 import { formatShortcut, IS_MAC } from '../utils/platform';
@@ -9,12 +9,8 @@ interface TopBarProps {
   title: string;
   subtitle?: string;
   actions?: React.ReactNode;
-  theme: 'dark' | 'light';
-  refreshing: boolean;
-  railCompact?: boolean;
-  onToggleRail?: () => void;
-  onToggleTheme: () => void;
-  onRefresh: () => void;
+  railCompact: boolean;
+  onToggleRail: () => void;
 }
 
 function RestoreGlyph() {
@@ -31,20 +27,14 @@ function RestoreGlyph() {
   );
 }
 
-export function TopBar({
-  title,
-  subtitle,
-  actions,
-  theme,
-  refreshing,
-  railCompact = false,
-  onToggleRail,
-  onToggleTheme,
-  onRefresh,
-}: TopBarProps) {
+export function TopBar({ title, subtitle, actions, railCompact, onToggleRail }: TopBarProps) {
   const { t } = useI18n();
   const macDesktop = IS_MAC && isTauriRuntime();
   const [maximized, setMaximized] = React.useState(false);
+  const RailIcon = railCompact ? PanelLeftOpen : PanelLeftClose;
+  const railLabel = t(railCompact ? 'nav.expand' : 'nav.collapse', {
+    shortcut: formatShortcut('B'),
+  });
 
   const syncMaximized = React.useCallback(async () => {
     if (!isTauriRuntime() || macDesktop) return;
@@ -82,15 +72,17 @@ export function TopBar({
       }`}
     >
       <div data-tauri-drag-region className="flex min-w-0 items-center gap-2">
-        {macDesktop && railCompact && onToggleRail && (
+        {/* An expanded macOS rail has its own toggle beside the traffic lights. */}
+        {(!macDesktop || railCompact) && (
           <button
             type="button"
             onClick={onToggleRail}
-            title={t('nav.expand')}
-            aria-label={t('nav.expand')}
-            className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-sm text-[var(--ds-fg-2)] [@media(hover:hover)]:hover:bg-[var(--ds-hover)] [@media(hover:hover)]:hover:text-[var(--ds-fg)] active:scale-95 transition-[transform,background-color,color] duration-150 cursor-pointer md:flex"
+            title={railLabel}
+            aria-label={railLabel}
+            aria-expanded={!railCompact}
+            className="topbar-rail-toggle hidden h-7 w-7 shrink-0 items-center justify-center rounded-sm text-[var(--ds-fg-2)] [@media(hover:hover)]:hover:bg-[var(--ds-hover)] [@media(hover:hover)]:hover:text-[var(--ds-fg)] active:scale-95 transition-[transform,background-color,color] duration-150 cursor-pointer md:flex"
           >
-            <PanelLeftOpen className="h-[15px] w-[15px]" />
+            <RailIcon className="h-[15px] w-[15px]" />
           </button>
         )}
         <div data-tauri-drag-region className="flex min-w-0 items-baseline gap-2.5">
@@ -113,32 +105,9 @@ export function TopBar({
 
       <div className="flex shrink-0 items-center gap-1.5">
         {actions && <div className="flex items-center gap-1.5">{actions}</div>}
-        {actions && <span className="mx-1 h-3.5 w-px bg-[var(--ds-hairline-strong)]" />}
-
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={refreshing}
-          title={t('topbar.refreshTitle', { shortcut: formatShortcut('R') })}
-          aria-label={t('topbar.refreshAria')}
-          className="flex h-7 w-7 items-center justify-center rounded-sm text-[var(--ds-fg-2)] [@media(hover:hover)]:hover:bg-[var(--ds-hover)] [@media(hover:hover)]:hover:text-[var(--ds-fg)] active:scale-95 transition-[transform,background-color,color] duration-150 cursor-pointer"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-        </button>
-
-        <button
-          type="button"
-          onClick={onToggleTheme}
-          title={theme === 'dark' ? t('topbar.switchToLight') : t('topbar.switchToDark')}
-          aria-label={t('topbar.toggleThemeAria')}
-          className="flex h-7 w-7 items-center justify-center rounded-sm text-[var(--ds-fg-2)] [@media(hover:hover)]:hover:bg-[var(--ds-hover)] [@media(hover:hover)]:hover:text-[var(--ds-fg)] active:scale-95 transition-[transform,background-color,color] duration-150 cursor-pointer"
-        >
-          {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-        </button>
-
         {!macDesktop && (
           <>
-            <span className="mx-1 hidden h-3.5 w-px bg-[var(--ds-hairline-strong)] min-[990px]:inline-block" />
+            <span className="mx-1 h-3.5 w-px bg-[var(--ds-hairline-strong)]" />
 
             <div className="hidden items-center gap-0.5 sm:flex">
               <button

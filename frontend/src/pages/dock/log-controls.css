@@ -5,6 +5,7 @@
 
 .detail-switch,
 .log-search,
+.log-errors,
 .log-tools {
   display: flex;
   align-items: center;
@@ -23,6 +24,7 @@
 
 .detail-switch button,
 .log-tools button,
+.log-errors button,
 .log-search button {
   display: inline-flex;
   justify-content: center;
@@ -36,6 +38,7 @@
 }
 
 .log-tools button,
+.log-errors button,
 .log-search button {
   width: 26px;
   height: 26px;
@@ -48,7 +51,7 @@
 }
 
 .detail-tabs
-  :is(.detail-switch, .log-tools, .log-search)
+  :is(.detail-switch, .log-tools, .log-errors, .log-search)
   button:enabled:not([aria-pressed='true']):hover {
   background: var(--ds-hover);
   color: var(--ds-fg);

@@ -1,31 +1,23 @@
+import React from 'react';
 import {
-  Activity,
-  AlertCircle,
-  ArrowRight,
+  AlertTriangle,
   Check,
-  ChevronRight,
-  Cpu,
   FolderPlus,
+  HeartPulse,
   Layers,
-  ListOrdered,
-  Play,
   Radar,
   Radio,
-  Square,
+  ScrollText,
 } from 'lucide-react';
-import type {
-  Overview,
-  Project,
-  Service,
-  ServiceRuntimeSnapshot,
-  ServiceTelemetryPoint,
-  Toolchain,
-} from '../api';
+import type { Overview, PortEntry, Project, Service, ServiceRuntimeSnapshot } from '../api';
 import { api } from '../api';
+import { EmptyState } from '../components/EmptyState';
 import { HealthLabel } from '../components/HealthLabel';
-import { ResourceTrendCard } from '../components/ResourceTrendCard';
-import { Button, ServiceIconBadge, StatusDot, Tag } from '../components/UiPrimitives';
+import { Button, ServiceIconBadge, StatusDot } from '../components/UiPrimitives';
 import { formatLocaleClock, useI18n } from '../i18n';
+import { isUp, launchPhase } from '../utils/launch';
+import { unexpectedConflicts } from '../utils/ports';
+import { formatMemoryMb, phaseLabel } from './dock/labels';
 
 function logTone(level: string): 'ok' | 'warn' | 'danger' | 'muted' {
   if (level === 'error') return 'danger';
@@ -34,485 +26,304 @@ function logTone(level: string): 'ok' | 'warn' | 'danger' | 'muted' {
   return 'muted';
 }
 
+/** Scans once, and again after a service starts or stops. */
+function usePortConflicts(
+  projects: Project[],
+  services: Service[],
+  snapshots: Record<string, ServiceRuntimeSnapshot>,
+): PortEntry[] {
+  const [conflicts, setConflicts] = React.useState<PortEntry[]>([]);
+  const state = services
+    .map((s) => `${s.id}:${s.expected_port}:${snapshots[s.id]?.pid ?? ''}`)
+    .join();
+  const input = React.useRef({ projects, services });
+  input.current = { projects, services };
+
+  React.useEffect(() => {
+    let live = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const { projects, services } = input.current;
+        const [entries, flows] = await Promise.all([
+          api.scanListeningPorts(),
+          Promise.all(projects.map((project) => api.getWorkflow(project.id))),
+        ]);
+        const external = new Set(flows.flatMap((flow) => flow.external));
+        if (live) setConflicts(unexpectedConflicts(entries, services, external));
+      } catch (err) {
+        // The Ports page reports scan errors; here they only mean nothing to show.
+        console.warn(err);
+      }
+    }, 300);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [state]);
+  return conflicts;
+}
+
+const rowClass =
+  'flex w-full items-center gap-3 px-4 py-2.5 text-left -outline-offset-2 transition-colors [@media(hover:hover)]:hover:bg-[var(--ds-hover)] cursor-pointer';
+const cardClass =
+  'shadow-[var(--ds-card-shadow)] divide-y divide-[var(--ds-hairline)] overflow-hidden rounded-xl border border-[var(--ds-hairline)] bg-[var(--ds-card-bg)]';
+
+/** Answers "is anything wrong right now?". Starting and stopping stays on the dock page. */
 export function OverviewPage({
   overview,
   projects,
   services,
-  toolchains,
   snapshots,
-  telemetryByService,
   onOpenImport,
   onDetectToolchains,
   onClearActivity,
-  onNavigate,
-  onSelectServiceAndGoDock,
-  onToast,
+  onOpenPorts,
+  onSelectService,
+  onShowFailure,
 }: {
   overview: Overview | null;
   projects: Project[];
   services: Service[];
-  toolchains: Toolchain[];
   snapshots: Record<string, ServiceRuntimeSnapshot>;
-  telemetryByService: Record<string, ServiceTelemetryPoint[]>;
   onOpenImport: () => void;
   onDetectToolchains: () => void;
   onClearActivity: () => void;
-  onNavigate: (tab: 'dock' | 'overview' | 'ports' | 'toolchains' | 'settings') => void;
-  onSelectServiceAndGoDock: (serviceId: string | null) => void;
-  onToast: (msg: string, tone?: 'ok' | 'error') => void;
+  onOpenPorts: () => void;
+  onSelectService: (serviceId: string) => void;
+  onShowFailure: (serviceId: string) => void;
 }) {
-  const { locale, t } = useI18n();
-  const totalProjects = overview?.total_projects ?? projects.length;
-  const totalServices = overview?.total_services ?? services.length;
-  const runningServices = overview?.running_services ?? 0;
-  const crashedServices = overview?.crashed_services ?? 0;
-  const totalJdks = overview?.total_jdks ?? toolchains.filter((t) => t.kind === 'jdk').length;
-  const totalToolchains = overview?.total_toolchains ?? toolchains.length;
+  const { t } = useI18n();
   const logs = overview?.recent_logs ?? [];
-  const runningRatio = totalServices > 0 ? Math.round((runningServices / totalServices) * 100) : 0;
+  const conflicts = usePortConflicts(projects, services, snapshots);
+  const projectName = (service: Service) =>
+    projects.find((project) => project.id === service.project_id)?.name ?? '';
 
-  const liveMemoryMb = Object.values(snapshots).reduce((acc, s) => {
-    if ((s.status === 'running' || s.status === 'starting') && s.memory_mb) {
-      return acc + s.memory_mb;
-    }
-    return acc;
-  }, 0);
-  const totalMemoryMb = Math.round((liveMemoryMb || overview?.total_memory_mb || 0) * 10) / 10;
+  const crashed = services.filter((s) => snapshots[s.id]?.status === 'crashed');
+  const live = services.filter((s) => isUp(snapshots[s.id]));
+  // A single failed check is shown too, but only repeated ones make a service abnormal.
+  const failing = live
+    .filter((s) => snapshots[s.id].health?.failures)
+    .sort(
+      (a, b) =>
+        Number(snapshots[b.id].health?.unhealthy) - Number(snapshots[a.id].health?.unhealthy),
+    );
+  const problems = crashed.length + failing.length + conflicts.length;
 
-  const isLive = (serviceId: string) => {
-    const st = snapshots[serviceId]?.status;
-    return st === 'running' || st === 'starting';
-  };
-  const liveServices = projects.flatMap((p) =>
-    services.filter((s) => s.project_id === p.id && isLive(s.id)),
-  );
-  const checked = liveServices.filter((s) => snapshots[s.id].health);
-  const failing = checked.filter((s) => snapshots[s.id].health?.failures)
-    .sort((a, b) => Number(snapshots[b.id].health?.unhealthy) - Number(snapshots[a.id].health?.unhealthy));
-  const crashedNames = services
-    .filter((s) => snapshots[s.id]?.status === 'crashed')
-    .map((s) => s.name);
-  const liveProjects = new Set(liveServices.map((s) => s.project_id)).size;
-  const defaultJdk = toolchains.find((t) => t.kind === 'jdk' && t.is_default);
+  const memoryOf = (service: Service) => snapshots[service.id].memory_mb ?? 0;
+  const ranking = [...live].sort((a, b) => memoryOf(b) - memoryOf(a));
+  const totalMemory = live.reduce((sum, service) => sum + memoryOf(service), 0);
+  const peak = Math.max(1, ...live.map(memoryOf));
 
-  async function handleStartProject(project: Project) {
-    try {
-      await api.startProject(project.id);
-      onToast(
-        project.wait_for_port_ready
-          ? t('overview.startingOrdered', { name: project.name })
-          : t('overview.startingProject', { name: project.name }),
-      );
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : t('common.startFailed'), 'error');
-    }
-  }
-
-  async function handleStopProject(project: Project) {
-    try {
-      await api.stopProject(project.id);
-      onToast(t('overview.stoppedProject', { name: project.name }));
-    } catch (err) {
-      onToast(err instanceof Error ? err.message : t('common.stopFailed'), 'error');
-    }
+  if (!services.length) {
+    return (
+      <div className="flex h-full items-center justify-center overflow-y-auto">
+        <EmptyState icon={Layers} title={t('overview.emptyTitle')} hint={t('overview.emptyDesc')}>
+          <Button size="sm" variant="accent" onClick={onOpenImport}>
+            <FolderPlus className="h-3.5 w-3.5" />
+            {t('overview.scanImportBtn')}
+          </Button>
+          <Button size="sm" variant="secondary" onClick={onDetectToolchains}>
+            <Radar className="h-3.5 w-3.5" />
+            {t('overview.detectJdkBtn')}
+          </Button>
+        </EmptyState>
+      </div>
+    );
   }
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto lg:overflow-hidden">
-      {/* Unified Flush 4-Column KPI Strip (zero redundant box-shadow spam) */}
-      <section className="grid shrink-0 grid-cols-2 stat-grid border-b border-[var(--ds-hairline)] bg-[var(--ds-surface)]/35 lg:grid-cols-4">
-        <div className="px-5 py-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[var(--ds-fg-2)]">
-              {t('overview.kpiRunning')}
-            </span>
-            <Activity className="h-3.5 w-3.5 text-[var(--ds-ok-text)]" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-1.5">
-            <span className="tabular-nums text-xl font-semibold leading-none tracking-[-0.025em] text-[var(--ds-fg)]">
-              {runningServices}
-            </span>
-            <span className="tabular-nums text-xs text-[var(--ds-fg-3)]">
-              / {totalServices}
-            </span>
-          </div>
-          <div className="mt-2.5 flex items-center justify-between gap-2 text-2xs text-[var(--ds-fg-3)]">
-            <div className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--ds-hairline)]">
-              <div
-                style={{ width: `${totalServices === 0 ? 0 : Math.max(runningServices > 0 ? 10 : 0, runningRatio)}%` }}
-                className="h-full rounded-full bg-[var(--ds-ok)] transition-[width] duration-300 ease-out"
-              />
-            </div>
-            <span className="shrink-0 tabular-nums font-mono-code">
-              {totalMemoryMb > 0
-                ? t('overview.memLabel', {
-                    value: totalMemoryMb >= 100 ? Math.round(totalMemoryMb) : totalMemoryMb.toFixed(1),
-                  })
-                : `${runningRatio}%`}
-            </span>
-          </div>
-        </div>
-
-        <div className="px-5 py-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[var(--ds-fg-2)]">
-              {t('overview.kpiHealth')}
-            </span>
-            {crashedServices > 0 ? (
-              <AlertCircle className="h-3.5 w-3.5 text-[var(--ds-danger-text)]" />
-            ) : (
-              <Check className="h-3.5 w-3.5 text-[var(--ds-ok-text)]" />
-            )}
-          </div>
-          <div className="mt-2 flex items-baseline gap-1.5">
-            <span
-              className={`tabular-nums text-xl font-semibold leading-none tracking-[-0.025em] ${
-                crashedServices > 0 ? 'text-[var(--ds-danger-text)]' : 'text-[var(--ds-fg)]'
-              }`}
-            >
-              {crashedServices}
-            </span>
-            <span className="text-xs text-[var(--ds-fg-3)]">{t('overview.crashedUnit')}</span>
-          </div>
-          <div className="mt-2.5 truncate text-2xs text-[var(--ds-fg-3)]">
-            {crashedServices > 0
-              ? crashedNames.join(locale === 'en' ? ', ' : '、') || t('overview.checkDockLogs')
-              : runningServices > 0
-                ? t('overview.allHealthy')
-                : t('overview.noneRunning')}
-          </div>
-        </div>
-
-        <div className="px-5 py-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[var(--ds-fg-2)]">
-              {t('overview.kpiProjects')}
-            </span>
-            <Layers className="h-3.5 w-3.5 text-[var(--ds-accent-text)]" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-1.5">
-            <span className="tabular-nums text-xl font-semibold leading-none tracking-[-0.025em] text-[var(--ds-fg)]">
-              {totalProjects}
-            </span>
-            <span className="tabular-nums text-xs text-[var(--ds-fg-3)]">
-              {t('overview.projectsUnit')}
-            </span>
-          </div>
-          <div className="mt-2.5 truncate text-2xs text-[var(--ds-fg-3)]">
-            {liveProjects > 0
-              ? t('overview.liveProjects', { count: liveProjects })
-              : t('overview.noneActive')}
-          </div>
-        </div>
-
-        <div className="px-5 py-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-[var(--ds-fg-2)]">
-              {t('overview.kpiJdks')}
-            </span>
-            <Cpu className="h-3.5 w-3.5 text-[var(--ds-warn-text)]" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-1.5">
-            <span className="tabular-nums text-xl font-semibold leading-none tracking-[-0.025em] text-[var(--ds-fg)]">
-              {totalJdks}
-            </span>
-            <span className="tabular-nums text-xs text-[var(--ds-fg-3)]">
-              {t('overview.availableUnit')}
-            </span>
-          </div>
-          <div className="mt-2.5 truncate text-2xs text-[var(--ds-fg-3)]">
-            {defaultJdk
-              ? t('overview.globalDefault', { name: defaultJdk.name })
-              : t('overview.noGlobalDefault', { count: totalToolchains })}
-          </div>
-        </div>
-      </section>
-
-      {/* Main 2-column workspace: Project Stacks + Activity Feed */}
-      <div className="grid shrink-0 grid-cols-1 lg:min-h-0 lg:flex-1 lg:shrink lg:grid-cols-[minmax(0,1fr)_320px]">
-        {/* Left: Project Group Cards */}
-        <div className="flex min-h-0 flex-col border-b border-[var(--ds-hairline)] lg:border-r lg:border-b-0">
-          <div className="flex shrink-0 items-center justify-between gap-2 px-5 pt-4 pb-3">
-            <h2 className="text-sm font-semibold text-[var(--ds-fg)]">
-              {t('overview.workbenchTitle')}
+    <div className="grid h-full grid-cols-1 content-start overflow-y-auto lg:content-stretch lg:grid-cols-[minmax(0,1fr)_320px] lg:overflow-hidden">
+      <div className="space-y-7 lg:min-h-0 px-5 py-5 lg:overflow-y-auto">
+        <header className="flex items-center gap-3.5">
+          <span
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
+              problems
+                ? 'bg-[var(--ds-danger-soft)] text-[var(--ds-danger-text)]'
+                : 'bg-[var(--ds-ok-soft)] text-[var(--ds-ok-text)]'
+            }`}
+          >
+            {problems ? <AlertTriangle className="h-5 w-5" /> : <Check className="h-5 w-5" />}
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold tracking-[-0.015em] text-[var(--ds-fg)]">
+              {problems ? t('overview.problems', { count: problems }) : t('overview.noProblems')}
             </h2>
-            <div className="flex items-center gap-1.5">
-              <Button size="xs" variant="ghost" onClick={() => onNavigate('ports')}>
-                <Radio className="h-3.5 w-3.5" />
-                {t('nav.ports')}
-              </Button>
-              <Button size="xs" variant="ghost" onClick={() => onNavigate('toolchains')}>
-                <Radar className="h-3.5 w-3.5" />
-                {t('nav.toolchains')}
-              </Button>
-            </div>
+            <p className="mt-0.5 text-xs tabular-nums text-[var(--ds-fg-3)]">
+              {t('overview.runningOf', { running: live.length, total: services.length })}
+              {totalMemory > 0 && ` · ${formatMemoryMb(totalMemory)}`}
+            </p>
           </div>
+        </header>
 
-          <div className="flex-1 px-5 pb-5 lg:overflow-y-auto">
-            {checked.length > 0 && (
-              <section className="mb-4 space-y-2 rounded-lg border border-[var(--ds-hairline)] px-4 py-3 text-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <strong>{t('history.summary')}</strong>
-                  <span className={failing.length ? 'text-[var(--ds-warn-text)]' : 'text-[var(--ds-ok-text)]'}>
-                    {t('history.coverage', { passed: checked.length - failing.length, total: checked.length })}
-                  </span>
-                </div>
-                {failing.map((svc) => (
-                  <button key={svc.id} type="button" onClick={() => onSelectServiceAndGoDock(svc.id)}
-                    className="flex w-full cursor-pointer flex-wrap items-center justify-between gap-1 rounded-md py-1 text-left hover:bg-[var(--ds-hover)]">
-                    <span className="truncate font-medium">
-                      {projects.find((project) => project.id === svc.project_id)?.name} / {svc.name}
-                    </span>
-                    <HealthLabel sample={snapshots[svc.id].health!} />
-                  </button>
-                ))}
-              </section>
-            )}
-            {projects.length === 0 ? (
-              <div className="rounded-xl bg-[var(--ds-surface)]/45 p-6 ring-1 ring-inset ring-[var(--ds-hairline)]">
-                <h3 className="text-base font-semibold text-[var(--ds-fg)]">
-                  {t('overview.emptyTitle')}
-                </h3>
-                <p className="mt-1.5 max-w-[440px] text-sm leading-relaxed text-[var(--ds-fg-2)]">
-                  {t('overview.emptyDesc')}
-                </p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <Button size="sm" variant="accent" onClick={onOpenImport}>
-                    <FolderPlus className="h-3.5 w-3.5" />
-                    {t('overview.scanImportBtn')}
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button size="sm" variant="secondary" onClick={onDetectToolchains}>
-                    <Radar className="h-3.5 w-3.5" />
-                    {t('overview.detectJdkBtn')}
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div
-                className={`grid grid-cols-1 gap-4 ${projects.length >= 2 ? 'xl:grid-cols-2' : ''}`}
-              >
-                {projects.map((proj) => {
-                  const projSvcs = services.filter((s) => s.project_id === proj.id);
-                  const running = projSvcs.filter((s) => {
-                    const st = snapshots[s.id]?.status;
-                    return st === 'running' || st === 'starting';
-                  }).length;
-                  const projMemMb =
-                    Math.round(
-                      projSvcs.reduce((acc, s) => {
-                        const snap = snapshots[s.id];
-                        if (
-                          snap &&
-                          (snap.status === 'running' || snap.status === 'starting') &&
-                          snap.memory_mb
-                        ) {
-                          return acc + snap.memory_mb;
-                        }
-                        return acc;
-                      }, 0) * 10,
-                    ) / 10;
-                  const projJdk = proj.default_jdk_id
-                    ? toolchains.find((t) => t.id === proj.default_jdk_id)
-                    : null;
-
-                  return (
-                    <div
-                      key={proj.id}
-                      className="shadow-[var(--ds-card-shadow)] flex flex-col justify-between overflow-hidden rounded-xl border border-[var(--ds-hairline)] bg-[var(--ds-card-bg)]"
-                    >
-                      {/* Clean Project Header */}
-                      <div className="flex items-start justify-between gap-3 border-b border-[var(--ds-hairline)] px-4 py-3">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="truncate text-sm font-semibold text-[var(--ds-fg)]">
-                              {proj.name}
-                            </h3>
-                            {projJdk && <Tag tone="warn">{projJdk.name}</Tag>}
-                            {proj.wait_for_port_ready && (
-                              <span
-                                title={t('overview.orderedTitle')}
-                                className="text-[var(--ds-fg-3)]"
-                              >
-                                <ListOrdered className="h-3.5 w-3.5" />
-                              </span>
-                            )}
-                          </div>
-                          {proj.root_dir && (
-                            <p className="mt-0.5 truncate font-mono-code text-2xs text-[var(--ds-fg-3)]">
-                              {proj.root_dir}
-                            </p>
-                          )}
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          {projMemMb > 0 && (
-                            <Tag tone="neutral">
-                              {projMemMb >= 100 ? Math.round(projMemMb) : projMemMb.toFixed(1)} MB
-                            </Tag>
-                          )}
-                          <Tag tone={running > 0 ? 'ok' : 'neutral'}>
-                            {t('overview.runningFraction', { running, total: projSvcs.length })}
-                          </Tag>
-                        </div>
-                      </div>
-
-                      {/* Flush Service Rows (zero nested shadow chips) */}
-                      <div className="divide-y divide-[var(--ds-hairline)]">
-                        {projSvcs.map((svc) => {
-                          const snap = snapshots[svc.id];
-                          const st = snap?.status ?? 'stopped';
-                          const svcRunning = st === 'running' || st === 'starting';
-                          return (
-                            <button
-                              key={svc.id}
-                              type="button"
-                              onClick={() => onSelectServiceAndGoDock(svc.id)}
-                              className="group flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left -outline-offset-2 transition-colors [@media(hover:hover)]:hover:bg-[var(--ds-hover)] cursor-pointer"
-                            >
-                              <div className="flex min-w-0 items-center gap-2.5">
-                                <ServiceIconBadge kind={svc.kind} status={st} size="sm" />
-                                <div className="min-w-0">
-                                  <div className="truncate text-sm font-medium text-[var(--ds-fg)]">
-                                    {svc.name}
-                                  </div>
-                                  <div className="truncate font-mono-code text-2xs text-[var(--ds-fg-3)]">
-                                    {svc.command}
-                                  </div>
-                                </div>
-                              </div>
-                              <div className="flex shrink-0 items-center gap-2.5 text-2xs tabular-nums">
-                                {svc.expected_port && (
-                                  <span
-                                    className={`font-mono-code ${
-                                      svcRunning
-                                        ? 'font-medium text-[var(--ds-ok-text)]'
-                                        : 'text-[var(--ds-fg-3)]'
-                                    }`}
-                                  >
-                                    :{svc.expected_port}
-                                  </span>
-                                )}
-                                {svcRunning && snap?.memory_mb ? (
-                                  <span className="font-mono-code text-[var(--ds-fg-2)]">
-                                    {snap.memory_mb >= 100
-                                      ? `${Math.round(snap.memory_mb)} MB`
-                                      : `${snap.memory_mb.toFixed(1)} MB`}
-                                  </span>
-                                ) : null}
-                                <ChevronRight className="h-3.5 w-3.5 text-[var(--ds-fg-3)] opacity-50 transition-opacity [@media(hover:hover)]:group-hover:opacity-100" />
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {/* Clean Footer Actions */}
-                      <div className="flex items-center justify-between border-t border-[var(--ds-hairline)] bg-[var(--ds-canvas)]/50 px-4 py-2.5">
-                        <div className="flex items-center gap-1.5">
-                          <Button
-                            size="xs"
-                            variant={running > 0 ? 'secondary' : 'success'}
-                            disabled={projSvcs.length === 0}
-                            onClick={() => handleStartProject(proj)}
-                          >
-                            <Play className="h-3 w-3 fill-current" />
-                            {t('overview.startGroup')}
-                          </Button>
-                          {running > 0 && (
-                            <Button
-                              size="xs"
-                              variant="stop"
-                              onClick={() => handleStopProject(proj)}
-                            >
-                              <Square className="h-2.5 w-2.5 fill-current" />
-                              {t('overview.stopGroup')}
-                            </Button>
-                          )}
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => onSelectServiceAndGoDock(projSvcs[0]?.id ?? null)}
-                          className="inline-flex items-center gap-0.5 text-xs font-medium text-[var(--ds-accent-text)] [@media(hover:hover)]:hover:opacity-80 cursor-pointer"
-                        >
-                          {t('overview.openDock')}
-                          <ChevronRight className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {liveServices.length > 0 && (
-              <section className="mt-6">
-                <div className="mb-3 flex items-baseline gap-2">
-                  <h2 className="text-sm font-semibold text-[var(--ds-fg)]">
-                    {t('overview.resourceTrends')}
-                  </h2>
-                  <span className="text-2xs text-[var(--ds-fg-3)]">{t('overview.last3Min')}</span>
-                </div>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  {liveServices.map((svc) => (
-                    <ResourceTrendCard
-                      key={`${svc.id}-${snapshots[svc.id].started_at ?? ''}`}
-                      service={svc}
-                      snapshot={snapshots[svc.id]}
-                      live={telemetryByService[svc.id] ?? []}
-                      onOpen={() => onSelectServiceAndGoDock(svc.id)}
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
-          </div>
-        </div>
-
-        {/* Right: Calm Activity Timeline */}
-        <aside className="flex min-h-0 flex-col bg-[var(--ds-rail)]">
-          <div className="flex shrink-0 items-center justify-between px-5 pt-4 pb-3">
-            <span className="text-sm font-semibold text-[var(--ds-fg)]">
-              {t('overview.activityTitle')}
-            </span>
-            {logs.length > 0 && (
-              <Button size="xs" variant="ghost" onClick={onClearActivity}>
-                {t('common.clear')}
-              </Button>
-            )}
-          </div>
-
-          <div className="flex-1 px-4 pb-5 lg:overflow-y-auto">
-            {logs.length === 0 ? (
-              <p className="px-1 text-xs text-[var(--ds-fg-3)]">
-                {t('overview.activityEmpty')}
-              </p>
-            ) : (
-              <div className="divide-y divide-[var(--ds-hairline)] rounded-xl border border-[var(--ds-hairline)] bg-[var(--ds-canvas)]/75">
-                {logs.map((log) => (
-                  <div
-                    key={log.id}
-                    className="px-3.5 py-2.5 transition-colors [@media(hover:hover)]:hover:bg-[var(--ds-hover)]"
+        {problems > 0 && (
+          <section className="space-y-3">
+            <h2 className="text-sm font-semibold text-[var(--ds-fg)]">
+              {t('overview.needsAttention')}
+            </h2>
+            <div className={cardClass}>
+              {crashed.map((service) => {
+                const snap = snapshots[service.id];
+                const phase = launchPhase(service, snap, undefined, Date.now());
+                return (
+                  <button
+                    key={service.id}
+                    type="button"
+                    onClick={() => onShowFailure(service.id)}
+                    className={rowClass}
                   >
-                    <div className="flex items-center justify-between gap-2 text-2xs text-[var(--ds-fg-3)]">
-                      <span className="flex items-center gap-1.5 font-mono-code uppercase">
-                        <StatusDot tone={logTone(log.level)} size="sm" />
-                        {log.category}
+                    <ServiceIconBadge kind={service.kind} status="crashed" size="sm" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-[var(--ds-fg)]">
+                        {service.name}
                       </span>
-                      <span className="tabular-nums font-mono-code">
-                        {formatLocaleClock(log.created_at)}
+                      <span className="block truncate text-2xs text-[var(--ds-fg-3)]">
+                        {projectName(service)}
                       </span>
-                    </div>
-                    <p className="mt-1 text-xs leading-snug text-[var(--ds-fg-2)]">
-                      {log.message}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </aside>
+                    </span>
+                    <span className="shrink-0 text-xs text-[var(--ds-danger-text)]">
+                      {phase && phaseLabel(phase)}
+                      {snap.exit_code != null && ` · exit ${snap.exit_code}`}
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-[var(--ds-accent-text)]">
+                      <ScrollText className="h-3.5 w-3.5" />
+                      {t('failure.viewLog')}
+                    </span>
+                  </button>
+                );
+              })}
+              {failing.map((service) => (
+                <button
+                  key={service.id}
+                  type="button"
+                  onClick={() => onSelectService(service.id)}
+                  className={rowClass}
+                >
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--ds-warn-soft)] text-[var(--ds-warn-text)]">
+                    <HeartPulse className="h-3.5 w-3.5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-[var(--ds-fg)]">
+                      {service.name}
+                    </span>
+                    <span className="block truncate text-2xs text-[var(--ds-fg-3)]">
+                      {projectName(service)}
+                    </span>
+                  </span>
+                  <span className="min-w-0 max-w-[60%] text-xs">
+                    <HealthLabel sample={snapshots[service.id].health!} />
+                  </span>
+                </button>
+              ))}
+              {conflicts.map((entry) => (
+                <button
+                  key={`${entry.port}-${entry.pid}-${entry.local_addr}`}
+                  type="button"
+                  onClick={onOpenPorts}
+                  className={rowClass}
+                >
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--ds-warn-soft)] text-[var(--ds-warn-text)]">
+                    <Radio className="h-3.5 w-3.5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-[var(--ds-fg)]">
+                      {t('overview.portTaken', { port: entry.port })}
+                    </span>
+                    <span className="block truncate text-2xs text-[var(--ds-fg-3)]">
+                      {t('overview.portTakenBy', {
+                        name: entry.process_name,
+                        pid: entry.pid,
+                        services: entry.expected_by_services.join(', '),
+                      })}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-xs font-medium text-[var(--ds-accent-text)]">
+                    {t('overview.openPorts')}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section className="space-y-3">
+          <h2 className="text-sm font-semibold text-[var(--ds-fg)]">{t('overview.ranking')}</h2>
+          {ranking.length === 0 ? (
+            <p className="text-xs text-[var(--ds-fg-3)]">{t('overview.noneRunning')}</p>
+          ) : (
+            <div className={cardClass}>
+              {ranking.map((service) => {
+                const snap = snapshots[service.id];
+                return (
+                  <button
+                    key={service.id}
+                    type="button"
+                    onClick={() => onSelectService(service.id)}
+                    className={rowClass}
+                  >
+                    <span className="w-[34%] min-w-0">
+                      <span className="block truncate text-sm font-medium text-[var(--ds-fg)]">
+                        {service.name}
+                      </span>
+                      <span className="block truncate text-2xs text-[var(--ds-fg-3)]">
+                        {projectName(service)}
+                      </span>
+                    </span>
+                    <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-[var(--ds-hairline)]">
+                      <span
+                        style={{ width: `${(memoryOf(service) / peak) * 100}%` }}
+                        className="block h-full rounded-full bg-[var(--ds-accent)] transition-[width] duration-300 ease-out"
+                      />
+                    </span>
+                    <span className="w-[68px] shrink-0 text-right font-mono-code text-xs tabular-nums text-[var(--ds-fg)]">
+                      {formatMemoryMb(snap.memory_mb) || '—'}
+                    </span>
+                    <span
+                      title="CPU"
+                      className="w-[72px] shrink-0 text-right font-mono-code text-2xs tabular-nums text-[var(--ds-fg-3)]"
+                    >
+                      CPU {snap.cpu_percent == null ? '—' : `${snap.cpu_percent.toFixed(1)}%`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
       </div>
+
+      <aside className="flex flex-col lg:min-h-0 border-t border-[var(--ds-hairline)] bg-[var(--ds-rail)] lg:border-t-0 lg:border-l">
+        <div className="flex h-14 shrink-0 items-center justify-between px-5">
+          <h2 className="text-sm font-semibold text-[var(--ds-fg)]">
+            {t('overview.activityTitle')}
+          </h2>
+          {logs.length > 0 && (
+            <Button size="xs" variant="ghost" onClick={onClearActivity}>
+              {t('common.clear')}
+            </Button>
+          )}
+        </div>
+        <div className="flex-1 px-5 pb-5 lg:overflow-y-auto">
+          {logs.length === 0 ? (
+            <p className="text-xs text-[var(--ds-fg-3)]">{t('overview.activityEmpty')}</p>
+          ) : (
+            <ol className="space-y-3">
+              {logs.map((log) => (
+                <li key={log.id} className="flex gap-2.5 text-xs leading-snug">
+                  <span className="flex h-[1.375em] shrink-0 items-center">
+                    <StatusDot tone={logTone(log.level)} size="sm" />
+                  </span>
+                  <span className="min-w-0 flex-1 break-words text-[var(--ds-fg-2)]">
+                    {log.message}
+                  </span>
+                  <span className="shrink-0 font-mono-code text-2xs leading-[1.6] tabular-nums text-[var(--ds-fg-3)]">
+                    {formatLocaleClock(log.created_at)}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      </aside>
     </div>
   );
 }

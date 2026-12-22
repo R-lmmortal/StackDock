@@ -243,26 +243,46 @@ pub fn sync_window_theme(app: &AppHandle, theme: &str) {
     let Some(win) = app.get_webview_window("main") else {
         return;
     };
-    let is_light = theme == "light";
-    let tauri_theme = if is_light { Theme::Light } else { Theme::Dark };
-    let _ = win.set_theme(Some(tauri_theme));
-    #[cfg(not(target_os = "macos"))]
-    {
-        let bg = if is_light {
-            Color(234, 235, 238, 255)
-        } else {
-            Color(9, 10, 12, 255)
-        };
-        let _ = win.set_background_color(Some(bg));
+    let chosen = window_theme(theme);
+    let _ = win.set_theme(chosen);
+    let shown = chosen.unwrap_or_else(|| win.theme().unwrap_or(Theme::Dark));
+    sync_window_background(app, shown);
+}
+
+/// The fixed window theme for a saved setting; `None` follows the system.
+fn window_theme(setting: &str) -> Option<Theme> {
+    match setting {
+        "light" => Some(Theme::Light),
+        "auto" => None,
+        _ => Some(Theme::Dark),
     }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn background_for(theme: Theme) -> Color {
+    if theme == Theme::Light {
+        Color(234, 235, 238, 255)
+    } else {
+        Color(9, 10, 12, 255)
+    }
+}
+
+/// Matches the native background behind the page, seen while it loads or the window resizes.
+pub fn sync_window_background(app: &AppHandle, theme: Theme) {
+    #[cfg(not(target_os = "macos"))]
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.set_background_color(Some(background_for(theme)));
+    }
+    #[cfg(target_os = "macos")]
+    let _ = (app, theme);
 }
 
 pub(crate) fn create_main_window(
     app: &AppHandle,
     apply_saved_bounds: bool,
 ) -> tauri::Result<tauri::WebviewWindow> {
-    let is_light = app.state::<Arc<AppState>>().db.get_setting("theme", "dark") == "light";
-    let tauri_theme = if is_light { Theme::Light } else { Theme::Dark };
+    let theme_setting = app.state::<Arc<AppState>>().db.get_setting("theme", "dark");
+    let chosen_theme = window_theme(&theme_setting);
 
     let builder = if let Some(cfg) = app.config().app.windows.iter().find(|w| w.label == "main") {
         WebviewWindowBuilder::from_config(app, cfg)?
@@ -281,7 +301,7 @@ pub(crate) fn create_main_window(
         .decorations(true)
         .hidden_title(true)
         .transparent(true)
-        .theme(Some(tauri_theme))
+        .theme(chosen_theme)
         .title_bar_style(TitleBarStyle::Overlay)
         .traffic_light_position(LogicalPosition::new(18.0, 27.0))
         .effects(
@@ -292,16 +312,15 @@ pub(crate) fn create_main_window(
         );
 
     #[cfg(not(target_os = "macos"))]
-    let builder = {
-        let bg = if is_light {
-            Color(234, 235, 238, 255)
-        } else {
-            Color(9, 10, 12, 255)
-        };
-        builder.theme(Some(tauri_theme)).background_color(bg)
-    };
+    let builder = builder
+        .theme(chosen_theme)
+        .background_color(background_for(chosen_theme.unwrap_or(Theme::Dark)));
 
     let win = builder.visible(false).build()?;
+    if chosen_theme.is_none() {
+        // The system theme is only known once the window exists; it is still hidden here.
+        sync_window_background(app, win.theme().unwrap_or(Theme::Dark));
+    }
     if crate::is_quitting() {
         let _ = win.hide();
         return Ok(win);

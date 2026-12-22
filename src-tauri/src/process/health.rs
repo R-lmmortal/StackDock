@@ -32,7 +32,7 @@ impl HealthConfig {
 // Keep the target tied to the launched configuration, like the process environment.
 #[derive(Clone)]
 pub(super) struct Probe {
-    port: Option<u16>,
+    pub(super) port: Option<u16>,
     path: Option<String>,
     external: bool,
 }
@@ -48,6 +48,14 @@ impl Probe {
                 .filter(|p| !p.is_empty()),
             external: flow.external.contains(&service.id),
         }
+    }
+
+    /// Whether the listeners of a port count as the service `id`: its own processes or, when
+    /// allowed, only processes outside every managed service.
+    pub(super) fn accepts(&self, id: &str, pids: &[u32], managed: &HashMap<u32, String>) -> bool {
+        pids.iter()
+            .any(|pid| managed.get(pid).is_some_and(|owner| owner == id))
+            || (self.external && pids.iter().all(|pid| !managed.contains_key(pid)))
     }
 }
 
@@ -214,11 +222,9 @@ impl ProcessManager {
         loop {
             while tasks.len() < 8 {
                 let Some(target) = pending.next() else { break };
-                let owned = listeners.get(&target.port).is_some_and(|pids| {
-                    pids.iter().any(|pid| managed.get(pid) == Some(&target.id))
-                        || (target.probe.external
-                            && pids.iter().all(|pid| !managed.contains_key(pid)))
-                });
+                let owned = listeners
+                    .get(&target.port)
+                    .is_some_and(|pids| target.probe.accepts(&target.id, pids, &managed));
                 tasks.spawn(async move {
                     let sample = target
                         .check(owned, Duration::from_millis(config.timeout_ms))

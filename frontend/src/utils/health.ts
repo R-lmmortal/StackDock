@@ -1,4 +1,4 @@
-import type { HealthSample } from '../api';
+import type { HealthSample, ServiceRuntimeSnapshot } from '../api';
 
 export function summarizeHealth(samples: HealthSample[]) {
   const passed = samples.filter((s) => !s.reason);
@@ -19,4 +19,9 @@ export function recentHealth(history: HealthSample[], current?: HealthSample | n
     return history;
   }
   return [...history.slice(-59), current];
+}
+
+/** A service that needs attention: it crashed, or its health check keeps failing. */
+export function isAbnormal(snap: ServiceRuntimeSnapshot | undefined): boolean {
+  return snap?.status === 'crashed' || Boolean(snap?.health?.unhealthy);
 }

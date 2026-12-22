@@ -10,6 +10,7 @@ pub struct RingLogBuffer {
     pub(super) stats: ServiceLogStats,
     capacity: usize,
     next_seq: u64,
+    cleared_through: u64,
 }
 
 impl RingLogBuffer {
@@ -21,6 +22,7 @@ impl RingLogBuffer {
             stats: ServiceLogStats::default(),
             bytes: 0,
             next_seq: 1,
+            cleared_through: 0,
         }
     }
 
@@ -79,6 +81,7 @@ impl RingLogBuffer {
 
     pub fn clear(&mut self) {
         self.stats = ServiceLogStats::default();
+        self.cleared_through = self.next_seq - 1;
         self.entries.clear();
         self.bytes = 0;
     }
@@ -191,6 +194,7 @@ impl RingLogBuffer {
             service_id: id.into(),
             entries: lines,
             first_seq,
+            evicted: first_seq > self.cleared_through + 1,
         })
     }
 }
@@ -253,12 +257,23 @@ mod tests {
         assert_eq!(ring.len(), LOG_BYTES / MAX_LINE_BYTES);
         let mut cursor = 0;
         let batch = ring.batch("a", &mut cursor).unwrap();
-        assert!(batch.first_seq > 1);
+        assert!(batch.first_seq > 1 && batch.evicted);
         assert!(batch.entries.len() * MAX_LINE_BYTES <= BATCH_BYTES);
         assert_eq!(
             ring.batch("a", &mut cursor).unwrap().entries[0].seq,
             batch.entries.last().unwrap().seq + 1
         );
+    }
+    #[test]
+    fn cleared_lines_are_not_reported_as_evicted() {
+        let mut ring = RingLogBuffer::new(2);
+        ring.push("stdout", "info", "a".into());
+        ring.clear();
+        ring.push("stdout", "info", "b".into());
+        assert!(!ring.batch("a", &mut 0).unwrap().evicted);
+        ring.push("stdout", "info", "c".into());
+        ring.push("stdout", "info", "d".into());
+        assert!(ring.batch("a", &mut 0).unwrap().evicted);
     }
     #[test]
     fn late_lines_cannot_resurrect_deleted_entries() {

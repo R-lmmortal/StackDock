@@ -22,7 +22,7 @@ export function UpdateCheck({ current }: { current: string }) {
   }
   return (
     <section className="space-y-2.5">
-      <h2 className="px-1 text-xs font-semibold text-[var(--ds-fg-2)]">{t('update.title')}</h2>
+      <h2 className="px-1 text-sm font-semibold text-[var(--ds-fg)]">{t('update.title')}</h2>
       <div className="space-y-3 rounded-xl bg-[var(--ds-surface)]/55 px-5 py-3.5 shadow-[var(--ds-card-shadow)] ring-1 ring-inset ring-[var(--ds-hairline)]">
         <div className="flex items-center justify-between gap-3">
           <div>

@@ -2,6 +2,7 @@
 import React from 'react';
 import { Cpu, LayoutGrid, Radio, SlidersHorizontal, Terminal } from 'lucide-react';
 import { type MessageKey } from '../i18n';
+import { readStored } from '../utils/storage';
 
 export type TabKey = 'dock' | 'overview' | 'ports' | 'toolchains' | 'settings';
 
@@ -55,40 +56,13 @@ export const NAV_ITEMS: Array<{
   },
 ];
 
-export function readCachedTheme(): 'dark' | 'light' {
-  try {
-    const cached = window.localStorage.getItem('ds-theme');
-    if (cached === 'light' || cached === 'dark') return cached;
-  } catch {
-    // ignore storage access errors
-  }
-  return 'dark';
-}
-
 export function readCachedTab(): TabKey {
-  try {
-    const cached = window.localStorage.getItem('ds-active-tab');
-    if (
-      cached === 'dock' ||
-      cached === 'overview' ||
-      cached === 'ports' ||
-      cached === 'toolchains' ||
-      cached === 'settings'
-    ) {
-      return cached;
-    }
-  } catch {
-    // ignore storage access errors
-  }
-  return 'dock';
+  const cached = readStored('ds-active-tab');
+  return NAV_ITEMS.find((item) => item.key === cached)?.key ?? 'dock';
 }
 
 export function readCachedSelectedService(): string | null {
-  try {
-    return window.localStorage.getItem('ds-selected-service') || null;
-  } catch {
-    return null;
-  }
+  return readStored('ds-selected-service') || null;
 }
 
 export function BrandGlyph() {

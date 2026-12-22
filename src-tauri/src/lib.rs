@@ -240,6 +240,14 @@ pub fn run() {
                         })
                         .unwrap_or(false);
                     if !visible {
+                        // The time a service became ready is recorded even with the window closed.
+                        if mon_state.processes.awaits_ready() {
+                            let pm = mon_state.processes.clone();
+                            let _ = tokio::task::spawn_blocking(move || {
+                                pm.refresh_detected_endpoints();
+                            })
+                            .await;
+                        }
                         continue;
                     }
                     let (running, _) = mon_state.processes.running_and_crashed_counts();
@@ -291,6 +299,12 @@ pub fn run() {
                 } else {
                     api.prevent_close();
                     quit_gracefully(window.app_handle(), &st);
+                }
+            }
+            WindowEvent::ThemeChanged(theme) if window.label() == "main" => {
+                let st = window.state::<Arc<AppState>>();
+                if st.db.get_setting("theme", "dark") == "auto" {
+                    tray::sync_window_background(window.app_handle(), *theme);
                 }
             }
             WindowEvent::Destroyed if window.label() == "main" => {
