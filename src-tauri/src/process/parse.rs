@@ -100,6 +100,36 @@ fn is_plain_go_log(plain_text: &str) -> bool {
     .any(|word| lower.contains(word))
 }
 
+/// A level at the start of the line (`error[E0382]:`, `WARN[0000]`) or between delimiters. Other
+/// than between spaces or brackets it has to be in capitals, so "found no error" stays plain text.
+fn names_error_level(line: &str) -> bool {
+    static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(concat!(
+            r"(?i:^error(?:$|[^a-z])|^critical:| (?:error|fatal|severe|critical) |\[error\])",
+            r"|(?:^|[ |\[])(?:ERROR|FATAL|SEVERE|CRITICAL)[ |\]:：]",
+            // The last line of a Python traceback, or a Java or Node.js exception.
+            r"|^(?:[0-9][0-9TZ:.,/ -]*)?(?:Uncaught )?[A-Za-z_][\w.]*(?:Error|Exception):",
+            r"|\[(?:错误|异常|失败)\]|^(?:错误|异常|失败)[:：]",
+        ))
+        .unwrap()
+    })
+    .is_match(line)
+}
+
+fn names_warn_level(line: &str) -> bool {
+    static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(concat!(
+            r"(?i:^warn(?:ing)?(?:$|[^a-z])| warn | warning:|\[warn(?:ing)?\])",
+            r"|(?:^|[ |\[])WARN(?:ING)?[ |\]:：]",
+            r"|\[警告\]|^警告[:：]",
+        ))
+        .unwrap()
+    })
+    .is_match(line)
+}
+
 pub fn classify_log_level(stream: &str, plain_text: &str) -> &'static str {
     if stream == "system" {
         let lower = plain_text.to_ascii_lowercase();
@@ -127,41 +157,29 @@ pub fn classify_log_level(stream: &str, plain_text: &str) -> &'static str {
     }
 
     // zap's console encoder separates columns with tabs.
-    let upper = plain_text.to_ascii_uppercase().replace('\t', " ");
+    let line = plain_text.replace('\t', " ");
+    let upper = line.to_ascii_uppercase();
     if upper.contains("LEVEL") {
         if let Some(level) = structured_log_level(plain_text) {
             return level;
         }
     }
-    // Match level delimiters (including Loguru's padded | WARNING |), not JSON
-    // fields like "error": null. Python's final exception line has no level.
-    static ERROR_LEVEL: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
-    static WARN_LEVEL: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
-    let error = ERROR_LEVEL.get_or_init(|| {
-        Regex::new(concat!(
-            r"(?:^|[ |\[])(?:ERROR|FATAL|SEVERE|CRITICAL)(?:$|[ |\]:：])",
-            r"|(?:^|[ |])[A-Z_][A-Z0-9_.]*(?:ERROR|EXCEPTION):",
-            r"|\[(?:错误|异常|失败)\]|^(?:错误|异常|失败)[:：]",
-        ))
-        .unwrap()
-    });
-    let warn = WARN_LEVEL.get_or_init(|| {
-        Regex::new(r"(?:^|[ |\[])WARN(?:ING)?(?:$|[ |\]:：])|\[警告\]|^警告[:：]").unwrap()
-    });
-    if error.is_match(&upper)
+    if names_error_level(&line)
         || upper.contains("NPM ERR!")
         || upper.contains("EXCEPTION IN THREAD")
         || upper.contains("CAUSED BY:")
         || upper.contains("APPLICATION FAILED TO START")
         || upper.contains("PORT WAS ALREADY IN USE")
         || upper.contains("TRACEBACK (MOST RECENT CALL LAST):")
+        || upper.contains("MODULENOTFOUNDERROR:")
+        || upper.contains("SYNTAXERROR:")
         || plain_text.starts_with("panic: ")
         || plain_text.starts_with("fatal error: ")
         || is_go_compile_error(plain_text)
     {
         return "error";
     }
-    if warn.is_match(&upper) {
+    if names_warn_level(&line) {
         return "warn";
     }
     if stream == "stderr" {

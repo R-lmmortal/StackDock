@@ -14,6 +14,8 @@
 - Python、Node.js 和 Go 可以按项目设置默认版本，也可以为单个服务指定。未指定时使用全局默认。Python 服务未指定时仍优先使用项目自带的 `.venv`。
 - 自动探测读取 conda 的环境记录、`.condarc` 中的 `envs_dirs` 和各安装的 `envs` 目录，列出全部环境并以环境名区分。
 - 没有配置端口的 Python 脚本和自定义命令，启动后立即显示「运行中」，不再因为没有输出而停在「启动中」（[#3](https://github.com/Venustar-ZL/StackDock/pull/3)，感谢 @R-lmmortal）。
+- 日志可以单独选择深色、浅色或跟随系统的主题，隐藏接收时间，或保留脚本原有样式。没有颜色的警告和错误以琥珀色和红色显示（基于 [#4](https://github.com/Venustar-ZL/StackDock/pull/4)，感谢 @R-lmmortal）。
+- 日志级别能识别 Loguru 的 `WARNING`、Python 和 Java 的异常行，以及 `[错误]`、`[警告]` 等中文标记。
 - macOS 可以在系统设置中开启本机 MCP，让 AI 客户端查看项目、服务状态和日志。启动、停止和重启需要另外授权。默认关闭，不监听网络端口，也不能新增服务或修改启动命令（基于 [#5](https://github.com/Venustar-ZL/StackDock/pull/5)，感谢 @R-lmmortal）。
 - 使用 conda 环境启动服务时，会设置 `CONDA_PREFIX`、`CONDA_DEFAULT_ENV` 和完整 `PATH`，加入 `conda env config vars` 保存的变量，并运行环境的 `activate.d` 脚本。
 - 导入项目时识别 `environment.yml`，自动选中同名的已登记环境，未登记时给出提示。
@@ -36,6 +38,8 @@
 - Python, Node.js and Go can be set per project and chosen for a single service; otherwise the global default applies. A Python service without a choice still prefers the project's own `.venv`.
 - Detection reads conda's list of environments, `envs_dirs` from `.condarc` and the `envs` directory of each installation, and labels every environment with its name.
 - Python scripts and custom commands without a port show as running once launched, instead of staying at "starting" until they print something ([#3](https://github.com/Venustar-ZL/StackDock/pull/3), thanks to @R-lmmortal).
+- Logs have their own dark, light or system theme, can hide the receive time and can keep a script's own styling. Warnings and errors without colors appear in amber and red (based on [#4](https://github.com/Venustar-ZL/StackDock/pull/4), thanks to @R-lmmortal).
+- Log levels recognize Loguru's `WARNING`, Python and Java exception lines, and Chinese markers such as `[错误]` and `[警告]`.
 - On macOS, local MCP can be turned on in Settings so that AI clients can view projects, service status and logs. Starting, stopping and restarting need a separate permission. It is off by default, opens no network port, and cannot add services or edit commands (based on [#5](https://github.com/Venustar-ZL/StackDock/pull/5), thanks to @R-lmmortal).
 - Services in a conda environment start with `CONDA_PREFIX`, `CONDA_DEFAULT_ENV`, the full `PATH` and the variables saved by `conda env config vars`, after the environment's `activate.d` scripts have run.
 - Importing a project reads `environment.yml` and preselects the registered environment of that name, or says that it is not registered.

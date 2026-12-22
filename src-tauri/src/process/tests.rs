@@ -40,6 +40,31 @@ fn native_python_logs_keep_explicit_levels_without_ansi_colors() {
 }
 
 #[test]
+fn levels_need_a_level_marker_not_just_the_word() {
+    for (line, expected) in [
+        ("error[E0382]: borrow of moved value: `x`", "error"),
+        ("ERROR-1001 bad token", "error"),
+        ("ERROR(main): lost connection", "error"),
+        ("src/a.ts(1,2): error TS2322: Type 'x'", "error"),
+        ("12:00:01 ERROR: lost connection", "error"),
+        ("django.db.utils.OperationalError: no such table", "error"),
+        ("java.lang.IllegalStateException: closed", "error"),
+        ("Uncaught TypeError: x is not a function", "error"),
+        ("WARN[0000] cache is slow", "warn"),
+        ("warning: unused variable: `x`", "warn"),
+        ("2026-12-22 12:00:00,123 - WARNING - slow", "warn"),
+        ("Build finished with no error", "info"),
+        ("Found 0 error", "info"),
+        ("Finished with 1 warning", "info"),
+        ("Errors: 0", "info"),
+        ("12:00:01 INFO last error: none", "info"),
+        ("Handled ValueError: fallback used", "info"),
+    ] {
+        assert_eq!(classify_log_level("stdout", line), expected, "{line}");
+    }
+}
+
+#[test]
 fn native_stderr_keeps_colors_and_does_not_imply_a_warning() {
     let pm = ProcessManager::new(200, PathBuf::new());
     let sample = "\x1b[32m[页面完成]\x1b[0m";
