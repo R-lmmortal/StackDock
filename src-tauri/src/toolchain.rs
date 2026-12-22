@@ -35,6 +35,7 @@ pub use macos_path::hydrate_macos_login_path;
 use probe::normalize_home_dir;
 pub use probe::probe_toolchain_path;
 use python::detect_python_flavor;
+pub(crate) use python::{explicit_python_home, python_homes_for_command};
 pub use python::{
     find_local_python_venv, python_executable_in_dir, python_path_dirs, resolve_python_homes,
     PythonHome,

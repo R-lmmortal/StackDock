@@ -88,7 +88,55 @@ pub struct PythonHome {
     pub is_venv: bool,
 }
 
-/// Python installs a service uses, best first: `service.runtime_id` > virtual environment inside
+/// A command using a specific interpreter bypasses PATH. Keep the path as written:
+/// resolving symlinks can turn an environment's Python into its base interpreter.
+pub(crate) fn explicit_python_home(command: &str) -> Option<PythonHome> {
+    #[cfg(not(unix))]
+    {
+        let _ = command;
+        None
+    }
+    #[cfg(unix)]
+    {
+        let mut words = shlex::Shlex::new(command);
+        let first = words.next()?;
+        let exe = PathBuf::from(if first == "exec" {
+            words.next()?
+        } else {
+            first
+        });
+        let suffix = exe.file_name()?.to_str()?.strip_prefix("python")?;
+        if !exe.is_absolute()
+            || (!suffix.is_empty()
+                && !suffix
+                    .split('.')
+                    .all(|part| !part.is_empty() && part.bytes().all(|c| c.is_ascii_digit())))
+            || !exe.is_file()
+        {
+            return None;
+        }
+        let bin = exe.parent()?;
+        let home = bin.parent()?;
+        if !bin.ends_with("bin") {
+            return None;
+        }
+        let conda = conda_env_name(home);
+        if conda.is_none() && !home.join("pyvenv.cfg").is_file() {
+            return None;
+        }
+        Some(PythonHome {
+            home: home.into(),
+            chosen: false, // The exact executable was checked above.
+            is_venv: conda.is_none(),
+            label: match conda {
+                Some(name) => format!("Python (Conda: {name})"),
+                None => format!("Python ({})", home.file_name()?.to_string_lossy()),
+            },
+        })
+    }
+}
+
+/// For commands without an explicit environment: `service.runtime_id` > virtual environment inside
 /// the project > project default > global default. The defaults stay available behind a virtual
 /// environment because they often hold tools such as `uv` and `poetry`.
 pub fn resolve_python_homes(
@@ -96,6 +144,21 @@ pub fn resolve_python_homes(
     project: Option<&Project>,
     toolchains: &[Toolchain],
 ) -> Vec<PythonHome> {
+    python_homes_for_command(service, project, toolchains, &service.command)
+}
+
+pub(crate) fn python_homes_for_command(
+    service: &Service,
+    project: Option<&Project>,
+    toolchains: &[Toolchain],
+    command: &str,
+) -> Vec<PythonHome> {
+    if let Some(home) = explicit_python_home(command) {
+        return vec![home];
+    }
+    if service.kind != "python" {
+        return Vec::new();
+    }
     let resolved = resolve_runtime("python", service, project, toolchains);
     let label = resolved.display_label().unwrap_or_default();
     let overridden = resolved.source == ResolutionSource::ServiceOverride;

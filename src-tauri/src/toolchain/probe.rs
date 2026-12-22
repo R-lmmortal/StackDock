@@ -9,8 +9,9 @@ pub(super) fn normalize_home_dir(path: &Path) -> PathBuf {
         // while following package-manager symlinks like `/opt/homebrew/bin/mvn` or `/usr/local/bin/python3`.
         let parent_dir = path.parent().unwrap_or(path);
         let grand_parent = parent_dir.parent().unwrap_or(parent_dir);
-        let in_venv =
-            parent_dir.join("pyvenv.cfg").is_file() || grand_parent.join("pyvenv.cfg").is_file();
+        let in_venv = [parent_dir, grand_parent]
+            .iter()
+            .any(|dir| dir.join("pyvenv.cfg").is_file() || is_conda_env(dir));
         if !in_venv {
             resolved_owned = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
             resolved_owned.as_path()

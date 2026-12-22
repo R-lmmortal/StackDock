@@ -248,8 +248,13 @@ pub fn prepare_service_launch(
                 }
             }
         }
-        "python" => {
-            let homes = crate::toolchain::resolve_python_homes(service, project, toolchains);
+        "python" | "custom" => {
+            let homes = crate::toolchain::python_homes_for_command(
+                service,
+                project,
+                toolchains,
+                command_override.unwrap_or(&service.command),
+            );
             for python in &homes {
                 prepend_paths.extend(crate::toolchain::python_path_dirs(&python.home));
             }

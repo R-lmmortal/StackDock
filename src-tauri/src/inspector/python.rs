@@ -22,8 +22,12 @@ pub(super) fn collect_python(ctx: &InspectCtx<'_>, out: &mut Collected) -> Strin
     *current_module_dir = svc_wd.clone();
     let has_uv = svc_wd.join("uv.lock").is_file() || svc_root.join("uv.lock").is_file();
     let has_poetry = svc_wd.join("poetry.lock").is_file() || svc_root.join("poetry.lock").is_file();
-    let has_venv = crate::toolchain::find_local_python_venv(svc_wd, svc_root).is_some();
-    let build_tool_label: String = if has_uv {
+    let explicit = crate::toolchain::explicit_python_home(&service.command);
+    let has_venv =
+        explicit.is_some() || crate::toolchain::find_local_python_venv(svc_wd, svc_root).is_some();
+    let build_tool_label: String = if let Some(python) = explicit {
+        python.label
+    } else if has_uv {
         "Python (uv)".into()
     } else if has_poetry {
         "Python (Poetry)".into()

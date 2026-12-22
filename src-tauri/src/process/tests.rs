@@ -1007,5 +1007,7 @@ mod jobs;
 mod limits;
 mod module_changes;
 mod ordering;
+#[cfg(unix)]
+mod script_env;
 
 mod throughput;
