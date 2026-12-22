@@ -1,4 +1,9 @@
 use super::*;
+pub(super) enum Source {
+    Child(tokio::process::Child),
+    #[cfg(target_os = "macos")]
+    Host(tokio::task::JoinHandle<Option<i32>>),
+}
 pub(super) struct ExitMonitor {
     pub sid: String,
     pub sname: String,
@@ -7,7 +12,7 @@ pub(super) struct ExitMonitor {
     pub run_id: u64,
     pub is_prebuild: bool,
     pub prepared_at: Instant,
-    pub child: tokio::process::Child,
+    pub child: Source,
     pub exit_tx: oneshot::Sender<Option<i32>>,
     pub chain_after: Option<ChainStartContext>,
     pub retry: Option<ChainStartContext>,
@@ -22,14 +27,17 @@ impl ExitMonitor {
             run_id,
             is_prebuild,
             prepared_at,
-            mut child,
+            child,
             exit_tx,
             chain_after,
             retry,
         } = self;
         tokio::spawn(async move {
-            let status_res = child.wait().await;
-            let exit_code = status_res.ok().and_then(|s| s.code());
+            let exit_code = match child {
+                Source::Child(mut child) => child.wait().await.ok().and_then(|s| s.code()),
+                #[cfg(target_os = "macos")]
+                Source::Host(reader) => reader.await.ok().flatten(),
+            };
             let _ = exit_tx.send(exit_code);
             let mut chain_after = chain_after.filter(|_| exit_code == Some(0));
 

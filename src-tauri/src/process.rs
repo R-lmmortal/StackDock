@@ -67,6 +67,8 @@ mod orchestration;
 mod output;
 mod parse;
 pub(crate) mod probe;
+#[cfg(target_os = "macos")]
+pub mod retained;
 mod runtime;
 mod spawn;
 mod staleness;
@@ -83,6 +85,8 @@ pub use parse::*;
 pub use staleness::detect_service_staleness;
 
 struct RunningProcess {
+    #[cfg(target_os = "macos")]
+    retained: bool,
     probe: health::Probe,
     run_id: u64,
     start_seq: u64,

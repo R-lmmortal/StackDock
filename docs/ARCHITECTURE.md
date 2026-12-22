@@ -26,7 +26,7 @@ StackDock 在本机启动和管理开发服务。React 界面通过 Tauri IPC �
 | `running` | 已收到服务的 stdout 或 stderr 输出。 |
 | 预期端口已监听 | 服务或允许的外部进程已绑定该端口。业务请求能否成功仍取决于应用自身。 |
 
-Windows 通过 [Job Object](../src-tauri/src/process/windows.rs) 管理子进程树；服务进程先以挂起状态创建，绑定 Job Object 后才恢复执行。macOS / Unix 通过独立[进程组](../src-tauri/src/process/unix.rs)隔离（`process_group(0)`），在 macOS 上结合 `libproc` 与 `mach_timebase_info` 原生采集进程树 PID、RSS 与 CPU 时间，并通过 POSIX 启动脚本实现 Gradle 去常驻。[停止流程](../src-tauri/src/process/control.rs)对支持优雅停止的进程发送 Ctrl+C（Windows）或 `SIGTERM`（Unix），最多等待 3 秒，超时后清理整棵进程树。完全退出应用时会停止受管服务。
+Windows 通过 [Job Object](../src-tauri/src/process/windows.rs) 管理子进程树；服务进程先以挂起状态创建，绑定 Job Object 后才恢复执行。macOS / Unix 通过独立[进程组](../src-tauri/src/process/unix.rs)隔离（`process_group(0)`），在 macOS 上结合 `libproc` 与 `mach_timebase_info` 原生采集进程树 PID、RSS 与 CPU 时间，并通过 POSIX 启动脚本实现 Gradle 去常驻。[停止流程](../src-tauri/src/process/control.rs)对支持优雅停止的进程发送 Ctrl+C（Windows）或 `SIGTERM`（Unix），最多等待 3 秒，超时后清理整棵进程树。默认完全退出应用时会停止受管服务，macOS 用户可以单独启用下述保留策略。
 
 ## 启动进度与运行时检查
 
@@ -64,6 +64,14 @@ Rust 先尝试 UTF-8 解码，遇到非法字节回退 GBK。每个服务使用�
 [日志订阅](../frontend/src/hooks/useServiceLogs.ts)通过 `watch_logs` 提交各服务已收到的最后序号，拉取历史记录并合并 `service-logs-batch` 增量。[前端合并逻辑](../frontend/src/utils/logs.ts)按服务和序号处理重复、迟到及已清空的数据。
 
 启用关闭到托盘时，[窗口生命周期逻辑](../src-tauri/src/lib.rs)释放 WebView，Rust 继续读取服务输出。通过[托盘 / 菜单栏](../src-tauri/src/tray.rs)或 macOS Dock 图标重新打开窗口后，只能恢复环形缓冲中尚未淘汰的日志。需要长期留存时请及时导出。
+
+## 退出时保留脚本（仅 macOS）
+
+系统设置中的「退出后保留无端口脚本」默认关闭。开启并保存后，仅对随后启动的、没有预期端口的 Python 和自定义命令生效，预构建除外。选项在启动时决定，之后修改不会改变已经启动的实例。手动停止或「停止全部服务」仍会结束任务。
+
+- 每个保留任务使用同一程序的无界面子进程持有输出管道，界面显示的是进程组主 PID。GUI 退出时释放该组的管理句柄，不终止它。不会写入登录项或创建系统服务。
+- 重新打开应用时，仅连接当前用户私有目录内仍存活的本机托管进程，核对套接字对端 PID、用户和进程组；不会接管外部 IDE 启动的脚本。重新连接时最多回放 512 行、4 MiB；需要保留完整历史的脚本仍应自行写日志。
+- 这不是常驻守护服务：应用退出期间不做探测、重试或通知。脚本自行退出、注销或重启机器后不会补跑。请以前台命令启动任务，不要在命令尾部添加后台运行符。
 
 ## 修改后如何验证
 

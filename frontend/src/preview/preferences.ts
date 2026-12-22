@@ -96,6 +96,7 @@ export const preferences: PreviewHandlers = {
       close_to_tray: previewState.close_to_tray,
       auto_start: previewState.auto_start,
       start_minimized: previewState.start_minimized,
+      keep_scripts: false,
       log_buffer_lines: previewState.log_buffer_lines,
       java_default_utf8: previewState.java_default_utf8,
       ...previewState.appearance,

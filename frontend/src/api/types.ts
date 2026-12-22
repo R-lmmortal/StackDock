@@ -483,6 +483,7 @@ export interface Settings {
   close_to_tray: boolean;
   auto_start: boolean;
   start_minimized: boolean;
+  keep_scripts: boolean;
   log_buffer_lines: number;
   java_default_utf8: boolean;
   /** Empty string means the bundled Geist / Geist Mono. */
@@ -502,6 +503,7 @@ export interface SettingsUpdateIn {
   close_to_tray?: boolean;
   auto_start?: boolean;
   start_minimized?: boolean;
+  keep_scripts?: boolean;
   log_buffer_lines?: number;
   java_default_utf8?: boolean;
   ui_font?: string;

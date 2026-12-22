@@ -466,6 +466,7 @@ pub struct Settings {
     pub close_to_tray: bool,
     pub auto_start: bool,
     pub start_minimized: bool,
+    pub keep_scripts: bool,
     pub log_buffer_lines: usize,
     pub java_default_utf8: bool,
     /// Empty means the bundled Geist.
@@ -487,6 +488,7 @@ pub struct SettingsUpdateIn {
     pub close_to_tray: Option<bool>,
     pub auto_start: Option<bool>,
     pub start_minimized: Option<bool>,
+    pub keep_scripts: Option<bool>,
     pub log_buffer_lines: Option<usize>,
     pub java_default_utf8: Option<bool>,
     pub ui_font: Option<String>,

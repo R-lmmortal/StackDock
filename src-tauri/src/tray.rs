@@ -59,7 +59,11 @@ fn menu(app: &AppHandle, state: &AppState) -> tauri::Result<Menu<tauri::Wry>> {
     let quit_item = MenuItem::with_id(
         app,
         "quit",
-        tr("退出并停止所有进程", "Quit & Stop All Processes"),
+        if cfg!(target_os = "macos") {
+            tr("退出 StackDock", "Quit StackDock")
+        } else {
+            tr("退出并停止所有进程", "Quit & Stop All Processes")
+        },
         true,
         None::<&str>,
     )?;

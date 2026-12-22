@@ -210,6 +210,18 @@ pub struct ProcessTreeHandle {
 }
 
 impl ProcessTreeHandle {
+    #[cfg(target_os = "macos")]
+    pub(super) fn from_host(pid: u32) -> Self {
+        Self {
+            pgid: AtomicI32::new(pid as i32),
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(super) fn release_group(&self) {
+        self.pgid.store(0, Ordering::Release);
+    }
+
     pub fn create_and_assign(child: &Child) -> Result<Self, String> {
         let pid = child
             .id()

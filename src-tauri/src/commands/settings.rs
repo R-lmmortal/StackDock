@@ -69,6 +69,8 @@ fn read_settings_snapshot(state: &AppState, os_auto_start: Option<bool>) -> Sett
         auto_start: os_auto_start
             .unwrap_or_else(|| state.db.get_setting("auto_start", "false") == "true"),
         start_minimized: state.db.get_setting("start_minimized", "true") != "false",
+        keep_scripts: cfg!(target_os = "macos")
+            && state.db.get_setting("keep_scripts", "false") == "true",
         log_buffer_lines: state.db.get_log_buffer_lines(),
         java_default_utf8: state.db.get_java_default_utf8(),
         ui_font: state.db.get_setting("ui_font", ""),
@@ -178,6 +180,12 @@ pub async fn update_settings(
         state
             .db
             .set_setting("auto_start", if auto_start { "true" } else { "false" })?;
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(enabled) = input.keep_scripts {
+        state
+            .db
+            .set_setting("keep_scripts", if enabled { "true" } else { "false" })?;
     }
     if let Some(start_minimized) = input.start_minimized {
         state.db.set_setting(

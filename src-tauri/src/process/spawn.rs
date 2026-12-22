@@ -24,6 +24,11 @@ impl ProcessManager {
         workflow.apply(&mut effective)?;
         let service = &effective;
         let _guard = self.launch_gate.lock().unwrap_or_else(|p| p.into_inner());
+        if crate::is_quitting() {
+            return Err(AppError::BadRequest(
+                crate::i18n::tr("应用正在退出", "Application is quitting").into(),
+            ));
+        }
         if orchestration::BATCH_GENERATION
             .try_with(|gen| !self.is_project_batch_current(&service.project_id, *gen))
             .unwrap_or(false)
@@ -53,10 +58,22 @@ impl ProcessManager {
         remove_gradle_launch_files(&launch_script)?;
 
         let mut cmd = platform::build_shell_command(&prepared.command_line);
-        cmd.current_dir(&prepared.working_dir);
         cmd.stdin(Stdio::null());
         cmd.stdout(Stdio::piped());
         cmd.stderr(Stdio::piped());
+        #[cfg(target_os = "macos")]
+        let script = !is_prebuild
+            && service.expected_port.is_none()
+            && matches!(service.kind.as_str(), "python" | "custom");
+        #[cfg(target_os = "macos")]
+        let host = retained::prepare(
+            &self.support_dir,
+            service,
+            &prepared.command_line,
+            script && db.get_setting("keep_scripts", "false") == "true",
+            &mut cmd,
+        )?;
+        cmd.current_dir(&prepared.working_dir);
         for (k, v) in &prepared.env_overrides {
             cmd.env(k, v);
         }
@@ -141,6 +158,8 @@ impl ProcessManager {
             };
             let start_seq = entry.logs.next_seq();
             entry.active = Some(RunningProcess {
+                #[cfg(target_os = "macos")]
+                retained: host.is_some(),
                 probe: health::Probe::new(service, &workflow),
                 run_id,
                 start_seq,
@@ -212,6 +231,16 @@ impl ProcessManager {
             ),
         );
 
+        #[cfg(target_os = "macos")]
+        if let Some(stream) = host {
+            tokio::spawn(retained::receive(
+                stream,
+                self.clone(),
+                service.id.clone(),
+                run_id,
+            ));
+        }
+
         // Spawn stdout reader
         if let Some(out) = stdout {
             let pm = Arc::clone(self);
@@ -238,7 +267,7 @@ impl ProcessManager {
             run_id,
             is_prebuild,
             prepared_at,
-            child,
+            child: exit::Source::Child(child),
             exit_tx,
             chain_after,
             retry,

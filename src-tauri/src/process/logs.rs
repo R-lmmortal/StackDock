@@ -196,7 +196,7 @@ impl RingLogBuffer {
 }
 
 // fill_buf 每次只借用一个固定大小的块，超长行剩余部分消费到下一次换行。
-async fn read_bounded<R: tokio::io::AsyncBufRead + Unpin>(
+pub(super) async fn read_bounded<R: tokio::io::AsyncBufRead + Unpin>(
     reader: &mut R,
     buf: &mut Vec<u8>,
 ) -> std::io::Result<Option<String>> {

@@ -146,6 +146,8 @@ pub(crate) fn quit_gracefully(app: &AppHandle, state: &Arc<AppState>) {
     let app = app.clone();
     let state = Arc::clone(state);
     tauri::async_runtime::spawn(async move {
+        #[cfg(target_os = "macos")]
+        state.processes.detach_scripts();
         let _ = state.processes.stop_all(&state.db).await;
         // `RunEvent::Exit` kills whatever is still left.
         app.exit(0);
@@ -192,6 +194,11 @@ pub fn run() {
                 AppState::open_default(data_dir).expect("failed to initialize StackDock state");
             i18n::set_locale_setting(&st.db.get_setting("locale", "auto"));
             app.manage(st.clone());
+            #[cfg(target_os = "macos")]
+            if let Err(e) = tauri::async_runtime::block_on(st.processes.restore_scripts(&st.db)) {
+                st.db
+                    .record_activity("error", "service", &format!("Restore: {e}"));
+            }
 
             let handle = app.handle().clone();
 
@@ -374,6 +381,8 @@ pub fn run() {
         }
         RunEvent::Exit => {
             if let Some(st) = app_handle.try_state::<Arc<AppState>>() {
+                #[cfg(target_os = "macos")]
+                st.processes.detach_scripts();
                 st.processes.stop_all_blocking();
             }
         }

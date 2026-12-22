@@ -21,7 +21,7 @@ import {
   type Appearance,
 } from '../utils/appearance';
 import { useI18n, type LocaleSetting, type MessageKey } from '../i18n';
-import { MOD_KEY } from '../utils/platform';
+import { IS_MAC, MOD_KEY } from '../utils/platform';
 
 const SHORTCUTS: Array<{ keys: string[]; labelKey: MessageKey }> = [
   { keys: [MOD_KEY, '1'], labelKey: 'settings.scDock' },
@@ -238,6 +238,8 @@ export function SettingsPage({
   const [closeToTray, setCloseToTray] = React.useState(settings?.close_to_tray ?? true);
   const [autoStart, setAutoStart] = React.useState(settings?.auto_start ?? false);
   const [startMinimized, setStartMinimized] = React.useState(settings?.start_minimized ?? true);
+  const [keepEdit, setKeepEdit] = React.useState<boolean>();
+  const keepScripts = keepEdit ?? settings?.keep_scripts ?? false;
   const [logBufferLines, setLogBufferLines] = React.useState(
     String(settings?.log_buffer_lines ?? 3000),
   );
@@ -252,6 +254,7 @@ export function SettingsPage({
 
   // Keyed on the saved values, so changing the theme or a font keeps unsaved edits below.
   const savedCloseToTray = settings?.close_to_tray;
+  const keepChanged = settings && keepScripts !== settings.keep_scripts;
   const savedAutoStart = settings?.auto_start;
   const savedStartMinimized = settings?.start_minimized;
   const savedLogBufferLines = settings?.log_buffer_lines;
@@ -296,6 +299,7 @@ export function SettingsPage({
     setCloseToTray(settings.close_to_tray);
     setAutoStart(settings.auto_start);
     setStartMinimized(settings.start_minimized);
+    setKeepEdit(undefined);
     setLogBufferLines(String(settings.log_buffer_lines));
     setJavaDefaultUtf8(settings.java_default_utf8);
   }
@@ -315,6 +319,7 @@ export function SettingsPage({
         close_to_tray: closeToTray,
         auto_start: autoStart,
         start_minimized: startMinimized,
+        ...(keepChanged ? { keep_scripts: keepScripts } : {}),
         log_buffer_lines: parsedLines,
         java_default_utf8: javaDefaultUtf8,
       });
@@ -433,6 +438,11 @@ export function SettingsPage({
                 label={t('settings.startMinimizedTitle')}
               />
             </div>
+            {IS_MAC && isTauriRuntime() && (
+              <SettingRow title={t('settings.keep')} hint={t('settings.keepHint')}>
+                <AppleSwitch checked={keepScripts} label={t('settings.keep')} onChange={setKeepEdit} />
+              </SettingRow>
+            )}
           </div>
         </section>
 
@@ -600,19 +610,19 @@ export function SettingsPage({
               StackDock v{settings?.app_version ?? appVersion}
             </span>
             <LicenseNotices />
-            {isDirty && (
+            {(isDirty || keepChanged) && (
               <span className="rounded-md bg-[var(--ds-warn-soft)] px-2 py-1 text-xs font-medium text-[var(--ds-warn-text)]">
                 {t('settings.unsavedBadge')}
               </span>
             )}
           </div>
           <div className="flex items-center gap-2">
-            {isDirty && (
+            {(isDirty || keepChanged) && (
               <Button size="sm" variant="ghost" onClick={handleReset} disabled={saving}>
                 {t('settings.discardChanges')}
               </Button>
             )}
-            <Button variant="accent" size="sm" onClick={handleSave} disabled={saving || !isDirty}>
+            <Button variant="accent" size="sm" onClick={handleSave} disabled={saving || !(isDirty || keepChanged)}>
               {saving ? t('common.saving') : t('settings.saveButton')}
             </Button>
           </div>

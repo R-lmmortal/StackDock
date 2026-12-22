@@ -1,4 +1,35 @@
 use super::*;
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn only_opted_in_groups_detach_on_quit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let pm = ProcessManager::new(200, tmp.path().to_owned());
+    let db = Arc::new(Database::open_in_memory().unwrap());
+    let secrets: Arc<dyn SecretStore> = Arc::new(InMemorySecretStore::new());
+    let a = test_service(&db, tmp.path(), "python", "exec /bin/sleep 20", "");
+    let b = test_service(&db, tmp.path(), "custom", "exec /bin/sleep 20", "");
+    let first = pm.start_service(&db, &secrets, &a.id).await.unwrap();
+    let second = pm.start_service(&db, &secrets, &b.id).await.unwrap();
+    // The macos_retained integration test exercises the real script host. Isolate the GUI's
+    // graceful exit path here without starting another copy of the test binary.
+    let cleanup = ProcessTreeHandle::from_host(first.pid.unwrap());
+    pm.entries
+        .lock()
+        .unwrap()
+        .get_mut(&a.id)
+        .unwrap()
+        .active
+        .as_mut()
+        .unwrap()
+        .retained = true;
+    pm.detach_scripts();
+    pm.stop_all(&db).await.unwrap();
+    pm.stop_all_blocking();
+    assert!(cleanup.is_tree_alive());
+    assert_eq!(unsafe { libc::kill(second.pid.unwrap() as i32, 0) }, -1);
+}
+
 #[cfg(windows)]
 #[tokio::test]
 async fn win32_stop_lets_service_run_its_cleanup() {
