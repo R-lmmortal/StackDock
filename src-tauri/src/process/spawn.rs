@@ -46,6 +46,8 @@ impl ProcessManager {
             &self.support_dir,
         )?;
 
+        let git_branch = crate::git::current_branch(&prepared.working_dir);
+
         // Left over from the previous run, it would start an outdated application.
         let launch_script = gradle_launch_script(&self.support_dir, &service.id);
         remove_gradle_launch_files(&launch_script)?;
@@ -129,6 +131,7 @@ impl ProcessManager {
                 detected_urls: Vec::new(),
                 detected_ports: Vec::new(),
                 resolved_jdk: prepared.resolved_jdk_label.clone(),
+                git_branch: git_branch.clone(),
                 is_prebuilding: is_prebuild,
                 memory_mb: None,
                 cpu_percent: None,
@@ -164,12 +167,15 @@ impl ProcessManager {
             .as_ref()
             .map(|j| format!(" | JDK: {j}"))
             .unwrap_or_default();
+        let git_banner = git_branch
+            .map(|b| format!(" | Git: {b}"))
+            .unwrap_or_default();
         self.append_log_line(
             &service.id,
             "system",
             crate::tf!(
-                "▶ {action_label}「{}」(PID: {}){jdk_banner}",
-                "▶ {action_label} \"{}\" (PID: {}){jdk_banner}",
+                "▶ {action_label}「{}」(PID: {}){jdk_banner}{git_banner}",
+                "▶ {action_label} \"{}\" (PID: {}){jdk_banner}{git_banner}",
                 service.name,
                 pid.map(|p| p.to_string()).unwrap_or_else(|| "-".into())
             ),

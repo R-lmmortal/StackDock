@@ -458,6 +458,9 @@ export const en: Record<MessageKey, string> = {
   'row.removeModule': 'Remove Module',
 
   // Dock Header, Menus & Actions
+  'branch.current': 'Current Git branch: {name}',
+  'branch.startedFrom': 'Started from Git branch: {name}',
+  'branch.switched': 'Started from Git branch {name}; the working directory is now on {current}',
   'header.start': 'Start',
   'header.stop': 'Stop',
   'header.restart': 'Restart',

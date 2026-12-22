@@ -916,6 +916,7 @@ fn windows_cmd_injected_percent_values_are_passed_through_environment() {
     }
 }
 
+mod branch;
 mod go;
 mod graceful;
 mod jobs;

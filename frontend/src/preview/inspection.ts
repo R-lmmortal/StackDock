@@ -40,6 +40,7 @@ export const inspection: PreviewHandlers = {
       detected_urls: [],
       detected_ports: [],
       resolved_jdk: null,
+      git_branch: null,
       is_prebuilding: false,
       memory_mb: null,
       cpu_percent: null,

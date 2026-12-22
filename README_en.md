@@ -107,6 +107,7 @@ This v0.2.0 session on Apple Silicon runs two Node.js services, one Python servi
 ### 4. High-Throughput Logs, Architecture Insights & Desktop Craft
 - **Virtualized Log Terminal**: Bounded per-service ring buffer (default 3,000 lines, configurable up to 20,000; 4 MiB text cap, 64 KiB single-line truncation), 50ms batched push, UTF-8 with GBK fallback to prevent garbled CJK output on Windows, full ANSI colors, `Ctrl+F` (`⌘F` on macOS) search & level filters, aggregated multi-service logs with TraceId search, clickable `localhost:PORT` links, and `.log` export.
 - **Architecture Overview & Staleness Detection**: Visualizes multi-module dependency graphs, detected middleware (MySQL / Redis / Nacos / Kafka / LLM, etc.), and a concise directory tree; flags running services when source files, build scripts, or JAR artifacts change across transitive dependencies.
+- **Git Branches**: Shows the branch of each project and service. A running service keeps the branch it was started from and flags a later switch in its working directory.
 - **Port Radar**: Scans local TCP listening sockets, highlights port conflicts blocking configured services, and lets you terminate conflicting processes safely.
 - **Desktop Polish**: Single-instance activation, launch at login & silent tray startup, optional background native notifications & on-demand GitHub stable update checks, `Ctrl+K` (`⌘K` on macOS) quick service search, unsaved config guard, bundled offline Geist / Geist Mono fonts with customizable font family & sizing, and built-in **English / 简体中文 / Follow System** instant switching across UI, system tray, and backend diagnostics.
 
@@ -228,6 +229,7 @@ StackDock/
 │       ├── main.rs                 # Entrypoint (doubles as Windows Ctrl+C helper)
 │       ├── lib.rs                  # Single-instance, autostart, on-demand window & cleanup
 │       ├── commands/               # Tauri IPC commands, one file per feature area
+│       ├── git.rs                  # Reads the Git branch of a working directory
 │       ├── i18n.rs                 # Backend & system tray i18n (zh-CN / en / auto)
 │       ├── process/                # Process trees, orchestration, logs, telemetry, staleness & tests
 │       ├── workflow.rs             # Launch sets, topological dependencies & env profiles

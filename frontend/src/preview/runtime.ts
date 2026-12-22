@@ -17,6 +17,7 @@ export const runtime: PreviewHandlers = {
       detected_urls: [`http://localhost:${port}`],
       detected_ports: [port],
       resolved_jdk: svc?.kind.startsWith('java_') ? 'JDK 21 (21.0.5)' : null,
+      git_branch: 'main',
       is_prebuilding: false,
       memory_mb: svc?.kind.startsWith('java_') ? 246.5 : 88.2,
       cpu_percent: svc?.kind.startsWith('java_') ? 3.4 : 1.2,
@@ -58,6 +59,7 @@ export const runtime: PreviewHandlers = {
       detected_urls: [],
       detected_ports: [],
       resolved_jdk: null,
+      git_branch: null,
       is_prebuilding: false,
       memory_mb: null,
       cpu_percent: null,
@@ -73,6 +75,12 @@ export const runtime: PreviewHandlers = {
   },
   get_runtime_snapshots() {
     return Array.from(previewState.snapshots.values());
+  },
+  list_git_branches() {
+    // The Node service has moved on, to show a branch switched after launch.
+    return Object.fromEntries(
+      previewState.services.map((s) => [s.id, s.kind === 'node' ? 'feature/checkout' : 'main']),
+    );
   },
   get_service_logs({ args }) {
     const sid = args?.serviceId as string;

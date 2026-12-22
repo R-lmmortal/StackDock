@@ -236,6 +236,9 @@ pub struct ServiceRuntimeSnapshot {
     pub detected_urls: Vec<String>,
     pub detected_ports: Vec<u16>,
     pub resolved_jdk: Option<String>,
+    /// Branch checked out when this run started; the directory may have moved on since.
+    #[serde(default)]
+    pub git_branch: Option<String>,
     pub is_prebuilding: bool,
     pub memory_mb: Option<f64>,
     pub cpu_percent: Option<f64>,
@@ -256,6 +259,7 @@ impl ServiceRuntimeSnapshot {
             detected_urls: Vec::new(),
             detected_ports: Vec::new(),
             resolved_jdk: None,
+            git_branch: None,
             is_prebuilding: false,
             memory_mb: None,
             cpu_percent: None,

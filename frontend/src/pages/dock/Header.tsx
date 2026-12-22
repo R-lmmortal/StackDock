@@ -13,6 +13,8 @@ import { Button, ServiceIconBadge, Tag } from '../../components/UiPrimitives';
 import { formatUptime, statusLabel } from './labels';
 import { JdkQuickMenu } from './JdkQuickMenu';
 import { BuildActionMenu } from './BuildActionMenu';
+import { BranchLabel } from './BranchLabel';
+import { serviceBranch } from '../../utils/branches';
 import { ServiceMore } from './ServiceMore';
 import { useI18n } from '../../i18n';
 
@@ -23,6 +25,7 @@ export function Header(props: DockState) {
     selectedService,
     selectedProject,
     selectedSnap,
+    branches,
     isSelectedRunning,
     inheritedJdk,
     handleStart,
@@ -34,6 +37,7 @@ export function Header(props: DockState) {
     nowMs,
   } = props;
   if (!selectedService) return null;
+  const branch = serviceBranch(selectedService.id, selectedSnap, branches);
   return (
     <>
       <header className="service-heading shrink-0 pt-4 pb-3">
@@ -88,6 +92,12 @@ export function Header(props: DockState) {
                   <span title={selectedProject.name} className="truncate">
                     {selectedProject.name}
                   </span>
+                )}
+                {branch && (
+                  <>
+                    <span className="shrink-0">·</span>
+                    <BranchLabel branch={branch} running={isSelectedRunning} />
+                  </>
                 )}
                 {/* While running, the uptime takes this slot so the project name stays readable. */}
                 {!isSelectedRunning &&

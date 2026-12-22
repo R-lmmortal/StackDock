@@ -1,5 +1,6 @@
 import { dockActions } from './actions';
 import { useLogNavigation } from './useLogNavigation';
+import { useGitBranches } from './useGitBranches';
 import { leaveConfig } from './ConfigGuard';
 import React from 'react';
 import {
@@ -137,6 +138,7 @@ export function useDockState({
     [selectedService, projects],
   );
 
+  const branches = useGitBranches(services);
   const selectedSnap: ServiceRuntimeSnapshot | undefined = selectedService
     ? snapshots[selectedService.id]
     : undefined;
@@ -233,6 +235,7 @@ export function useDockState({
   return {
     secrets,
     snapshots,
+    branches,
     telemetryByService,
     logBufferLimit,
     onOpenWorkflow,

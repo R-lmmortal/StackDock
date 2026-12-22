@@ -1,5 +1,7 @@
 import type { DockState } from './useDockState';
 import { ServiceRow } from './ServiceRow';
+import { BranchLabel } from './BranchLabel';
+import { sharedBranch } from '../../utils/branches';
 import {
   ChevronDown,
   ChevronRight,
@@ -19,6 +21,7 @@ export function ServiceTree(props: DockState) {
   const { t } = useI18n();
   const {
     snapshots,
+    branches,
     onOpenImport,
     onOpenBundleImport,
     onOpenNewProject,
@@ -88,6 +91,10 @@ export function ServiceTree(props: DockState) {
               const st = snapshots[s.id]?.status;
               return st === 'running' || st === 'starting';
             }).length;
+            const projectBranch = sharedBranch(
+              projServices.map((s) => s.id),
+              branches,
+            );
 
             return (
               <div key={project.id} className="select-none space-y-1">
@@ -124,6 +131,12 @@ export function ServiceTree(props: DockState) {
                     <span className="shrink-0 tabular-nums font-mono-code text-2xs text-[var(--ds-fg-3)]">
                       {runningCount}/{projServices.length}
                     </span>
+                    {projectBranch && (
+                      <BranchLabel
+                        branch={{ name: projectBranch, current: null }}
+                        className="flex-1"
+                      />
+                    )}
                   </button>
 
                   <div className="flex shrink-0 items-center gap-0.5">
@@ -193,7 +206,13 @@ export function ServiceTree(props: DockState) {
                       </button>
                     ) : (
                       projServices.map((svc) => (
-                        <ServiceRow key={svc.id} {...props} svc={svc} project={project} />
+                        <ServiceRow
+                          key={svc.id}
+                          {...props}
+                          svc={svc}
+                          project={project}
+                          projectBranch={projectBranch}
+                        />
                       ))
                     )}
                   </div>

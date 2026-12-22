@@ -16,6 +16,7 @@ function makeSnap(id, overrides = {}) {
     detected_urls: [],
     detected_ports: [],
     resolved_jdk: null,
+    git_branch: null,
     is_prebuilding: false,
     memory_mb: 120,
     cpu_percent: 2.5,

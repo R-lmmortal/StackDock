@@ -9,20 +9,24 @@ import {
   shortJdkBadge,
   resolveJdkForDisplay,
 } from './labels';
+import { BranchLabel } from './BranchLabel';
+import { serviceBranch } from '../../utils/branches';
 import { HealthLabel } from '../../components/HealthLabel';
 import { useI18n } from '../../i18n';
 
 export function ServiceRow({
   svc,
   project,
+  projectBranch,
   snapshots,
+  branches,
   onSelectService,
   jdks,
   selectedService,
   handleStart,
   handleStop,
   setCtxMenu,
-}: DockState & { svc: Service; project: Project }) {
+}: DockState & { svc: Service; project: Project; projectBranch: string | null }) {
   const { t } = useI18n();
   const snap = snapshots[svc.id];
   const status = snap?.status ?? 'stopped';
@@ -32,6 +36,9 @@ export function ServiceRow({
   const jdkInfo = isJava ? resolveJdkForDisplay(svc, project, jdks) : null;
   const activePort = snap?.detected_ports?.[0];
   const shownPort = activePort ?? svc.expected_port;
+  // Already shown on the project line unless this service differs from it.
+  const branch = serviceBranch(svc.id, snap, branches);
+  const ownBranch = branch && branch.name !== projectBranch ? branch : null;
   const memText = isRunning ? formatMemoryMb(snap?.memory_mb) : '';
 
   return (
@@ -119,6 +126,9 @@ export function ServiceRow({
             </span>
           )}
         </div>
+        {ownBranch && (
+          <BranchLabel branch={ownBranch} running={isRunning} className="mt-1 leading-tight" />
+        )}
       </div>
       <div
         className="service-quick"

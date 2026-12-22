@@ -148,6 +148,7 @@ export const api = {
   stopProject: (projectId: string) => call<ServiceRuntimeSnapshot[]>('stop_project', { projectId }),
   stopAllServices: () => call<void>('stop_all_services'),
   getRuntimeSnapshots: () => call<ServiceRuntimeSnapshot[]>('get_runtime_snapshots'),
+  listGitBranches: () => call<Record<string, string>>('list_git_branches'),
   getServiceLogs: (serviceId: string, limit?: number) =>
     call<LogEntry[]>('get_service_logs', { serviceId, limit }),
   watchLogs: (cursors: Record<string, number>) => call<void>('watch_logs', { cursors }),

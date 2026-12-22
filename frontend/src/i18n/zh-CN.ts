@@ -456,6 +456,9 @@ export const zhCN = {
   'row.removeModule': '移除此模块',
 
   // Dock Header, Menus & Actions
+  'branch.current': '当前 Git 分支：{name}',
+  'branch.startedFrom': '启动时的 Git 分支：{name}',
+  'branch.switched': '启动时的 Git 分支是 {name}，工作目录现在是 {current}',
   'header.start': '启动',
   'header.stop': '停止',
   'header.restart': '重启',

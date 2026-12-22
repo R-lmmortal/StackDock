@@ -6,6 +6,7 @@ pub mod console_ctrl;
 pub mod db;
 pub mod error;
 pub mod fonts;
+pub mod git;
 pub mod i18n;
 pub mod inspector;
 pub mod models;
@@ -337,6 +338,7 @@ pub fn run() {
             commands::stop_project,
             commands::stop_all_services,
             commands::get_runtime_snapshots,
+            commands::list_git_branches,
             commands::get_launch_progress,
             updates::check_update,
             commands::get_service_logs,

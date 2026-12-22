@@ -129,6 +129,28 @@ pub fn get_runtime_snapshots(
     Ok(state.processes.get_snapshots())
 }
 
+/// Branch currently checked out in each service's working directory, keyed by service id.
+/// Services outside a Git repository are left out.
+#[tauri::command]
+pub async fn list_git_branches(
+    state: State<'_, Arc<AppState>>,
+) -> AppResult<std::collections::BTreeMap<String, String>> {
+    let services = state.db.list_services(None)?;
+    tokio::task::spawn_blocking(move || {
+        services
+            .into_iter()
+            .filter_map(|s| Some((s.id, crate::git::current_branch(Path::new(&s.working_dir))?)))
+            .collect()
+    })
+    .await
+    .map_err(|e| {
+        AppError::Internal(crate::tf!(
+            "读取 Git 分支异常：{e}",
+            "Failed to read Git branches: {e}"
+        ))
+    })
+}
+
 #[tauri::command]
 pub fn get_service_logs(
     state: State<'_, Arc<AppState>>,

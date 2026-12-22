@@ -305,6 +305,7 @@ export interface ServiceRuntimeSnapshot {
   detected_urls: string[];
   detected_ports: number[];
   resolved_jdk: string | null;
+  git_branch: string | null;
   is_prebuilding: boolean;
   memory_mb: number | null;
   cpu_percent: number | null;

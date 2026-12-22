@@ -4,12 +4,14 @@
 
 - 新增 Go 服务类型。扫描 `go.mod` 和 `go.work` 时为每个 `package main` 生成启动项，识别常见框架与端口。迁移、代码生成等一次性命令会列出，但默认不勾选。
 - 自动探测本机 Go 工具链，支持编译检查、下载依赖和编译到 `bin/`。源码或依赖变更后提示重启。
+- 显示项目和服务所在的 Git 分支。运行中的服务显示启动时的分支，目录随后切换分支时会标出。启动日志也会记录分支。
 - 结构化日志（`level=info`、`"level":"info"`）按自身级别显示，不再因写入 `stderr` 而归为警告。
 
 ### English
 
 - Added Go services. Scanning `go.mod` and `go.work` offers a launch command for each `package main` and detects common frameworks and ports. One-off commands such as migrations and code generators are listed but not preselected.
 - Go toolchains are detected automatically. Build actions check compilation, download modules or compile to `bin/`. StackDock suggests a restart when sources or dependencies change.
+- Projects and services show their Git branch. A running service keeps the branch it was started from and flags a later switch in its directory. The launch log records the branch too.
 - Structured logs (`level=info`, `"level":"info"`) keep their own level instead of showing as warnings because they were written to `stderr`.
 
 ## 0.3.0 · 2026-12-20
