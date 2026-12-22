@@ -212,6 +212,46 @@ pub(super) fn has_module_build_output(mod_dir: &Path) -> bool {
     false
 }
 
+pub(super) fn is_go_binary(path: &Path, meta: &fs::Metadata) -> bool {
+    if !meta.is_file() {
+        return false;
+    }
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    if name.starts_with('.') {
+        return false;
+    }
+    #[cfg(windows)]
+    {
+        path.extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        path.extension().is_none() && (meta.permissions().mode() & 0o111 != 0)
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        path.extension().is_none()
+    }
+}
+
+pub(super) fn has_go_binary_in_dir(dir: &Path) -> bool {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let path = entry.path();
+        entry
+            .metadata()
+            .map(|meta| is_go_binary(&path, &meta))
+            .unwrap_or(false)
+    })
+}
+
 pub(super) fn find_latest_artifact(
     module_dir: &Path,
     service: &Service,
@@ -252,15 +292,11 @@ pub(super) fn find_latest_artifact(
             .flatten()
         {
             let path = entry.path();
-            let is_binary = match path.extension().and_then(|e| e.to_str()) {
-                Some(ext) => ext.eq_ignore_ascii_case("exe"),
-                None => cfg!(not(windows)),
-            };
             let Ok(meta) = entry.metadata() else {
                 continue;
             };
             if let Ok(mtime) = meta.modified() {
-                if is_binary && meta.is_file() && best.as_ref().is_none_or(|(b, _, _)| mtime > *b) {
+                if is_go_binary(&path, &meta) && best.as_ref().is_none_or(|(b, _, _)| mtime > *b) {
                     best = Some((mtime, path, meta.len()));
                 }
             }

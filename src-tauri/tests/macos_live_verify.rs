@@ -82,6 +82,26 @@ fn macos_live_hardware_full_stack_verification() {
             .all(|t| !(t.kind == "jdk" && t.home_path == "/usr")),
         "Apple /usr/bin/java stub must never be detected as a JDK"
     );
+    assert!(
+        detected
+            .iter()
+            .all(|t| !t.home_path.contains("/.sdkman/candidates/")
+                || !t.home_path.ends_with("/current")),
+        "SDKMAN active symlink 'current' must resolve to a concrete version directory"
+    );
+    for tc in detected
+        .iter()
+        .filter(|t| t.home_path.contains("/.local/share/uv/python/"))
+    {
+        assert!(
+            !fs::symlink_metadata(&tc.home_path)
+                .map(|m| m.file_type().is_symlink())
+                .unwrap_or(false),
+            "uv Python entry {} should resolve to its concrete version dir, not symlink {}",
+            tc.name,
+            tc.home_path
+        );
+    }
 
     println!("\n========== [2] CoreText Fonts & CoreFoundation Locale ==========");
     let sys_fonts = fonts::list_system_fonts();

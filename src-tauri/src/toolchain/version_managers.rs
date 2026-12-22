@@ -64,6 +64,15 @@ pub(super) fn managed_candidates(kind: &str, env: &ManagerEnv) -> Vec<PathBuf> {
             }
         }
         "node" => out.extend(node_versions(env)),
+        "python" => {
+            for root in env.roots(
+                "UV_PYTHON_INSTALL_DIR",
+                &[".local/share/uv/python"],
+                &["uv/python"],
+            ) {
+                out.extend(versions(&root));
+            }
+        }
         _ => {}
     }
     out

@@ -179,7 +179,7 @@ export function Tag({
             : 'bg-[var(--ds-surface)] text-[var(--ds-fg-2)]';
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-sm px-2 py-[2px] text-2xs font-medium leading-4 ${styles}`}
+      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-sm px-2 py-[2px] text-2xs font-medium leading-4 ${styles}`}
     >
       {children}
     </span>
@@ -494,20 +494,20 @@ export function SlideDrawer({
           entered ? 'translate-x-0' : 'translate-x-[104%]'
         }`}
       >
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--ds-hairline)] px-6 py-4">
+        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--ds-hairline)] px-6 py-4">
           <div className="min-w-0">
             <h2 className="truncate text-base font-semibold text-[var(--ds-fg)]">
               {title}
             </h2>
             {subtitle && (
-              <p className="mt-0.5 truncate text-xs text-[var(--ds-fg-3)]">{subtitle}</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-[var(--ds-fg-3)]">{subtitle}</p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label={t('common.closeDrawer')}
-            className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--ds-surface)] text-[var(--ds-fg-2)] [@media(hover:hover)]:hover:bg-[var(--ds-hover)] [@media(hover:hover)]:hover:text-[var(--ds-fg)] active:scale-95 transition-[transform,background-color,color] duration-150 cursor-pointer"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--ds-surface)] text-[var(--ds-fg-2)] [@media(hover:hover)]:hover:bg-[var(--ds-hover)] [@media(hover:hover)]:hover:text-[var(--ds-fg)] active:scale-95 transition-[transform,background-color,color] duration-150 cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>

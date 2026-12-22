@@ -317,3 +317,48 @@ fn active_version_links_resolve_to_the_installed_version() {
     );
     assert_eq!(homes, [jdk17, stable, jdk21]);
 }
+
+#[test]
+fn lists_uv_python_real_dirs_before_minor_symlinks_and_custom_dir() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = make_dir(tmp.path(), "user");
+    let custom = make_dir(tmp.path(), "custom-uv");
+    let real_312 = make_dir(
+        &home,
+        ".local/share/uv/python/cpython-3.12.15-macos-aarch64-none",
+    );
+    let alias_312 = real_312.with_file_name("cpython-3.12-macos-aarch64-none");
+    link_dir(&real_312, &alias_312);
+    let custom_313 = make_dir(&custom, "cpython-3.13.13-macos-aarch64-none");
+
+    let list = managed("python", &home, &[("UV_PYTHON_INSTALL_DIR", &custom)]);
+    let homes = distinct_homes("python", vec![alias_312], list);
+    assert_eq!(homes, [real_312, custom_313]);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn homebrew_opt_go_link_stays_stable_over_cellar_bin_in_path() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let cellar_libexec = make_dir(root, "Cellar/go/1.24.1/libexec");
+    fs::create_dir_all(cellar_libexec.join("bin")).unwrap();
+    fs::write(cellar_libexec.join("bin/go"), b"").unwrap();
+    fs::write(cellar_libexec.join("VERSION"), "go1.24.1\n").unwrap();
+
+    let cellar_bin = make_dir(root, "Cellar/go/1.24.1/bin");
+    std::os::unix::fs::symlink("../libexec/bin/go", cellar_bin.join("go")).unwrap();
+    let hb_bin = make_dir(root, "bin");
+    std::os::unix::fs::symlink("../Cellar/go/1.24.1/bin/go", hb_bin.join("go")).unwrap();
+    let opt = make_dir(root, "opt");
+    link_dir(&root.join("Cellar/go/1.24.1"), &opt.join("go"));
+
+    // Mirrors `go_candidates`: `/opt/homebrew/opt/go/libexec` precedes `find_in_path(&["go"])`.
+    let opt_libexec = opt.join("go/libexec");
+    let homes = distinct_homes(
+        "go",
+        vec![opt_libexec.clone(), hb_bin.join("go")],
+        Vec::new(),
+    );
+    assert_eq!(homes, [opt_libexec]);
+}

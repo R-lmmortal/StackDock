@@ -4,6 +4,8 @@ import type { PreviewHandlers } from './state';
 import { nodeArchitecture } from './node';
 import { billingArchitecture } from './billing';
 import { gatewayArchitecture } from './gateway';
+import { goArchitecture } from './go';
+import { IS_MAC } from '../utils/platform';
 export const inspection: PreviewHandlers = {
   inspect_service_architecture({ args, now }) {
     const sid = args?.serviceId as string;
@@ -25,6 +27,7 @@ export const inspection: PreviewHandlers = {
 
     const fixture = { sid, svc, now, buildTool };
     if (isNode) return nodeArchitecture(fixture);
+    if (svc?.kind === 'go') return goArchitecture(fixture);
     if (isBilling) return billingArchitecture(fixture);
     return gatewayArchitecture(fixture);
   },
@@ -69,12 +72,20 @@ export const inspection: PreviewHandlers = {
     const logs = previewState.serviceLogs.get(sid) ?? [];
     const procName =
       svc?.kind === 'node'
-        ? 'node.exe'
+        ? IS_MAC
+          ? 'node'
+          : 'node.exe'
         : svc?.kind === 'python'
-          ? 'python.exe'
+          ? IS_MAC
+            ? 'python3'
+            : 'python.exe'
           : svc?.kind === 'go'
-            ? `${svc.name}.exe`
-            : 'java.exe';
+            ? IS_MAC
+              ? svc.name
+              : `${svc.name}.exe`
+            : IS_MAC
+              ? 'java'
+              : 'java.exe';
     const activePort = svc?.expected_port ?? snap.detected_ports[0];
     const livePorts: PortEntry[] =
       running && activePort
@@ -87,12 +98,20 @@ export const inspection: PreviewHandlers = {
               process_name: procName,
               executable_path:
                 svc?.kind === 'node'
-                  ? 'C:\\Program Files\\nodejs\\node.exe'
+                  ? IS_MAC
+                    ? '/Users/dev/.nvm/versions/node/v22.11.0/bin/node'
+                    : 'C:\\Program Files\\nodejs\\node.exe'
                   : svc?.kind === 'python'
-                    ? 'C:\\Users\\dev\\AppData\\Local\\Programs\\Python\\Python312\\python.exe'
+                    ? IS_MAC
+                      ? '/Library/Frameworks/Python.framework/Versions/3.12/bin/python3'
+                      : 'C:\\Users\\dev\\AppData\\Local\\Programs\\Python\\Python312\\python.exe'
                     : svc?.kind === 'go'
-                      ? `C:\\Users\\dev\\AppData\\Local\\Temp\\go-build\\${svc.name}.exe`
-                      : 'C:\\Users\\dev\\.jdks\\temurin-21.0.5\\bin\\java.exe',
+                      ? IS_MAC
+                        ? `/var/folders/go-build/exe/${svc.name}`
+                        : `C:\\Users\\dev\\AppData\\Local\\Temp\\go-build\\${svc.name}.exe`
+                      : IS_MAC
+                        ? '/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home/bin/java'
+                        : 'C:\\Users\\dev\\.jdks\\temurin-21.0.5\\bin\\java.exe',
               managed_service_id: sid,
               managed_service_name: svc?.name ?? sid,
               expected_by_services: svc ? [svc.name] : [],
@@ -113,7 +132,12 @@ export const inspection: PreviewHandlers = {
               memory_mb: Math.max(10, baseMem - 6.2),
               is_root: false,
             },
-            { pid: (snap.pid ?? 12480) - 4, name: 'cmd.exe', memory_mb: 6.2, is_root: true },
+            {
+              pid: (snap.pid ?? 12480) - 4,
+              name: IS_MAC ? 'zsh' : 'cmd.exe',
+              memory_mb: 6.2,
+              is_root: true,
+            },
           ]
         : [],
       ports: livePorts,

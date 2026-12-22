@@ -391,3 +391,79 @@ fn inspects_go_module_name_middleware_and_sources() {
     let arch = inspect_service_architecture(&svc, None, &[], None).unwrap();
     assert_eq!(arch.detected_app_name, None);
 }
+
+#[test]
+fn go_artifact_ignores_dotfiles_and_non_executables_and_checks_working_dir_bin() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("svc-repo");
+    let pkg_wd = root.join("cmd/worker");
+    let bin_dir = pkg_wd.join("bin");
+    fs::create_dir_all(&bin_dir).unwrap();
+    fs::write(root.join("go.mod"), "module acme.dev/worker\n").unwrap();
+    fs::write(pkg_wd.join("main.go"), "package main\nfunc main() {}\n").unwrap();
+
+    // Only non-binary files in bin/ must neither mark build output nor appear as artifacts.
+    fs::write(bin_dir.join(".DS_Store"), b"finder").unwrap();
+    fs::write(bin_dir.join(".gitkeep"), b"").unwrap();
+    fs::write(bin_dir.join("README"), b"docs").unwrap();
+
+    let svc = Service {
+        id: "svc-go-bin".into(),
+        project_id: "p".into(),
+        name: "worker".into(),
+        kind: "go".into(),
+        root_dir: root.to_string_lossy().to_string(),
+        working_dir: pkg_wd.to_string_lossy().to_string(),
+        module_name: "cmd/worker".into(),
+        command: "go run .".into(),
+        pre_command: String::new(),
+        jdk_id: None,
+        jvm_args: String::new(),
+        spring_profile: String::new(),
+        env_json: "{}".into(),
+        expected_port: None,
+        auto_start_order: 0,
+        auto_build_before_start: false,
+        sort_order: 0,
+        created_at: String::new(),
+        updated_at: String::new(),
+    };
+
+    let arch_empty = inspect_service_architecture(&svc, None, &[], None).unwrap();
+    assert!(!arch_empty.modules[0].has_build_output);
+    assert!(arch_empty.latest_artifact.is_none());
+
+    // Add a real Go binary in working_dir/bin/, then make .DS_Store newer than it.
+    let bin_name = if cfg!(windows) {
+        "worker.exe"
+    } else {
+        "worker"
+    };
+    let bin_path = bin_dir.join(bin_name);
+    fs::write(&bin_path, b"#!/bin/sh\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = fs::metadata(&bin_path).unwrap().permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&bin_path, perms).unwrap();
+    }
+    let later = SystemTime::now() + Duration::from_secs(30);
+    fs::File::options()
+        .write(true)
+        .open(bin_dir.join(".DS_Store"))
+        .unwrap()
+        .set_modified(later)
+        .unwrap();
+
+    let arch = inspect_service_architecture(&svc, None, &[], None).unwrap();
+    assert!(
+        arch.modules[0].has_build_output,
+        "working_dir/bin binary should mark has_build_output even when module_dir != working_dir"
+    );
+    assert_eq!(
+        arch.latest_artifact.as_ref().map(|a| a.name.as_str()),
+        Some(bin_name),
+        "dotfiles and non-executable files must never shadow a built Go binary"
+    );
+}

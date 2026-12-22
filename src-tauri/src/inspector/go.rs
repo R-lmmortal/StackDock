@@ -51,7 +51,8 @@ pub(super) fn collect_go(ctx: &InspectCtx<'_>, out: &mut Collected) -> String {
         is_runnable: true,
         main_class: Some(service.command.clone()),
         source_files,
-        has_build_output: module_dir.join("bin").is_dir(),
+        has_build_output: has_go_binary_in_dir(&svc_wd.join("bin"))
+            || (svc_wd != &module_dir && has_go_binary_in_dir(&module_dir.join("bin"))),
         modified_after_start,
         last_modified_at: latest_mtime.map(system_time_to_iso),
         depends_on: Vec::new(),

@@ -32,6 +32,8 @@ import {
   Tag,
 } from '../components/UiPrimitives';
 import { useI18n } from '../i18n';
+import { IS_MAC } from '../utils/platform';
+import { toolchainPlaceholders } from '../utils/toolchainPlaceholders';
 
 function kindLabel(kind: ToolchainKind): string {
   switch (kind) {
@@ -98,6 +100,9 @@ export function ToolchainsPage({
       return changed ? next : prev;
     });
   }, [secrets]);
+
+  const placeholders = React.useMemo(() => toolchainPlaceholders(tcKind, IS_MAC), [tcKind]);
+  const jdkCacheDir = IS_MAC ? '~/.jdks' : '%USERPROFILE%\\.jdks';
 
   const filteredToolchains = React.useMemo(
     () => (kindFilter === 'all' ? toolchains : toolchains.filter((t) => t.kind === kindFilter)),
@@ -275,7 +280,7 @@ export function ToolchainsPage({
                   : t('toolchains.emptyKind', { kind: kindLabel(kindFilter) })}
               </p>
               <p className="mt-1 max-w-[540px] text-sm leading-relaxed text-[var(--ds-fg-3)]">
-                {t('toolchains.emptyDesc')}
+                {t('toolchains.emptyDesc', { jdkCacheDir })}
               </p>
               <div className="mt-4 flex gap-2">
                 <Button size="sm" variant="accent" disabled={detecting} onClick={handleDetect}>
@@ -293,14 +298,14 @@ export function ToolchainsPage({
               className="shadow-[var(--ds-card-shadow)] overflow-hidden rounded-xl bg-[var(--ds-surface)]/45 ring-1 ring-inset ring-[var(--ds-hairline)]"
             >
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+                <table className="w-full min-w-[480px] border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-b border-[var(--ds-hairline)] text-2xs font-medium text-[var(--ds-fg-3)]">
-                      <th className="py-2.5 pl-5 pr-3 font-medium">{t('toolchains.colKind')}</th>
-                      <th className="px-3 py-2.5 font-medium">{t('toolchains.colName')}</th>
-                      <th className="px-3 py-2.5 font-medium">{t('toolchains.colVersion')}</th>
-                      <th className="px-3 py-2.5 font-medium">{t('toolchains.colHome')}</th>
-                      <th className="py-2.5 pl-3 pr-5 text-right font-medium">{t('toolchains.colActions')}</th>
+                      <th className="w-px whitespace-nowrap py-2.5 pl-4 pr-2.5 font-medium">{t('toolchains.colKind')}</th>
+                      <th className="w-px whitespace-nowrap px-2.5 py-2.5 font-medium">{t('toolchains.colName')}</th>
+                      <th className="w-px whitespace-nowrap px-2.5 py-2.5 font-medium">{t('toolchains.colVersion')}</th>
+                      <th className="w-full px-2.5 py-2.5 font-medium">{t('toolchains.colHome')}</th>
+                      <th className="w-px whitespace-nowrap py-2.5 pl-2.5 pr-4 text-right font-medium">{t('toolchains.colActions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--ds-hairline)]">
@@ -309,24 +314,24 @@ export function ToolchainsPage({
                         key={tc.id}
                         className="[@media(hover:hover)]:hover:bg-[var(--ds-hover)] transition-colors duration-100"
                       >
-                        <td className="py-3 pl-5 pr-3">
+                        <td className="w-px whitespace-nowrap py-3 pl-4 pr-2.5">
                           <Tag tone={tc.kind === 'jdk' ? 'warn' : tc.kind === 'node' ? 'ok' : 'accent'}>
                             {kindLabel(tc.kind)}
                           </Tag>
                         </td>
-                        <td className="px-3 py-3">
+                        <td className="w-px whitespace-nowrap px-2.5 py-3">
                           <div className="flex items-center gap-2">
                             <span className="font-medium text-[var(--ds-fg)]">{tc.name}</span>
                             {tc.is_default && <Tag tone="ok">{t('toolchains.globalDefaultBadge')}</Tag>}
                           </div>
                         </td>
-                        <td className="px-3 py-3 tabular-nums font-mono-code text-xs text-[var(--ds-fg-2)]">
+                        <td className="w-px whitespace-nowrap px-2.5 py-3 tabular-nums font-mono-code text-xs text-[var(--ds-fg-2)]">
                           {tc.version || '-'}
                         </td>
-                        <td className="max-w-[340px] truncate px-3 py-3 font-mono-code text-xs text-[var(--ds-fg-3)] selectable">
+                        <td className="w-full max-w-0 truncate px-2.5 py-3 font-mono-code text-xs text-[var(--ds-fg-3)] selectable">
                           <span title={tc.home_path}>{tc.home_path}</span>
                         </td>
-                        <td className="py-2.5 pl-3 pr-5">
+                        <td className="w-px whitespace-nowrap py-2.5 pl-2.5 pr-4">
                           <div className="flex items-center justify-end gap-1">
                             {!tc.is_default && (
                               <Button
@@ -516,7 +521,7 @@ export function ToolchainsPage({
                 autoFocus
                 value={tcHomePath}
                 onChange={(e) => setTcHomePath(e.target.value)}
-                placeholder={t('toolchains.homePlaceholder')}
+                placeholder={t('toolchains.homePlaceholder', { example: placeholders.home })}
                 className={`${inputClass} font-mono-code`}
               />
               {isTauriRuntime() && (
@@ -532,7 +537,7 @@ export function ToolchainsPage({
               <input
                 value={tcName}
                 onChange={(e) => setTcName(e.target.value)}
-                placeholder="JDK 21 (Temurin)"
+                placeholder={placeholders.name}
                 className={inputClass}
               />
             </FieldLabel>
@@ -540,7 +545,7 @@ export function ToolchainsPage({
               <input
                 value={tcVersion}
                 onChange={(e) => setTcVersion(e.target.value)}
-                placeholder="21.0.5"
+                placeholder={placeholders.version}
                 className={`${inputClass} font-mono-code`}
               />
             </FieldLabel>

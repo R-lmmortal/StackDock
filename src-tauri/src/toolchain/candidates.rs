@@ -108,7 +108,6 @@ pub(super) fn jdk_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
     }
     #[cfg(not(windows))]
     {
-        jdk_candidates.extend(find_in_path(&["java"]));
         if let Some(ref home) = user_home {
             push_subdirs(&home.join(".jdks"), &mut jdk_candidates);
             #[cfg(target_os = "macos")]
@@ -147,6 +146,7 @@ pub(super) fn jdk_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
             );
             push_subdirs(Path::new("/usr/lib/jvm"), &mut jdk_candidates);
         }
+        jdk_candidates.extend(find_in_path(&["java"]));
     }
     jdk_candidates
 }
@@ -292,7 +292,6 @@ pub(super) fn node_candidates() -> Vec<PathBuf> {
     }
     #[cfg(not(windows))]
     {
-        node_candidates.extend(find_in_path(&["node"]));
         #[cfg(target_os = "macos")]
         {
             for opt_root in ["/opt/homebrew/opt", "/usr/local/opt"] {
@@ -305,8 +304,10 @@ pub(super) fn node_candidates() -> Vec<PathBuf> {
                     push_subdirs(&f, &mut node_candidates);
                 }
             }
-            node_candidates.push(PathBuf::from("/usr/local"));
         }
+        node_candidates.extend(find_in_path(&["node"]));
+        #[cfg(target_os = "macos")]
+        node_candidates.push(PathBuf::from("/usr/local"));
     }
     node_candidates
 }
@@ -321,13 +322,6 @@ pub(super) fn python_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
             let local_p = Path::new(&local_app);
             push_subdirs(
                 &local_p.join("Programs").join("Python"),
-                &mut python_candidates,
-            );
-            push_subdirs(&local_p.join("uv").join("python"), &mut python_candidates);
-        }
-        if let Ok(appdata) = env::var("APPDATA") {
-            push_subdirs(
-                &Path::new(&appdata).join("uv").join("python"),
                 &mut python_candidates,
             );
         }
@@ -364,7 +358,6 @@ pub(super) fn python_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
         python_candidates.extend(find_in_path(&["python3", "python"]));
         if let Some(ref home) = user_home {
             push_subdirs(&home.join(".pyenv/versions"), &mut python_candidates);
-            push_subdirs(&home.join(".local/share/uv/python"), &mut python_candidates);
             for conda_dir in ["miniconda3", "anaconda3", "miniforge3", "mambaforge"] {
                 let c = home.join(conda_dir);
                 python_candidates.push(c.clone());
@@ -432,12 +425,6 @@ pub(super) fn go_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
     }
     #[cfg(not(windows))]
     {
-        go_candidates.extend(find_in_path(&["go"]));
-        go_candidates.push(PathBuf::from("/usr/local/go"));
-        if let Some(ref home) = user_home {
-            push_subdirs(&home.join(".goenv/versions"), &mut go_candidates);
-            push_subdirs(&home.join(".gvm/gos"), &mut go_candidates);
-        }
         #[cfg(target_os = "macos")]
         {
             for opt_root in ["/opt/homebrew/opt", "/usr/local/opt"] {
@@ -449,6 +436,26 @@ pub(super) fn go_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
                     &mut go_candidates,
                 );
             }
+            for cellar_root in ["/opt/homebrew/Cellar", "/usr/local/Cellar"] {
+                let mut formulas = Vec::new();
+                push_matching_subdirs(Path::new(cellar_root), "go", None, &mut formulas);
+                for f in formulas {
+                    let name = f.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                    if name == "go" || name.starts_with("go@") {
+                        let mut vers = Vec::new();
+                        push_subdirs(&f, &mut vers);
+                        for v in vers {
+                            go_candidates.push(v.join("libexec"));
+                        }
+                    }
+                }
+            }
+        }
+        go_candidates.extend(find_in_path(&["go"]));
+        go_candidates.push(PathBuf::from("/usr/local/go"));
+        if let Some(ref home) = user_home {
+            push_subdirs(&home.join(".goenv/versions"), &mut go_candidates);
+            push_subdirs(&home.join(".gvm/gos"), &mut go_candidates);
         }
     }
     go_candidates

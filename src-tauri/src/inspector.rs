@@ -58,7 +58,8 @@ use go::collect_go;
 use gradle::collect_gradle;
 use maven::collect_maven;
 use modules::{
-    classify_module_role, find_latest_artifact, has_module_build_output, scan_module_source_stats,
+    classify_module_role, find_latest_artifact, has_go_binary_in_dir, has_module_build_output,
+    scan_module_source_stats,
 };
 use node::collect_node;
 use pattern::infer_architecture_pattern;
