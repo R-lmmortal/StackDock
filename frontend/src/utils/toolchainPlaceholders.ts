@@ -18,13 +18,13 @@ export function toolchainPlaceholders(kind: ToolchainKind, mac: boolean): Toolch
       };
     case 'maven':
       return {
-        home: mac ? '/opt/homebrew/opt/maven/libexec' : 'C:\\Maven\\apache-maven-3.9.9',
+        home: mac ? '/Users/dev/.sdkman/candidates/maven/3.9.9' : 'C:\\Maven\\apache-maven-3.9.9',
         name: 'Maven 3.9.9',
         version: '3.9.9',
       };
     case 'gradle':
       return {
-        home: mac ? '/opt/homebrew/opt/gradle/libexec' : 'C:\\Gradle\\gradle-8.12',
+        home: mac ? '/Users/dev/.sdkman/candidates/gradle/8.12' : 'C:\\Gradle\\gradle-8.12',
         name: 'Gradle 8.12',
         version: '8.12',
       };
@@ -44,7 +44,7 @@ export function toolchainPlaceholders(kind: ToolchainKind, mac: boolean): Toolch
       };
     case 'go':
       return {
-        home: mac ? '/opt/homebrew/opt/go/libexec' : 'C:\\Program Files\\Go',
+        home: mac ? '/usr/local/go' : 'C:\\Program Files\\Go',
         name: 'Go 1.24.1',
         version: '1.24.1',
       };

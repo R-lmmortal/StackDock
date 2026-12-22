@@ -384,6 +384,8 @@ pub(super) fn python_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
             for sys_conda in [
                 "/opt/homebrew/Caskroom/miniforge/base",
                 "/opt/homebrew/Caskroom/miniconda/base",
+                "/usr/local/Caskroom/miniforge/base",
+                "/usr/local/Caskroom/miniconda/base",
                 "/opt/miniconda3",
                 "/opt/anaconda3",
             ] {

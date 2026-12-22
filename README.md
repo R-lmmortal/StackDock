@@ -116,7 +116,7 @@ StackDock 不替代代码编辑器，也不替代 Docker 运行数据库与中�
 
 ## 下载与安装
 
-> 当前源码为 v0.4.0 候选版。下方下载链接仍指向 v0.3.0 正式版，其中不含 Go 服务、Git 分支显示和 vfox 等版本管理器的完整探测。详见[版本记录](CHANGELOG.md)。
+> 当前源码为 v0.4.0 候选版。下方下载链接仍指向 v0.3.0 正式版，其中不含 Go 服务、Git 分支显示、vfox 等版本管理器的完整探测和 Intel Mac 安装包。详见[版本记录](CHANGELOG.md)。
 
 从 [GitHub Releases](https://github.com/Venustar-ZL/StackDock/releases) 下载程序和同版校验清单。下表对应 v0.3.0，可直接下载 [SHA256SUMS.txt](https://github.com/Venustar-ZL/StackDock/releases/download/v0.3.0/SHA256SUMS.txt)。
 

@@ -116,7 +116,7 @@ This v0.2.0 session on Apple Silicon runs two Node.js services, one Python servi
 
 ## Download & Install
 
-> The source tree contains the v0.4.0 release candidate. Downloads below still point to the v0.3.0 stable release, which does not include Go services, Git branch display or full detection for version managers such as vfox. See the [changelog](CHANGELOG.md).
+> The source tree contains the v0.4.0 release candidate. Downloads below still point to the v0.3.0 stable release, which does not include Go services, Git branch display, full detection for version managers such as vfox or an Intel Mac build. See the [changelog](CHANGELOG.md).
 
 Download the app and checksums from the same [GitHub release](https://github.com/Venustar-ZL/StackDock/releases). For the v0.3.0 files below, use [SHA256SUMS.txt](https://github.com/Venustar-ZL/StackDock/releases/download/v0.3.0/SHA256SUMS.txt).
 
