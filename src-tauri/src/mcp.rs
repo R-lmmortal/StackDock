@@ -50,27 +50,25 @@ impl Server {
 
     pub fn configure(&self, state: &Arc<AppState>, enabled: bool) -> AppResult<()> {
         let mut task = self.task.lock().unwrap_or_else(|p| p.into_inner());
-        if enabled == task.is_some() {
+        if !enabled {
+            // Stop serving before anything that can fail, so that "off" always takes effect.
+            let server = task.take();
+            if let Some(server) = &server {
+                server.abort();
+            }
+            state.db.set_setting("mcp_control", "false")?;
+            state.db.set_setting("mcp_enabled", "false")?;
+            if server.is_some() {
+                // A socket file left behind is harmless: enabling again replaces it.
+                let _ = std::fs::remove_file(state.data_dir.join("ipc").join("mcp.sock"));
+            }
+            return Ok(());
+        }
+        if task.is_some() {
             return Ok(());
         }
         let fail = |e: io::Error| AppError::Internal(format!("MCP: {e}"));
         let path = private_dir(&state.data_dir).map_err(fail)?.join("mcp.sock");
-        if !enabled {
-            state.db.set_setting("mcp_control", "false")?;
-            state.db.set_setting("mcp_enabled", "false")?;
-            if let Some(server) = task.take() {
-                server.abort();
-            }
-            return std::fs::remove_file(path)
-                .or_else(|e| {
-                    if e.kind() == io::ErrorKind::NotFound {
-                        Ok(())
-                    } else {
-                        Err(e)
-                    }
-                })
-                .map_err(fail);
-        }
         if path.exists() {
             match UnixStream::connect(&path) {
                 Ok(_) => return Err(AppError::Internal("MCP is already running".into())),
@@ -88,7 +86,6 @@ impl Server {
         *task = Some(tauri::async_runtime::spawn(async move {
             let listener =
                 tokio::net::UnixListener::from_std(listener).expect("non-blocking MCP listener");
-            let writes = Arc::new(tokio::sync::Mutex::new(()));
             let slots = Arc::new(tokio::sync::Semaphore::new(8));
             loop {
                 let Ok(permit) = slots.clone().acquire_owned().await else {
@@ -103,10 +100,9 @@ impl Server {
                     }
                 };
                 let Some(state) = weak.upgrade() else { break };
-                let writes = writes.clone();
                 tokio::spawn(async move {
                     let _permit = permit;
-                    if let Err(err) = serve(stream, state, writes).await {
+                    if let Err(err) = serve(stream, state).await {
                         tracing::debug!("MCP client disconnected: {err}");
                     }
                 });
@@ -116,11 +112,7 @@ impl Server {
     }
 }
 
-async fn serve(
-    stream: tokio::net::UnixStream,
-    state: Arc<AppState>,
-    writes: Arc<tokio::sync::Mutex<()>>,
-) -> io::Result<()> {
+async fn serve(stream: tokio::net::UnixStream, state: Arc<AppState>) -> io::Result<()> {
     let mut data = Vec::new();
     let (reader, mut out) = stream.into_split();
     let mut input = BufReader::new(reader.take(MAX_REQUEST as u64 + 1));
@@ -129,15 +121,10 @@ async fn serve(
         return Ok(());
     }
     let params: Value = serde_json::from_slice(&data)?;
-    let result = {
-        // Serialise mutations, including the duplicate check and the subsequent insert.
-        let _guard = writes.lock().await;
-        if !state.mcp.enabled() || crate::is_quitting() {
-            return Ok(());
-        }
-        tools::call(&state, &params).await
-    };
-    let reply = match result {
+    if !state.mcp.enabled() || crate::is_quitting() {
+        return Ok(());
+    }
+    let reply = match tools::call(&state, &params).await {
         Ok(data) => json!({"content":[{"type":"text","text":data.to_string()}]}),
         Err(err) => tool_error(&err.to_string()),
     };
@@ -203,9 +190,17 @@ fn request(msg: Value) -> Option<Value> {
     Some(json!({"jsonrpc":"2.0","id":id,"result":result}))
 }
 
+fn send(output: &Mutex<io::Stdout>, reply: &Value) -> io::Result<()> {
+    let mut output = output.lock().unwrap_or_else(|p| p.into_inner());
+    serde_json::to_writer(&mut *output, reply)?;
+    output.write_all(b"\n")?;
+    output.flush()
+}
+
 pub fn stdio() -> io::Result<()> {
     let mut input = io::stdin().lock();
-    let mut output = io::stdout().lock();
+    let output = Arc::new(Mutex::new(io::stdout()));
+    let mut calls: Vec<std::thread::JoinHandle<()>> = Vec::new();
     loop {
         let mut data = Vec::new();
         if input
@@ -222,15 +217,28 @@ pub fn stdio() -> io::Result<()> {
                 "MCP request exceeds 1 MiB",
             ));
         }
-        let response = match serde_json::from_slice(&data) {
-            Ok(msg) => request(msg),
-            Err(_) => Some(error(Value::Null, -32700, "Parse error")),
+        let msg: Value = match serde_json::from_slice(&data) {
+            Ok(msg) => msg,
+            Err(_) => {
+                send(&output, &error(Value::Null, -32700, "Parse error"))?;
+                continue;
+            }
         };
-        if let Some(reply) = response {
-            serde_json::to_writer(&mut output, &reply)?;
-            output.write_all(b"\n")?;
-            output.flush()?;
+        if msg["method"] == "tools/call" {
+            // Starting a service can take a while; its status and logs stay readable meanwhile.
+            let output = Arc::clone(&output);
+            calls.retain(|call| !call.is_finished());
+            calls.push(std::thread::spawn(move || {
+                if let Some(reply) = request(msg) {
+                    let _ = send(&output, &reply);
+                }
+            }));
+        } else if let Some(reply) = request(msg) {
+            send(&output, &reply)?;
         }
+    }
+    for call in calls {
+        let _ = call.join();
     }
     Ok(())
 }

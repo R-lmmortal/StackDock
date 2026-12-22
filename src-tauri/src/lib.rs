@@ -11,6 +11,10 @@ pub mod i18n;
 pub mod inspector;
 #[cfg(target_os = "macos")]
 pub mod mcp;
+// The tools do not depend on the platform, so their tests run everywhere.
+#[cfg(all(test, not(target_os = "macos")))]
+#[path = "mcp/tools.rs"]
+mod mcp_tools;
 pub mod models;
 mod notifications;
 pub mod ports;
