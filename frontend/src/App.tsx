@@ -74,6 +74,16 @@ const Aggregate = React.lazy(() =>
   import('./components/Aggregate').then((m) => ({ default: m.Aggregate })),
 );
 
+const LOG_WRAP_KEY = 'ds-log-word-wrap';
+
+function readLogWordWrap(): boolean {
+  try {
+    return window.localStorage.getItem(LOG_WRAP_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 export function App() {
   const { localeSetting, setLocaleSetting, t } = useI18n();
   const macDesktop = IS_MAC && isTauriRuntime();
@@ -84,6 +94,15 @@ export function App() {
     else leaveConfig(() => changeTab(next));
   }, []);
   const [theme, setTheme] = React.useState<'dark' | 'light'>(readCachedTheme);
+  // Dock and aggregate views unmount on navigation. Keep their preference here.
+  const [wordWrap, setWordWrap] = React.useState(readLogWordWrap);
+  React.useEffect(() => {
+    try {
+      window.localStorage.setItem(LOG_WRAP_KEY, String(wordWrap));
+    } catch {
+      console.warn('Log wrapping preference is available only for this session.');
+    }
+  }, [wordWrap]);
 
   const [overview, setOverview] = React.useState<Overview | null>(null);
   const [projects, setProjects] = React.useState<Project[]>([]);
@@ -484,6 +503,7 @@ export function App() {
               <div key={tab} className="h-full animate-view-in">
                 {tab === 'dock' && aggregateIds.length > 0 && (
                   <Aggregate
+                    wordWrap={wordWrap}
                     services={services.filter((s) => aggregateIds.includes(s.id))}
                     logs={logsByService}
                     close={() => setAggregateIds([])}
@@ -492,6 +512,8 @@ export function App() {
                 )}
                 {tab === 'dock' && !aggregateIds.length && (
                   <DockPage
+                    wordWrap={wordWrap}
+                    setWordWrap={setWordWrap}
                     projects={projects}
                     services={services}
                     toolchains={toolchains}

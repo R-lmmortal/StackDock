@@ -77,7 +77,12 @@ const LogRow = React.memo(function LogRow({
           wordWrap ? 'whitespace-pre-wrap break-words [overflow-wrap:anywhere]' : 'whitespace-pre'
         }`}
       >
-        <AnsiLine text={entry.text} searchQuery={searchQuery} onOpenUrl={openExternalUrl} />
+        <AnsiLine
+          text={entry.text}
+          level={entry.level}
+          searchQuery={searchQuery}
+          onOpenUrl={openExternalUrl}
+        />
       </span>
     </div>
   );

@@ -77,19 +77,19 @@ export function Detail({
           onToast={onToast}
         />
       ) : detailTab === 'logs' ? (
-        <div className="log-terminal relative mb-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg bg-[var(--ds-term-bg)] ring-1 ring-inset ring-white/[0.08]">
+        <div className="log-terminal relative mb-4 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg bg-[var(--ds-term-bg)] ring-1 ring-inset ring-[var(--ds-term-border)]">
           {/* Calm macOS Terminal Header Strip */}
-          <div className="flex h-8 shrink-0 items-center justify-between gap-3 border-b border-white/[0.06] bg-[var(--ds-term-header)] px-4 font-mono-code text-2xs text-white/65">
+          <div className="flex h-8 shrink-0 items-center justify-between gap-3 border-b border-[var(--ds-term-border)] bg-[var(--ds-term-header)] px-4 font-mono-code text-2xs text-[var(--ds-term-muted)]">
             <span className="truncate" title={selectedService.command}>
-              <span className="text-emerald-400/80">$</span> {selectedService.command}
+              <span className="text-[var(--ds-term-prompt)]">$</span> {selectedService.command}
             </span>
             {!stickBottom && filteredLogs.length > 0 ? (
               <button
                 type="button"
                 onClick={() => setStickBottom(true)}
-                className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-white/10 px-2 py-1 text-white hover:bg-white/20"
+                className="flex shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-[var(--ds-term-bg)] px-2 py-1 text-[var(--ds-term-fg)] hover:underline"
               >
-                <ArrowDownToLine className="size-3.5 text-emerald-400" />
+                <ArrowDownToLine className="size-3.5 text-[var(--ds-term-prompt)]" />
                 {logNav.unread
                   ? t('logs.unreadJump', { count: logNav.unread })
                   : t('logs.jumpLatest')}
@@ -97,7 +97,7 @@ export function Detail({
             ) : (
               <div className="flex shrink-0 items-center gap-3 tabular-nums">
                 {selectedJdkInfo?.tc && (
-                  <span className="max-w-32 truncate text-amber-300/80">
+                  <span className="max-w-32 truncate text-[var(--ds-term-runtime)]">
                     {selectedJdkInfo.tc.name}
                   </span>
                 )}

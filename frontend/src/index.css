@@ -134,6 +134,10 @@ html.dark {
   /* Dedicated OLED-inspired calm terminal surface */
   --ds-term-bg: oklch(0.135 0.005 260);
   --ds-term-header: oklch(0.165 0.005 260);
+  --ds-term-muted: #a5abb5;
+  --ds-term-border: rgba(255, 255, 255, 0.08);
+  --ds-term-prompt: #34d399;
+  --ds-term-runtime: #fcd34d;
   --ds-term-fg: oklch(0.875 0.005 260);
 }
 
@@ -201,6 +205,11 @@ html.light {
 /* Scoped to the console: a light workspace can still have a dark terminal. */
 html[data-log-theme='light'] {
   --ds-term-bg: #fff;
+  --ds-term-header: #f5f7fa;
+  --ds-term-muted: var(--ansi-90);
+  --ds-term-border: rgba(24, 34, 48, 0.10);
+  --ds-term-prompt: var(--ansi-32);
+  --ds-term-runtime: var(--ansi-33);
   --ds-term-fg: #28303c;
   --ansi-30: #182230;
   --ansi-31: #b42318;

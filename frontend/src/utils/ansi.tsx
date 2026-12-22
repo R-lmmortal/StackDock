@@ -207,23 +207,30 @@ function renderTextWithUrlsAndHighlight(
 
 export const AnsiLine = React.memo(function AnsiLine({
   text,
+  level,
   searchQuery,
   onOpenUrl,
 }: {
   text: string;
+  level: string;
   searchQuery: string;
   onOpenUrl: (url: string) => void;
 }) {
   const { t } = useI18n();
   const spans = React.useMemo(() => parseAnsiSpans(text), [text]);
   if (spans.length === 0) return null;
+  // An ANSI reset within a colored line should restore the terminal's normal text.
+  const severity =
+    level === 'error' ? ANSI_STANDARD[31] : level === 'warn' ? ANSI_STANDARD[33] : undefined;
+  const fallback =
+    severity && !spans.some(({ style }) => style.fg || style.bg) ? severity : undefined;
   const openUrlTitle = (url: string) => t('ports.openInBrowser', { url });
 
   return (
     <>
       {spans.map((span, idx) => {
         const inlineStyle: React.CSSProperties = {};
-        if (span.style.fg) inlineStyle.color = span.style.fg;
+        if (span.style.fg || fallback) inlineStyle.color = span.style.fg ?? fallback;
         if (span.style.bg) inlineStyle.backgroundColor = span.style.bg;
         if (span.style.bold) inlineStyle.fontWeight = 600;
         if (span.style.dim) inlineStyle.opacity = 0.65;

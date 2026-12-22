@@ -24,6 +24,8 @@ export function useDockState({
   secrets,
   snapshots,
   logsByService,
+  wordWrap,
+  setWordWrap,
   telemetryByService,
   logBufferLimit,
   selectedServiceId,
@@ -44,6 +46,8 @@ export function useDockState({
   secrets: SecretEntryMeta[];
   snapshots: Record<string, ServiceRuntimeSnapshot>;
   logsByService: Record<string, LogEntry[]>;
+  wordWrap: boolean;
+  setWordWrap: React.Dispatch<React.SetStateAction<boolean>>;
   telemetryByService: Record<string, ServiceTelemetryPoint[]>;
   logBufferLimit: number;
   selectedServiceId: string | null;
@@ -111,7 +115,6 @@ export function useDockState({
   // Log terminal controls
   const [levelFilter, setLevelFilter] = React.useState<'all' | 'error' | 'warn'>('all');
   const [logSearch, setLogSearch] = React.useState('');
-  const [wordWrap, setWordWrap] = React.useState(true);
 
   const [nowMs, setNowMs] = React.useState(() => Date.now());
   const jdks = React.useMemo(() => toolchains.filter((t) => t.kind === 'jdk'), [toolchains]);

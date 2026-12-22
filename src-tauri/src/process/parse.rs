@@ -133,33 +133,35 @@ pub fn classify_log_level(stream: &str, plain_text: &str) -> &'static str {
             return level;
         }
     }
-    if upper.contains(" ERROR ")
-        || upper.starts_with("ERROR")
-        || upper.contains("[ERROR]")
-        || upper.contains(" FATAL ")
-        || upper.contains(" SEVERE ")
-        || upper.starts_with("CRITICAL:")
-        || upper.contains(" CRITICAL ")
+    // Match level delimiters (including Loguru's padded | WARNING |), not JSON
+    // fields like "error": null. Python's final exception line has no level.
+    static ERROR_LEVEL: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    static WARN_LEVEL: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    let error = ERROR_LEVEL.get_or_init(|| {
+        Regex::new(concat!(
+            r"(?:^|[ |\[])(?:ERROR|FATAL|SEVERE|CRITICAL)(?:$|[ |\]:：])",
+            r"|(?:^|[ |])[A-Z_][A-Z0-9_.]*(?:ERROR|EXCEPTION):",
+            r"|\[(?:错误|异常|失败)\]|^(?:错误|异常|失败)[:：]",
+        ))
+        .unwrap()
+    });
+    let warn = WARN_LEVEL.get_or_init(|| {
+        Regex::new(r"(?:^|[ |\[])WARN(?:ING)?(?:$|[ |\]:：])|\[警告\]|^警告[:：]").unwrap()
+    });
+    if error.is_match(&upper)
         || upper.contains("NPM ERR!")
         || upper.contains("EXCEPTION IN THREAD")
         || upper.contains("CAUSED BY:")
         || upper.contains("APPLICATION FAILED TO START")
         || upper.contains("PORT WAS ALREADY IN USE")
         || upper.contains("TRACEBACK (MOST RECENT CALL LAST):")
-        || upper.contains("MODULENOTFOUNDERROR:")
-        || upper.contains("SYNTAXERROR:")
         || plain_text.starts_with("panic: ")
         || plain_text.starts_with("fatal error: ")
         || is_go_compile_error(plain_text)
     {
         return "error";
     }
-    if upper.contains(" WARN ")
-        || upper.starts_with("WARN")
-        || upper.contains("[WARN]")
-        || upper.contains("[WARNING]")
-        || upper.contains(" WARNING:")
-    {
+    if warn.is_match(&upper) {
         return "warn";
     }
     if stream == "stderr" {

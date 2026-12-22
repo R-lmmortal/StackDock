@@ -509,7 +509,12 @@ export function ServiceOverviewTab({
                   <div className="bg-[var(--ds-term-bg)] px-3.5 py-2.5 font-mono-code text-2xs leading-[1.6] text-[var(--ds-term-fg)]">
                     {tailLogs.map((entry) => (
                       <div key={entry.seq} className="truncate">
-                        <AnsiLine text={entry.text} searchQuery="" onOpenUrl={openExternalUrl} />
+                        <AnsiLine
+                          text={entry.text}
+                          level={entry.level}
+                          searchQuery=""
+                          onOpenUrl={openExternalUrl}
+                        />
                       </div>
                     ))}
                   </div>

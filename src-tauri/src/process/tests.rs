@@ -3,6 +3,43 @@ use crate::models::{ProjectCreateIn, ServiceCreateIn};
 use crate::secrets::InMemorySecretStore;
 
 #[test]
+fn native_python_logs_keep_explicit_levels_without_ansi_colors() {
+    let pm = ProcessManager::new(200, PathBuf::new());
+    pm.set_native_console(true);
+    let samples = [
+        (
+            "2026-12-22 15:34:39.874 | INFO     | main:10 - 0 errors",
+            "info",
+        ),
+        (
+            "2026-12-22 15:34:39.874 | WARNING  | main:11 - 重试",
+            "warn",
+        ),
+        (
+            "2026-12-22 15:34:39.874 | ERROR    | main:12 - 失败",
+            "error",
+        ),
+        ("[CRITICAL] disk full", "error"),
+        ("ValueError: invalid literal", "error"),
+        ("2026-12-22 15:35:00 ModuleNotFoundError: missing", "error"),
+        ("Traceback (most recent call last):", "error"),
+        ("[警告] 服务繁忙", "warn"),
+        ("[错误] 请求失败", "error"),
+        ("[信息] 任务完成，错误数 0", "info"),
+        ("{\"error\":null,\"warning\":false}", "info"),
+    ];
+    for (line, _) in samples {
+        pm.append_output("log", "stderr", line.into(), None);
+    }
+    let logs = pm.get_logs("log", None);
+    assert_eq!(logs.len(), samples.len());
+    for (entry, (line, expected)) in logs.iter().zip(samples) {
+        assert_eq!(entry.text, line);
+        assert_eq!(entry.level, expected, "{line}");
+    }
+}
+
+#[test]
 fn native_stderr_keeps_colors_and_does_not_imply_a_warning() {
     let pm = ProcessManager::new(200, PathBuf::new());
     let sample = "\x1b[32m[页面完成]\x1b[0m";

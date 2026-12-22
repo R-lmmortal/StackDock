@@ -11,11 +11,13 @@ type FilterMode = 'all' | 'error' | 'warn' | 'bookmarks';
 export function Aggregate({
   services,
   logs,
+  wordWrap,
   close,
   limit,
 }: {
   services: Service[];
   logs: Record<string, LogEntry[]>;
+  wordWrap: boolean;
   close: () => void;
   limit: number;
 }) {
@@ -96,7 +98,7 @@ export function Aggregate({
         ) : (
           <LogViewport
             logs={rows}
-            wordWrap
+            wordWrap={wordWrap}
             stickBottom={follow}
             onStickBottomChange={stick}
             searchQuery={term}
