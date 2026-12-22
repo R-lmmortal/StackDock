@@ -9,6 +9,7 @@ use super::*;
 pub(super) struct ManagerEnv<'a> {
     pub home: Option<&'a Path>,
     pub var: &'a dyn Fn(&str) -> Option<PathBuf>,
+    pub system_conda_roots: &'a [&'a str],
 }
 
 impl ManagerEnv<'_> {

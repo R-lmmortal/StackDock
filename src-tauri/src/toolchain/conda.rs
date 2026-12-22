@@ -16,6 +16,21 @@ const BASE_DIRS: [&str; 7] = [
     "anaconda",
 ];
 
+pub(super) const SYSTEM_ROOTS: &[&str] = if cfg!(windows) {
+    &[]
+} else {
+    &[
+        "/opt/miniconda3",
+        "/opt/anaconda3",
+        "/opt/miniforge3",
+        "/opt/conda",
+        "/opt/homebrew/Caskroom/miniforge/base",
+        "/opt/homebrew/Caskroom/miniconda/base",
+        "/usr/local/Caskroom/miniforge/base",
+        "/usr/local/Caskroom/miniconda/base",
+    ]
+};
+
 /// Every conda environment, including the base ones, has a `conda-meta` directory.
 pub fn is_conda_env(home: &Path) -> bool {
     home.join("conda-meta").is_dir()
@@ -225,21 +240,7 @@ pub(super) fn conda_candidates(env: &ManagerEnv) -> Vec<PathBuf> {
             homes.push(home.join("scoop").join("apps").join(app).join("current"));
         }
     }
-    if cfg!(not(windows)) {
-        homes.extend(
-            [
-                "/opt/miniconda3",
-                "/opt/anaconda3",
-                "/opt/miniforge3",
-                "/opt/conda",
-                "/opt/homebrew/Caskroom/miniforge/base",
-                "/opt/homebrew/Caskroom/miniconda/base",
-                "/usr/local/Caskroom/miniforge/base",
-                "/usr/local/Caskroom/miniconda/base",
-            ]
-            .map(PathBuf::from),
-        );
-    }
+    homes.extend(env.system_conda_roots.iter().map(PathBuf::from));
 
     let mut env_dirs: Vec<PathBuf> = homes.iter().map(|home| home.join("envs")).collect();
     for var in ["CONDA_ENVS_DIRS", "CONDA_ENVS_PATH"] {

@@ -31,6 +31,7 @@ pub fn detect_local_toolchains() -> Vec<ToolchainUpsertIn> {
     let managers = ManagerEnv {
         home: user_home.as_deref(),
         var: &var,
+        system_conda_roots: conda::SYSTEM_ROOTS,
     };
 
     let mut results = Vec::new();

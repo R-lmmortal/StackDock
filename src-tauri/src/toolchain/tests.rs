@@ -220,6 +220,8 @@ fn managed(kind: &str, home: &Path, vars: &[(&str, &Path)]) -> Vec<PathBuf> {
     let env = ManagerEnv {
         home: Some(home),
         var: &var,
+        // Do not mix a real system installation into the fixture's managed runtimes.
+        system_conda_roots: &[],
     };
     managed_candidates(kind, &env)
 }
@@ -378,6 +380,20 @@ fn make_conda_env(root: &Path, rel: &str) -> PathBuf {
         fs::write(home.join("bin/python3"), b"").unwrap();
     }
     home
+}
+
+#[test]
+fn system_conda_roots_include_their_named_environments() {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = make_conda_env(tmp.path(), "system/miniforge3");
+    let named = make_conda_env(&base, "envs/worker");
+    let env = ManagerEnv {
+        home: None,
+        var: &|_| None,
+        system_conda_roots: &[base.to_str().unwrap()],
+    };
+    let found = conda::conda_candidates(&env);
+    assert_eq!(found, [base, named]);
 }
 
 #[test]
