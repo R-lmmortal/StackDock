@@ -448,3 +448,92 @@ fn scanner_terminates_and_deduplicates_on_symlink_cycles_and_self_modules() {
         "symlink cycle under apps/ must not duplicate Node apps: {node_matches:?}"
     );
 }
+
+fn write_file(path: &Path, content: &str) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, content).unwrap();
+}
+
+#[test]
+fn scans_go_modules_commands_workspaces_and_skips_libraries() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let main = "package main\n\nfunc main() {}\n";
+
+    // 1. Module with a server, a one-off command and noise that must not be offered.
+    let shop = root.join("shop");
+    write_file(
+        &shop.join("go.mod"),
+        "module github.com/acme/shop/v2 // main\n\ngo 1.24\n\nrequire (\n\tgithub.com/gin-gonic/gin v1.10.0\n\tgoogle.golang.org/grpc v1.60.0 // indirect\n)\n",
+    );
+    write_file(
+        &shop.join("cmd/server/main.go"),
+        "// Command server.\npackage main\n\nimport \"github.com/gin-gonic/gin\"\n\nfunc main() {\n\tredis := \"localhost:6379\"\n\t// r.Run(\":1111\")\n\tgin.Default().Run(\":8088\")\n}\n",
+    );
+    write_file(&shop.join("cmd/migrate/main.go"), main);
+    write_file(&shop.join("examples/demo/main.go"), main);
+    write_file(&shop.join("internal/user/user.go"), "package user\n");
+    write_file(&shop.join("cmd/server/main_test.go"), "package main\n");
+    write_file(
+        &shop.join("mage.go"),
+        "//go:build ignore\n\npackage main\n\nfunc main() {}\n",
+    );
+
+    // 2. go.work project whose modules sit below directories the generic walk does not visit.
+    let mesh = root.join("mesh");
+    write_file(
+        &mesh.join("go.work"),
+        "go 1.24\n\nuse (\n\t./platform/orders // orders\n\t./platform/shared\n)\n",
+    );
+    let orders = mesh.join("platform/orders");
+    write_file(&orders.join("go.mod"), "module acme.dev/orders\n");
+    write_file(&orders.join("main.go"), main);
+    write_file(
+        &orders.join("configs/config.yaml"),
+        "server:\n  http:\n    addr: 0.0.0.0:8000\n",
+    );
+    write_file(
+        &mesh.join("platform/shared/go.mod"),
+        "module acme.dev/shared\n",
+    );
+    write_file(&mesh.join("platform/shared/log.go"), "package shared\n");
+
+    // 3. go-zero layout: config is read from `etc/` next to the main package.
+    let zero = root.join("services/account");
+    write_file(
+        &zero.join("go.mod"),
+        "module account\n\nrequire github.com/zeromicro/go-zero v1.7.0\n",
+    );
+    write_file(&zero.join("user/user.go"), main);
+    write_file(
+        &zero.join("user/etc/user-api.yaml"),
+        "Name: user-api\nHost: 0.0.0.0\nPort: 8888\n",
+    );
+
+    let res = scan_directory(root).unwrap();
+    let mut names: Vec<_> = res.candidates.iter().map(|c| c.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["migrate", "orders", "shop-server", "user"]);
+    let get = |name: &str| res.candidates.iter().find(|c| c.name == name).unwrap();
+
+    let server = get("shop-server");
+    assert_eq!(server.kind, "go");
+    assert_eq!(server.command, "go run ./cmd/server");
+    assert_eq!(server.module_name, "shop/cmd/server");
+    assert_eq!(server.expected_port, Some(8088));
+    assert!(server.working_dir.ends_with("shop"));
+    assert!(server.description.contains("Gin"));
+    assert!(server.recommended);
+
+    assert!(!get("migrate").recommended);
+    assert_eq!(get("migrate").expected_port, None);
+
+    assert_eq!(get("orders").command, "go run .");
+    assert_eq!(get("orders").expected_port, Some(8000));
+
+    let user = get("user");
+    assert_eq!(user.command, "go run .");
+    assert!(user.working_dir.ends_with("user"));
+    assert_eq!(user.expected_port, Some(8888));
+    assert!(user.description.contains("go-zero"));
+}

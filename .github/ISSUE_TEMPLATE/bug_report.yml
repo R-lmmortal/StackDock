@@ -20,7 +20,7 @@ body:
     attributes:
       label: 复现步骤
       placeholder: |
-        1. 导入/选择某个项目（如 Gradle 多模块 / Node / Python）
+        1. 导入/选择某个项目（如 Gradle 多模块 / Node / Python / Go）
         2. 点击启动 / 停止 / 切换 JDK
         3. 观察到的现象...
     validations:
@@ -38,7 +38,7 @@ body:
     id: environment
     attributes:
       label: 系统与工具链环境
-      placeholder: 例如 macOS 15 (Apple Silicon) / Windows 11 24H2 / JDK 21 + Gradle 8.10 / Node 22 / Python 3.12
+      placeholder: 例如 macOS 15 (Apple Silicon) / Windows 11 24H2 / JDK 21 + Gradle 8.10 / Node 22 / Python 3.12 / Go 1.24
     validations:
       required: true
 

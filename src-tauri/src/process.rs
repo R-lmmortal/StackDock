@@ -55,6 +55,7 @@ mod build;
 mod changes;
 mod control;
 mod exit;
+mod go;
 mod gradle;
 mod health;
 pub use health::HealthConfig;
@@ -72,6 +73,7 @@ mod staleness;
 
 use build::build_action_label;
 pub use build::derive_build_command;
+pub(crate) use go::{go_package_dir, parse_go_run};
 use gradle::*;
 pub use launcher::*;
 pub use logs::RingLogBuffer;

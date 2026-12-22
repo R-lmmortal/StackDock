@@ -177,3 +177,32 @@ fn macos_jdk_normalization_handles_bundles_homebrew_and_skips_apple_stub() {
         "/usr/bin/java Apple stub must not be registered as a JDK"
     );
 }
+
+#[test]
+fn probes_go_sdk_from_version_file_and_rejects_shims() {
+    assert_eq!(
+        parse_go_version_output("go version go1.24.1 windows/amd64\r\n"),
+        Some("1.24.1".into())
+    );
+    assert_eq!(
+        parse_go_version_output("go version go1.25rc1 darwin/arm64"),
+        Some("1.25rc1".into())
+    );
+
+    let tmp = tempfile::tempdir().unwrap();
+    let exe = if cfg!(windows) { "go.exe" } else { "go" };
+    let sdk = tmp.path().join("go");
+    fs::create_dir_all(sdk.join("bin")).unwrap();
+    fs::write(sdk.join("bin").join(exe), b"").unwrap();
+    fs::write(sdk.join("VERSION"), "go1.23.4\ntime 2024-11-27\n").unwrap();
+    let probed = probe_toolchain_path("go", &sdk.join("bin").join(exe)).unwrap();
+    assert_eq!(probed.kind, "go");
+    assert_eq!(probed.name, "Go 1.23.4");
+    assert_eq!(probed.version, "1.23.4");
+    assert!(!probed.home_path.ends_with("bin"));
+
+    let shims = tmp.path().join("shims");
+    fs::create_dir_all(&shims).unwrap();
+    fs::write(shims.join(exe), b"").unwrap();
+    assert!(probe_toolchain_path("go", &shims.join(exe)).is_none());
+}

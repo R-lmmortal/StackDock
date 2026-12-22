@@ -616,6 +616,7 @@ export function NewServiceDrawer({
               <option value="java_gradle">{t('kind.java_gradle')}</option>
               <option value="java_jar">{t('kind.java_jar')}</option>
               <option value="python">{t('kind.python')}</option>
+              <option value="go">{t('kind.go')}</option>
               <option value="custom">{t('kind.custom')}</option>
             </SelectField>
           </FieldLabel>
@@ -692,7 +693,9 @@ export function NewServiceDrawer({
                       : 'gradlew.bat :api:bootRun'
                     : kind === 'python'
                       ? 'uv run uvicorn app.main:app --reload --port 8000'
-                      : 'java -jar app.jar'
+                      : kind === 'go'
+                        ? 'go run ./cmd/api'
+                        : 'java -jar app.jar'
             }
             className={`${inputClass} font-mono-code`}
           />

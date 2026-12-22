@@ -2,6 +2,7 @@ import React from 'react';
 import {
   AlertTriangle,
   Box,
+  Braces,
   Check,
   ChevronDown,
   Code2,
@@ -72,7 +73,7 @@ export function StatusDot({
 
 /**
  * Apple-style squircle service identity badge so Frontend (Node), Java (Maven/Gradle),
- * JAR, and Custom services are immediately recognizable without reading text labels.
+ * JAR, Python, Go, and Custom services are immediately recognizable without reading text labels.
  */
 export function ServiceIconBadge({
   kind,
@@ -87,12 +88,13 @@ export function ServiceIconBadge({
   const isJava = kind === 'java_maven' || kind === 'java_gradle';
   const isJar = kind === 'java_jar';
   const isPython = kind === 'python';
+  const isGo = kind === 'go';
 
   const palette = isNode
     ? 'bg-emerald-500/[0.12] text-[var(--ds-ok-text)] ring-1 ring-inset ring-emerald-500/20'
     : isJava
       ? 'bg-amber-500/[0.12] text-[var(--ds-warn-text)] ring-1 ring-inset ring-amber-500/20'
-      : isPython || isJar
+      : isPython || isGo || isJar
         ? 'bg-sky-500/[0.12] text-[var(--ds-accent-text)] ring-1 ring-inset ring-sky-500/20'
         : 'bg-[var(--ds-surface)] text-[var(--ds-fg-2)] ring-1 ring-inset ring-[var(--ds-hairline-strong)]';
 
@@ -105,11 +107,13 @@ export function ServiceIconBadge({
       ? Coffee
       : isPython
         ? Code2
-        : isJar
-          ? FileArchive
-          : kind === 'custom'
-            ? Terminal
-            : Box;
+        : isGo
+          ? Braces
+          : isJar
+            ? FileArchive
+            : kind === 'custom'
+              ? Terminal
+              : Box;
 
   const statusTone: 'ok' | 'warn' | 'danger' | 'muted' | null =
     status === 'running'

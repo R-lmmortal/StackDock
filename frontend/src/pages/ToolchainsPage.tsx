@@ -45,6 +45,8 @@ function kindLabel(kind: ToolchainKind): string {
       return 'Node.js';
     case 'python':
       return 'Python';
+    case 'go':
+      return 'Go';
   }
 }
 
@@ -103,7 +105,7 @@ export function ToolchainsPage({
   );
 
   const counts = React.useMemo(() => {
-    const c = { all: toolchains.length, jdk: 0, maven: 0, gradle: 0, node: 0, python: 0 };
+    const c = { all: toolchains.length, jdk: 0, maven: 0, gradle: 0, node: 0, python: 0, go: 0 };
     for (const tc of toolchains) c[tc.kind] += 1;
     return c;
   }, [toolchains]);
@@ -244,6 +246,7 @@ export function ToolchainsPage({
                   { value: 'gradle', label: 'Gradle', count: counts.gradle },
                   { value: 'node', label: 'Node', count: counts.node },
                   { value: 'python', label: 'Python', count: counts.python },
+                  { value: 'go', label: 'Go', count: counts.go },
                 ]}
               />
             </div>
@@ -503,6 +506,7 @@ export function ToolchainsPage({
               <option value="gradle">Gradle</option>
               <option value="node">Node.js</option>
               <option value="python">{t('toolchains.pythonOption')}</option>
+              <option value="go">Go</option>
             </SelectField>
           </FieldLabel>
 

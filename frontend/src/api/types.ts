@@ -1,13 +1,14 @@
 // Shapes shared with the Rust side over Tauri IPC (see src-tauri/src/models.rs).
 import type { LocaleSetting } from '../i18n';
 
-export type ToolchainKind = 'jdk' | 'maven' | 'gradle' | 'node' | 'python';
+export type ToolchainKind = 'jdk' | 'maven' | 'gradle' | 'node' | 'python' | 'go';
 export type ServiceKind =
   | 'node'
   | 'java_maven'
   | 'java_gradle'
   | 'java_jar'
   | 'python'
+  | 'go'
   | 'custom';
 export type ServiceStatus = 'stopped' | 'starting' | 'running' | 'stopping' | 'crashed';
 export type BuildAction =

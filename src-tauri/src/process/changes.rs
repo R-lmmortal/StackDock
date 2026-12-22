@@ -14,29 +14,48 @@ const MANIFESTS: [&str; 6] = [
 type Change = (&'static str, String);
 
 #[derive(Default)]
-pub(super) struct ChangeCache(HashMap<PathBuf, (Instant, Changes)>);
+pub(super) struct ChangeCache {
+    java: HashMap<PathBuf, (Instant, Changes)>,
+    go: HashMap<String, (Instant, go::GoChanges)>,
+}
 
 impl ChangeCache {
     pub(super) fn retain_roots(&mut self, services: &HashMap<String, Service>) {
         let roots: HashSet<_> = services.values().map(|s| Path::new(&s.root_dir)).collect();
-        self.0.retain(|path, _| roots.contains(path.as_path()));
+        self.java.retain(|path, _| roots.contains(path.as_path()));
+        self.go.retain(|id, _| services.contains_key(id));
     }
 
     pub(super) fn check(&mut self, svc: &Service, started: SystemTime) -> Option<Change> {
+        if svc.kind == "go" {
+            let entry = self
+                .go
+                .entry(svc.id.clone())
+                .and_modify(|(last, changes)| {
+                    if last.elapsed() >= INTERVAL {
+                        *changes = go::GoChanges::scan(svc);
+                        *last = Instant::now();
+                    }
+                })
+                .or_insert_with(|| (Instant::now(), go::GoChanges::scan(svc)));
+            return entry.1.since(started + Duration::from_secs(2));
+        }
         if !matches!(svc.kind.as_str(), "java_gradle" | "java_maven") {
             return detect_service_staleness(svc, started);
         }
         let root = Path::new(&svc.root_dir);
         if self
-            .0
+            .java
             .get(root)
             .is_none_or(|(last, _)| last.elapsed() >= INTERVAL)
         {
-            let mut changes = self.0.remove(root).map(|(_, c)| c).unwrap_or_default();
+            let mut changes = self.java.remove(root).map(|(_, c)| c).unwrap_or_default();
             changes.refresh(root);
-            self.0.insert(root.into(), (Instant::now(), changes));
+            self.java.insert(root.into(), (Instant::now(), changes));
         }
-        self.0[root].1.since(svc, started + Duration::from_secs(2))
+        self.java[root]
+            .1
+            .since(svc, started + Duration::from_secs(2))
     }
 }
 

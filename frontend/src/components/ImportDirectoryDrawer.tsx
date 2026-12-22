@@ -47,6 +47,8 @@ function kindLabel(kind: ServiceKind): string {
       return 'JAR';
     case 'python':
       return 'Python';
+    case 'go':
+      return 'Go';
     default:
       return 'Custom';
   }
@@ -624,7 +626,9 @@ export function ImportDirectoryDrawer({
                                     tone={
                                       cand.kind === 'node'
                                         ? 'ok'
-                                        : cand.kind === 'python' || cand.kind === 'java_jar'
+                                        : cand.kind === 'python' ||
+                                            cand.kind === 'go' ||
+                                            cand.kind === 'java_jar'
                                           ? 'accent'
                                           : 'warn'
                                     }

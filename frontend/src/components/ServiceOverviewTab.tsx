@@ -299,7 +299,9 @@ export function ServiceOverviewTab({
                       ? tr('svcOverview.buildOnDemand')
                       : service.kind === 'python'
                         ? tr('svcOverview.venvHint')
-                        : tr('svcOverview.hmrSupported')}
+                        : service.kind === 'go'
+                          ? tr('svcOverview.goHint')
+                          : tr('svcOverview.hmrSupported')}
                   </span>
                   {service.kind.startsWith('java_') && !isRunning && (
                     <button

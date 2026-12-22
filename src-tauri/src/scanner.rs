@@ -63,6 +63,7 @@ pub(crate) fn is_ignored_dir(path: &Path) -> bool {
 }
 
 mod entry;
+mod go;
 mod gradle;
 mod jar;
 mod maven;
@@ -73,6 +74,10 @@ mod spring;
 mod tests;
 
 pub(crate) use entry::{find_java_main_entry, JavaEntryPoint};
+pub(crate) use go::{
+    detect_go_framework, find_go_module_dir, go_config_files, go_direct_requires, go_service_name,
+    parse_go_module_path,
+};
 pub(crate) use gradle::{
     gradle_boot_jar_disabled, gradle_has_application_plugin, gradle_has_boot_plugin,
     parse_gradle_archive_base_name, parse_gradle_includes, parse_gradle_project_dirs,
@@ -84,6 +89,7 @@ pub(crate) use spring::{
     clean_config_scalar, extract_yaml_value, inspect_spring_config, resolve_real_java_service_name,
 };
 
+use go::{has_go_project_markers, scan_go_project};
 use gradle::scan_gradle_root;
 use jar::scan_jars_in_dir;
 use maven::scan_maven_root;
@@ -91,8 +97,8 @@ use node::{scan_node_package, scan_node_workspace};
 use python::{has_python_project_markers, scan_python_project};
 use spring::detect_spring_port;
 
-/// Scans a user-selected directory for runnable Node.js, Maven multi-module, Gradle multi-project,
-/// and executable JAR services. Never writes any files into the scanned directory.
+/// Scans a user-selected directory for runnable Node.js, Python, Go, Maven multi-module,
+/// Gradle multi-project, and executable JAR services. Never writes any files into the scanned directory.
 pub fn scan_directory(raw_path: &Path) -> AppResult<ScanResult> {
     if !raw_path.exists() || !raw_path.is_dir() {
         return Err(AppError::BadRequest(crate::tf!(
@@ -117,6 +123,7 @@ pub fn scan_directory(raw_path: &Path) -> AppResult<ScanResult> {
     let mut visited_gradle: HashSet<String> = HashSet::new();
     let mut visited_node: HashSet<String> = HashSet::new();
     let mut visited_python: HashSet<String> = HashSet::new();
+    let mut visited_go: HashSet<String> = HashSet::new();
     let mut visited_jars: HashSet<String> = HashSet::new();
 
     // 1. Scan root directly
@@ -147,6 +154,9 @@ pub fn scan_directory(raw_path: &Path) -> AppResult<ScanResult> {
     }
     if has_python_project_markers(&root) {
         scan_python_project(&root, &root, &mut candidates, &mut visited_python);
+    }
+    if has_go_project_markers(&root) {
+        scan_go_project(&root, &root, &mut candidates, &mut visited_go);
     }
     scan_jars_in_dir(&root, &root, false, &mut candidates, &mut visited_jars);
 
@@ -198,6 +208,9 @@ pub fn scan_directory(raw_path: &Path) -> AppResult<ScanResult> {
             if has_python_project_markers(&sub) && !visited_python.contains(&key) {
                 scan_python_project(&sub, &root, &mut candidates, &mut visited_python);
             }
+            if has_go_project_markers(&sub) && !visited_go.contains(&key) {
+                scan_go_project(&sub, &root, &mut candidates, &mut visited_go);
+            }
             if let Some(name) = sub.file_name().and_then(|n| n.to_str()) {
                 if matches!(
                     name.to_ascii_lowercase().as_str(),
@@ -242,6 +255,9 @@ pub fn scan_directory(raw_path: &Path) -> AppResult<ScanResult> {
                                     &mut candidates,
                                     &mut visited_python,
                                 );
+                            }
+                            if has_go_project_markers(&child) && !visited_go.contains(&child_key) {
+                                scan_go_project(&child, &root, &mut candidates, &mut visited_go);
                             }
                         }
                     }

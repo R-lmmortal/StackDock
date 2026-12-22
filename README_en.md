@@ -3,8 +3,8 @@
   <h1>StackDock</h1>
   <p><strong>Lightweight Desktop Service Dock for Local Full-Stack Development</strong></p>
   <p>
-    Manage <strong>Node.js frontends</strong> · <strong>Java multi-module backends (Maven / Gradle / JAR)</strong> · <strong>Python services</strong> in one place<br />
-    Local configuration · Multiple JDKs and Python runtimes · Windows x64 and macOS on Apple Silicon
+    Manage <strong>Node.js frontends</strong> · <strong>Java multi-module backends (Maven / Gradle / JAR)</strong> · <strong>Python and Go services</strong> in one place<br />
+    Local configuration · Multiple JDKs, Python runtimes and Go SDKs · Windows x64 and macOS on Apple Silicon
   </p>
   <p>
     <a href="README.md">简体中文</a> · <strong>English</strong>
@@ -89,10 +89,11 @@ This v0.2.0 session on Apple Silicon runs two Node.js services, one Python servi
 - **Java Multi-Module**: First-class support for **Maven multi-module** (`-pl <module>` / `mvnw.cmd` / `./mvnw`), **Gradle multi-project** (`:<module>:bootRun` / `gradlew.bat` / `./gradlew`), and executable JARs. Automatically extracts `spring.application.name`, main entry classes, COLA / DDD layers, and filters out non-runnable library modules.
 - **Node.js Frontends**: Detects `pnpm` / `yarn` / `npm` / `bun` dev scripts and expected ports automatically.
 - **Python Services**: First-class support for **FastAPI / Uvicorn, Django, Flask, Streamlit, and custom Python scripts**. Automatically activates `.venv` / `venv` / `.conda`, injects `PYTHONUNBUFFERED=1`, `PYTHONUTF8=1`, and ANSI color output, and fixes Uvicorn `stderr` `INFO:` log classification.
+- **Go Services**: Reads `go.mod` / `go.work` and offers a `go run` command for every `package main`. Detects Gin, Echo, Fiber, Kratos, go-zero and other frameworks, along with common port settings. Suggests a restart when sources or `go.mod` change, and assigns the right level to standard `log`, `slog` and zap output on `stderr`.
 - **Directory Import, Incremental Rescan & Portable Bundles**: Point StackDock at any repo root to discover runnable services with smart recommendations, diff incremental changes via project rescan, or export/import redacted project bundles.
 
 ### 2. Per-Service Toolchain Isolation (Zero System Env Pollution)
-- Auto-discovers installed **JDKs (8 / 11 / 17 / 21+)**, **Maven**, **Gradle**, **Node.js**, and **Python** (system / `uv` / `pyenv` / Conda, automatically skipping Windows Store stub aliases).
+- Auto-discovers installed **JDKs (8 / 11 / 17 / 21+)**, **Maven**, **Gradle**, **Node.js**, **Go**, and **Python** (system / `uv` / `pyenv` / Conda, automatically skipping Windows Store stub aliases).
 - **3-Tier Resolution Priority**: `Service Override > Project Default > Global Default > System PATH` — applied strictly via child-process `JAVA_HOME` / `PATH` injection without touching system environment variables.
 
 ### 3. Reliable Process-Tree Teardown & Workflow Orchestration
@@ -231,7 +232,7 @@ StackDock/
 │       ├── process/                # Process trees, orchestration, logs, telemetry, staleness & tests
 │       ├── workflow.rs             # Launch sets, topological dependencies & env profiles
 │       ├── workflow_commands.rs    # Workflow IPC & config diagnostics
-│       ├── scanner/                # Directory scanner: Maven / Gradle / Node / Python / JAR
+│       ├── scanner/                # Directory scanner: Maven / Gradle / Node / Python / Go / JAR
 │       ├── rescan.rs               # Incremental project rescan & diff
 │       ├── bundle/                 # Redacted .stackdock.json bundle export & import
 │       ├── toolchain/              # Toolchain discovery & 3-tier resolution

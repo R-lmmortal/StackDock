@@ -20,7 +20,7 @@ fn dedup_key(kind: &str, home_path: &str) -> String {
 }
 
 /// Scans standard system locations, environment variables, PATH, and JetBrains `.jdks`
-/// to auto-discover locally installed JDK / Maven / Gradle / Node toolchains.
+/// to auto-discover locally installed JDK / Maven / Gradle / Node / Python / Go toolchains.
 pub fn detect_local_toolchains() -> Vec<ToolchainUpsertIn> {
     let mut results = Vec::new();
     let mut seen = HashSet::new();
@@ -59,6 +59,10 @@ pub fn detect_local_toolchains() -> Vec<ToolchainUpsertIn> {
 
     for p in python_candidates(&user_home) {
         try_add("python", &p);
+    }
+
+    for p in go_candidates(&user_home) {
+        try_add("go", &p);
     }
 
     results

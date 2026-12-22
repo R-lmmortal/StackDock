@@ -11,6 +11,7 @@ use crate::process::probe::run as run_hidden_command;
 
 mod candidates;
 mod discover;
+mod go;
 #[cfg(target_os = "macos")]
 mod macos_path;
 mod probe;
@@ -20,9 +21,12 @@ mod tests;
 mod version;
 
 use candidates::{
-    gradle_candidates, jdk_candidates, maven_candidates, node_candidates, python_candidates,
+    go_candidates, gradle_candidates, jdk_candidates, maven_candidates, node_candidates,
+    python_candidates,
 };
 pub use discover::detect_local_toolchains;
+pub use go::go_root_env;
+use go::{go_executable_in_dir, read_go_version_file};
 #[cfg(target_os = "macos")]
 pub use macos_path::hydrate_macos_login_path;
 use probe::normalize_home_dir;
@@ -31,8 +35,9 @@ use python::detect_python_flavor;
 pub use python::{find_local_python_venv, python_executable_in_dir};
 use version::detect_jdk_vendor;
 pub use version::{
-    extract_java_major_version, parse_gradle_version_output, parse_java_version_output,
-    parse_maven_version_output, parse_node_version_output, parse_python_version_output,
+    extract_java_major_version, parse_go_version_output, parse_gradle_version_output,
+    parse_java_version_output, parse_maven_version_output, parse_node_version_output,
+    parse_python_version_output,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -107,7 +112,7 @@ pub fn resolve_effective_jdk(
     }
 }
 
-/// Resolves project-level or global default Maven / Gradle / Node toolchain.
+/// Resolves project-level or global default Maven / Gradle / Node / Python / Go toolchain.
 pub fn resolve_build_toolchain(
     kind: &str,
     project: Option<&Project>,

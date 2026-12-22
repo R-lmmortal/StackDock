@@ -34,6 +34,8 @@ function isDevOrRelevantPort(entry: PortEntry): boolean {
     pname.includes('bun') ||
     pname.includes('deno') ||
     pname.includes('python') ||
+    pname === 'go' ||
+    pname === 'go.exe' ||
     pname.includes('vite') ||
     pname.includes('nginx')
   );

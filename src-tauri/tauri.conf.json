@@ -34,7 +34,7 @@
     "targets": "all",
     "publisher": "Venustar-ZL",
     "license": "MIT OR Apache-2.0",
-    "shortDescription": "Lightweight local full-stack service dock for Node.js, Java, and Python",
+    "shortDescription": "Lightweight local full-stack service dock for Node.js, Java, Python, and Go",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

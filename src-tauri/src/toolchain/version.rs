@@ -1,4 +1,4 @@
-//! Parsers for `java -version`, `mvn -v`, `gradle -v`, `node -v` and `python --version` output.
+//! Parsers for `java -version`, `mvn -v`, `gradle -v`, `node -v`, `python --version` and `go version` output.
 
 use super::*;
 
@@ -87,4 +87,13 @@ pub fn parse_python_version_output(output: &str) -> Option<String> {
     let re =
         RE.get_or_init(|| Regex::new(r"(?i)Python\s+([0-9]+\.[0-9]+(?:\.[0-9]+)?[^\s]*)").unwrap());
     re.captures(output).map(|c| c[1].trim().to_string())
+}
+
+/// Reads the release out of `go version go1.24.1 windows/amd64` or a `VERSION` file (`go1.24.1`).
+pub fn parse_go_version_output(output: &str) -> Option<String> {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| {
+        Regex::new(r"\bgo([0-9]+\.[0-9]+(?:\.[0-9]+)?(?:(?:rc|beta)[0-9]+)?)").unwrap()
+    });
+    re.captures(output).map(|c| c[1].to_string())
 }

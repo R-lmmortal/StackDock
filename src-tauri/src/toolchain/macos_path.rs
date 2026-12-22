@@ -43,6 +43,7 @@ pub fn hydrate_macos_login_path() {
         "/opt/homebrew/sbin",
         "/usr/local/bin",
         "/usr/local/sbin",
+        "/usr/local/go/bin",
     ] {
         push_unique(PathBuf::from(sys_dir));
     }
@@ -53,6 +54,7 @@ pub fn hydrate_macos_login_path() {
             "Library/pnpm",
             ".local/bin",
             ".cargo/bin",
+            "go/bin",
             ".bun/bin",
             ".volta/bin",
             ".pyenv/shims",

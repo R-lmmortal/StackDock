@@ -26,6 +26,13 @@ pub(super) fn infer_architecture_pattern(
         }
         return tr("Python 服务工程", "Python Service").into();
     }
+    if kind == "go" {
+        let go_mod = fs::read_to_string(pkg_dir.join("go.mod")).unwrap_or_default();
+        return match crate::scanner::detect_go_framework(&go_mod) {
+            Some(name) => crate::tf!("{name} Go 服务", "{name} Go Service"),
+            None => tr("Go 服务工程", "Go Service").into(),
+        };
+    }
     if kind == "node" {
         if let Ok(raw) = fs::read_to_string(pkg_dir.join("package.json")) {
             if let Ok(pkg) = serde_json::from_str::<Value>(&raw) {

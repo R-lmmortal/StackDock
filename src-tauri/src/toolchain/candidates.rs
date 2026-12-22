@@ -463,3 +463,69 @@ pub(super) fn python_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
     }
     python_candidates
 }
+
+/// Go discovery (official installer, `golang.org/dl` SDKs, scoop, mise, asdf, goenv, gvm, Homebrew).
+pub(super) fn go_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
+    let mut go_candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(v) = env::var("GOROOT") {
+        if !v.trim().is_empty() {
+            go_candidates.push(PathBuf::from(v));
+        }
+    }
+    if let Some(ref home) = user_home {
+        // `go install golang.org/dl/go1.x@latest` and GoLand both unpack SDKs here.
+        push_subdirs(&home.join("sdk"), &mut go_candidates);
+    }
+    #[cfg(windows)]
+    {
+        go_candidates.extend(find_in_path(&["go.exe"]));
+        for root in [r"C:\Program Files\Go", r"C:\Go", r"D:\Go"] {
+            let p = Path::new(root);
+            go_candidates.push(p.to_path_buf());
+            push_subdirs(p, &mut go_candidates);
+        }
+        if let Ok(local_app) = env::var("LOCALAPPDATA") {
+            let local_p = Path::new(&local_app);
+            go_candidates.push(local_p.join("Programs").join("Go"));
+            push_subdirs(
+                &local_p.join("mise").join("installs").join("go"),
+                &mut go_candidates,
+            );
+        }
+        if let Some(ref home) = user_home {
+            go_candidates.push(home.join("scoop").join("apps").join("go").join("current"));
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        go_candidates.extend(find_in_path(&["go"]));
+        go_candidates.push(PathBuf::from("/usr/local/go"));
+        if let Some(ref home) = user_home {
+            push_subdirs(
+                &home.join(".local/share/mise/installs/go"),
+                &mut go_candidates,
+            );
+            push_subdirs(&home.join(".goenv/versions"), &mut go_candidates);
+            push_subdirs(&home.join(".gvm/gos"), &mut go_candidates);
+            // asdf nests the SDK one level deeper: `installs/golang/<version>/go`.
+            let mut asdf_versions = Vec::new();
+            push_subdirs(&home.join(".asdf/installs/golang"), &mut asdf_versions);
+            for v in asdf_versions {
+                go_candidates.push(v.join("go"));
+            }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            for opt_root in ["/opt/homebrew/opt", "/usr/local/opt"] {
+                go_candidates.push(Path::new(opt_root).join("go/libexec"));
+                push_matching_subdirs(
+                    Path::new(opt_root),
+                    "go@",
+                    Some("libexec"),
+                    &mut go_candidates,
+                );
+            }
+        }
+    }
+    go_candidates
+}

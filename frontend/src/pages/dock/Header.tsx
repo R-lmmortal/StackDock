@@ -167,6 +167,7 @@ export function Header(props: DockState) {
               selectedService.kind === 'java_gradle' ||
               selectedService.kind === 'node' ||
               selectedService.kind === 'python' ||
+              selectedService.kind === 'go' ||
               Boolean(selectedService.pre_command)) && (
               <BuildActionMenu
                 service={selectedService}

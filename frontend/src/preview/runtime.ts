@@ -39,7 +39,9 @@ export const runtime: PreviewHandlers = {
         ? `  \x1b[32m➜\x1b[0m  Local:   \x1b[36mhttp://localhost:${port}/\x1b[0m`
         : svc?.kind === 'python'
           ? `\x1b[32mINFO\x1b[0m:     Uvicorn running on \x1b[36mhttp://127.0.0.1:${port}\x1b[0m (Press CTRL+C to quit)`
-          : `\x1b[32mINFO\x1b[0m Tomcat started on port(s): ${port} (http)`,
+          : svc?.kind === 'go'
+            ? `[GIN-debug] Listening and serving HTTP on :${port}`
+            : `\x1b[32mINFO\x1b[0m Tomcat started on port(s): ${port} (http)`,
     );
     emitPreview('service-status', snap);
     emitPreview('state-changed');

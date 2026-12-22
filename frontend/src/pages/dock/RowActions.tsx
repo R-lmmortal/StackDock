@@ -37,6 +37,7 @@ export function RowActions({
               svc.kind === 'java_gradle' ||
               svc.kind === 'node' ||
               svc.kind === 'python' ||
+              svc.kind === 'go' ||
               Boolean(svc.pre_command);
 
             return (

@@ -204,7 +204,7 @@ pub fn prepare_service_launch(
         }
     }
 
-    // 2. Resolve Maven / Gradle / Node build toolchains
+    // 2. Resolve Maven / Gradle / Node / Python / Go toolchains
     match service.kind.as_str() {
         "java_maven" => {
             let mvn_res = resolve_build_toolchain("maven", project, toolchains);
@@ -290,6 +290,19 @@ pub fn prepare_service_launch(
                 }
                 if home.is_dir() {
                     prepend_paths.push(home);
+                }
+            }
+        }
+        "go" => {
+            let go_res = resolve_build_toolchain("go", project, toolchains);
+            if let Some(ref tc) = go_res.toolchain {
+                let home = PathBuf::from(normalize_home_dir(&tc.home_path));
+                if let Some(goroot) = crate::toolchain::go_root_env(&home) {
+                    insert_env(&mut env_map, "GOROOT", goroot);
+                }
+                let bin = home.join("bin");
+                if bin.is_dir() {
+                    prepend_paths.push(bin);
                 }
             }
         }

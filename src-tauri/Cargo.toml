@@ -1,7 +1,7 @@
 [package]
 name = "stackdock"
 version = "0.3.0"
-description = "Lightweight local full-stack service dock for Node.js, Java (multi-module & multi-JDK), and Python"
+description = "Lightweight local full-stack service dock for Node.js, Java (multi-module & multi-JDK), Python, and Go"
 authors = ["Venustar-ZL"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Venustar-ZL/StackDock"

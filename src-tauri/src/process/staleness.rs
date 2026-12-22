@@ -120,6 +120,7 @@ pub fn detect_service_staleness(
             }
             None
         }
+        "go" => go::GoChanges::scan(service).since(threshold),
         _ => None,
     }
 }

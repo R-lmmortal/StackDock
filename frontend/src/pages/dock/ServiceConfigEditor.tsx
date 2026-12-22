@@ -86,6 +86,7 @@ export function ServiceConfigEditor(props: Parameters<typeof useServiceConfig>[0
                   <option value="java_gradle">Java Gradle</option>
                   <option value="java_jar">Java JAR</option>
                   <option value="python">Python</option>
+                  <option value="go">Go</option>
                   <option value="custom">{t('kind.custom')}</option>
                 </SelectField>
               </FieldLabel>

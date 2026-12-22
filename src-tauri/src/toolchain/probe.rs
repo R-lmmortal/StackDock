@@ -1,4 +1,4 @@
-//! Probing one directory to identify a JDK / Maven / Gradle / Node / Python install.
+//! Probing one directory to identify a JDK / Maven / Gradle / Node / Python / Go install.
 
 use super::*;
 
@@ -49,10 +49,11 @@ pub(super) fn normalize_home_dir(path: &Path) -> PathBuf {
     if brew_jdk_home.is_dir() {
         return brew_jdk_home;
     }
-    // Homebrew Maven / Gradle Cellar formulas wrap `libexec/bin/{mvn,gradle}` from `bin/`.
+    // Homebrew Maven / Gradle / Go Cellar formulas wrap `libexec/bin/{mvn,gradle,go}` from `bin/`.
     let brew_libexec = base.join("libexec");
     if brew_libexec.join("bin").join("mvn").is_file()
         || brew_libexec.join("bin").join("gradle").is_file()
+        || brew_libexec.join("bin").join("go").is_file()
     {
         return brew_libexec;
     }
@@ -273,6 +274,30 @@ pub fn probe_toolchain_path(kind: &str, raw_path: &Path) -> Option<ToolchainUpse
             Some(ToolchainUpsertIn {
                 id: None,
                 kind: "python".into(),
+                name,
+                version,
+                home_path: home_str,
+                is_default: None,
+            })
+        }
+        "go" => {
+            let go_bin = go_executable_in_dir(&home)?;
+            // Prefer the static VERSION file: running `go version` next to a go.mod may switch to,
+            // or even download, another toolchain.
+            let version = read_go_version_file(&home)
+                .or_else(|| {
+                    run_hidden_command(&go_bin, &["version"])
+                        .and_then(|o| parse_go_version_output(&o))
+                })
+                .unwrap_or_default();
+            let name = if version.is_empty() {
+                "Go".to_string()
+            } else {
+                format!("Go {version}")
+            };
+            Some(ToolchainUpsertIn {
+                id: None,
+                kind: "go".into(),
                 name,
                 version,
                 home_path: home_str,

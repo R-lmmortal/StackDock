@@ -46,7 +46,7 @@ pub(crate) fn parse_pyproject_name(content: &str) -> Option<String> {
     None
 }
 
-fn extract_dotenv_port(dir: &Path) -> Option<u16> {
+pub(super) fn extract_dotenv_port(dir: &Path) -> Option<u16> {
     for fname in [".env", ".env.local", ".env.development"] {
         let Ok(content) = fs::read_to_string(dir.join(fname)) else {
             continue;

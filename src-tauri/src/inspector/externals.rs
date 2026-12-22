@@ -118,6 +118,10 @@ pub(super) fn detect_external_components(
         RE_JDBC.get_or_init(|| Regex::new(r##"(jdbc:[a-zA-Z0-9_:-]+://[^\s'"#]+)"##).unwrap());
     // 1. Inspect Spring config files for concrete targets (JDBC, Redis, Nacos, MQ, ES, etc.)
     for rel in config_files {
+        // Raw `go.mod` also lists indirect modules. Its direct requirements arrive as build text.
+        if rel == "go.mod" {
+            continue;
+        }
         let p = module_dir.join(rel);
         let Ok(content) = fs::read_to_string(&p) else {
             continue;
@@ -237,24 +241,53 @@ pub(super) fn detect_external_components(
         }
     }
 
-    // 2. Scan build files (Gradle / Maven / Python manifests)
+    // 2. Scan build files (Gradle / Maven / Python / Go manifests)
     for (src_label, raw) in build_texts {
         let lower = raw.to_ascii_lowercase();
-        let checks: [(&str, &str, &[&str]); 21] = [
+        let checks: [(&str, &str, &[&str]); 26] = [
             (
                 "database",
                 "MySQL",
-                &["mysql-connector", "pymysql", "mysqlclient", "aiomysql"],
+                &[
+                    "mysql-connector",
+                    "pymysql",
+                    "mysqlclient",
+                    "aiomysql",
+                    "go-sql-driver/mysql",
+                    "gorm.io/driver/mysql",
+                ],
             ),
             (
                 "database",
                 "PostgreSQL",
-                &["org.postgresql", "postgresql", "psycopg", "asyncpg"],
+                &[
+                    "org.postgresql",
+                    "postgresql",
+                    "psycopg",
+                    "asyncpg",
+                    "github.com/lib/pq",
+                    "jackc/pgx",
+                    "gorm.io/driver/postgres",
+                ],
+            ),
+            (
+                "database",
+                "SQLite",
+                &[
+                    "mattn/go-sqlite3",
+                    "modernc.org/sqlite",
+                    "gorm.io/driver/sqlite",
+                ],
             ),
             ("database", "SQLAlchemy", &["sqlalchemy", "sqlmodel"]),
+            ("database", "GORM", &["gorm.io/gorm"]),
             ("database", "MyBatis-Plus", &["mybatis-plus"]),
             ("database", "MyBatis", &["mybatis-spring-boot"]),
-            ("database", "MongoDB", &["pymongo", "motor", "beanie"]),
+            (
+                "database",
+                "MongoDB",
+                &["pymongo", "motor", "beanie", "mongo-driver"],
+            ),
             (
                 "cache",
                 "Redis",
@@ -269,9 +302,19 @@ pub(super) fn detect_external_components(
             (
                 "mq",
                 "RabbitMQ",
-                &["spring-boot-starter-amqp", "pika", "aio-pika"],
+                &[
+                    "spring-boot-starter-amqp",
+                    "pika",
+                    "aio-pika",
+                    "rabbitmq/amqp091-go",
+                    "streadway/amqp",
+                ],
             ),
-            ("mq", "RocketMQ", &["rocketmq-spring-boot"]),
+            (
+                "mq",
+                "RocketMQ",
+                &["rocketmq-spring-boot", "rocketmq-client-go"],
+            ),
             (
                 "mq",
                 "Kafka",
@@ -280,12 +323,23 @@ pub(super) fn detect_external_components(
                     "kafka-python",
                     "aiokafka",
                     "confluent-kafka",
+                    "segmentio/kafka-go",
+                    "ibm/sarama",
+                    "shopify/sarama",
                 ],
             ),
+            ("mq", "NATS", &["nats-io/nats.go"]),
+            ("registry", "etcd", &["go.etcd.io/etcd"]),
+            ("rpc", "gRPC", &["google.golang.org/grpc"]),
             (
                 "registry",
                 "Nacos",
-                &["alibaba-nacos", "nacos-discovery", "nacos-config"],
+                &[
+                    "alibaba-nacos",
+                    "nacos-discovery",
+                    "nacos-config",
+                    "nacos-sdk-go",
+                ],
             ),
             ("rpc", "OpenFeign", &["spring-cloud-starter-openfeign"]),
             ("rpc", "Apache Dubbo", &["dubbo-spring-boot"]),

@@ -38,6 +38,8 @@ function kindLabel(kind: ServiceKind): string {
       return 'JAR';
     case 'python':
       return 'Python';
+    case 'go':
+      return 'Go';
     default:
       return 'Custom';
   }

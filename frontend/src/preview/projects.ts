@@ -246,6 +246,18 @@ export const projects: PreviewHandlers = {
           description: 'Python · FastAPI / Uvicorn',
           recommended: true,
         },
+        {
+          name: 'notify-api',
+          kind: 'go',
+          root_dir: scanDir,
+          working_dir: `${scanDir}\\notify`,
+          module_name: 'notify/cmd/api',
+          command: 'go run ./cmd/api',
+          pre_command: '',
+          expected_port: 8093,
+          description: 'Go · Gin (go run ./cmd/api)',
+          recommended: true,
+        },
       ],
       changed: existing.slice(0, 1).map((svc) => ({
         service_id: svc.id,

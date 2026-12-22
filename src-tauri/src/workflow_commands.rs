@@ -135,6 +135,8 @@ fn check_tools(svc: &Service, project: &Project, tools: &[Toolchain], issues: &m
         "java_maven" => ("maven", "mvn"),
         "node" => ("node", "node"),
         "python" => ("python", "python"),
+        // `air` compiles through the go command. A prebuilt binary or script does not need it.
+        "go" if matches!(first_shell_token(&svc.command), "go" | "go.exe" | "air") => ("go", "go"),
         _ => return,
     };
     let selected = crate::toolchain::resolve_build_toolchain(kind, Some(project), tools).toolchain;

@@ -39,6 +39,7 @@ fn rel_display(path: &Path, base: &Path) -> String {
 }
 
 mod externals;
+mod go;
 mod gradle;
 mod maven;
 mod modules;
@@ -53,6 +54,7 @@ mod tree;
 pub(crate) use gradle::parse_gradle_project_deps;
 
 use externals::{detect_external_components, detect_node_proxy_targets, extract_port_from_url};
+use go::collect_go;
 use gradle::collect_gradle;
 use maven::collect_maven;
 use modules::{
@@ -145,6 +147,7 @@ pub fn inspect_service_architecture(
         "java_maven" => collect_maven(&ctx, &mut out),
         "node" => collect_node(&ctx, &mut out),
         "python" => collect_python(&ctx, &mut out),
+        "go" => collect_go(&ctx, &mut out),
         _ => collect_plain(service, &mut out),
     };
 

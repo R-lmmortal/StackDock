@@ -38,6 +38,7 @@ export function BuildActionMenu({
 
   const isJava = service.kind === 'java_maven' || service.kind === 'java_gradle';
   const isPython = service.kind === 'python';
+  const isGo = service.kind === 'go';
   const refreshHint =
     service.kind === 'java_gradle'
       ? '--refresh-dependencies'
@@ -45,7 +46,9 @@ export function BuildActionMenu({
         ? t('build.mvnRefreshHint')
         : isPython
           ? t('build.pyRefreshHint')
-          : t('build.nodeRefreshHint');
+          : isGo
+            ? t('build.goRefreshHint')
+            : t('build.nodeRefreshHint');
   const packageLabel =
     service.kind === 'java_gradle'
       ? t('build.gradlePackage')
@@ -53,7 +56,9 @@ export function BuildActionMenu({
         ? t('build.mavenPackage')
         : isPython
           ? t('build.pyPackage')
-          : t('build.nodePackage');
+          : isGo
+            ? t('build.goPackage')
+            : t('build.nodePackage');
 
   return (
     <div ref={wrapRef} className="relative">

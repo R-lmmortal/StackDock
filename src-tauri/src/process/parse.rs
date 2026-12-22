@@ -59,6 +59,47 @@ pub fn strip_ansi(input: &str) -> String {
     re.replace_all(input, "").into_owned()
 }
 
+/// Explicit level of a structured line: `level=info` (slog, logrus) or `"level":"info"` (zap, zerolog).
+fn structured_log_level(plain_text: &str) -> Option<&'static str> {
+    static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    let re = RE.get_or_init(|| {
+        Regex::new(r#"(?i)(?:^|[\s{,])(?:level=|"level"\s*:\s*)"?([a-z]+)"#).unwrap()
+    });
+    let level = re.captures(plain_text)?[1].to_ascii_lowercase();
+    match level.as_str() {
+        "error" | "fatal" | "panic" | "dpanic" | "critical" => Some("error"),
+        "warn" | "warning" => Some("warn"),
+        "info" | "debug" | "trace" => Some("info"),
+        _ => None,
+    }
+}
+
+/// `./main.go:12:5: undefined: foo`, as printed by the Go compiler.
+fn is_go_compile_error(plain_text: &str) -> bool {
+    static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^(?:vet: )?\S+\.go:[0-9]+:[0-9]+: ").unwrap())
+        .is_match(plain_text)
+}
+
+/// Go's standard `log` package writes every message to stderr as `2026/01/02 15:04:05 text`.
+/// Messages that mention a failure keep the stderr default, since `log.Fatal` looks the same.
+fn is_plain_go_log(plain_text: &str) -> bool {
+    static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    let re = RE.get_or_init(|| {
+        Regex::new(r"^[0-9]{4}/[0-9]{2}/[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)? [^\[]")
+            .unwrap()
+    });
+    if !re.is_match(plain_text) {
+        return false;
+    }
+    let lower = plain_text.to_ascii_lowercase();
+    ![
+        "error", "fail", "fatal", "panic", "refused", "denied", "bind:",
+    ]
+    .iter()
+    .any(|word| lower.contains(word))
+}
+
 pub fn classify_log_level(stream: &str, plain_text: &str) -> &'static str {
     if stream == "system" {
         let lower = plain_text.to_ascii_lowercase();
@@ -85,7 +126,13 @@ pub fn classify_log_level(stream: &str, plain_text: &str) -> &'static str {
         return "info";
     }
 
-    let upper = plain_text.to_ascii_uppercase();
+    // zap's console encoder separates columns with tabs.
+    let upper = plain_text.to_ascii_uppercase().replace('\t', " ");
+    if upper.contains("LEVEL") {
+        if let Some(level) = structured_log_level(plain_text) {
+            return level;
+        }
+    }
     if upper.contains(" ERROR ")
         || upper.starts_with("ERROR")
         || upper.contains("[ERROR]")
@@ -101,6 +148,9 @@ pub fn classify_log_level(stream: &str, plain_text: &str) -> &'static str {
         || upper.contains("TRACEBACK (MOST RECENT CALL LAST):")
         || upper.contains("MODULENOTFOUNDERROR:")
         || upper.contains("SYNTAXERROR:")
+        || plain_text.starts_with("panic: ")
+        || plain_text.starts_with("fatal error: ")
+        || is_go_compile_error(plain_text)
     {
         return "error";
     }
@@ -118,6 +168,8 @@ pub fn classify_log_level(stream: &str, plain_text: &str) -> &'static str {
             || upper.contains(" INFO:")
             || upper.contains("[INFO]")
             || upper.contains("PICKED UP ")
+            || plain_text.starts_with("go: downloading ")
+            || is_plain_go_log(plain_text)
         {
             return "info";
         }
@@ -135,6 +187,7 @@ pub fn extract_urls_and_ports(line: &str) -> (Vec<String>, Vec<u16>) {
     static RE_URL: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
     static RE_SERVER_PORT: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
     static RE_LISTEN_PORT: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    static RE_LISTEN_ADDR: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
 
     let re_url = RE_URL.get_or_init(|| {
         Regex::new(
@@ -152,6 +205,15 @@ pub fn extract_urls_and_ports(line: &str) -> (Vec<String>, Vec<u16>) {
         Regex::new(r"(?i)(?:listening|running)\s+(?:on|at)\s+port[:\s]+([0-9]{2,5})").unwrap()
     });
 
+    // Go services print bare addresses: `Listening and serving HTTP on :8080`,
+    // `http server started on [::]:1323`, `msg=listening addr=:8080`.
+    let re_listen_addr = RE_LISTEN_ADDR.get_or_init(|| {
+        Regex::new(
+            r#"(?i)(?:\b(?:listening|serving|started|running)\b.{0,40}?\s(?:on|at)\s+|\baddr(?:ess)?"?[=:]\s*"?)(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])?:([0-9]{2,5})\b"#,
+        )
+        .unwrap()
+    });
+
     for cap in re_url.captures_iter(&clean) {
         let raw_url = cap[1]
             .trim_end_matches(['.', ',', ';', ')', ']', '"', '\''])
@@ -167,7 +229,7 @@ pub fn extract_urls_and_ports(line: &str) -> (Vec<String>, Vec<u16>) {
         }
     }
 
-    for re in [re_server_port, re_listen_port] {
+    for re in [re_server_port, re_listen_port, re_listen_addr] {
         for cap in re.captures_iter(&clean) {
             if let Ok(port) = cap[1].parse::<u16>() {
                 if port > 0 {

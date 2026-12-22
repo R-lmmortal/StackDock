@@ -19,6 +19,8 @@ fn is_key_project_file(name_low: &str) -> bool {
             | "uv.lock"
             | "poetry.lock"
             | "manage.py"
+            | "go.mod"
+            | "go.work"
             | ".env"
             | ".env.local"
             | "vite.config.ts"
@@ -66,7 +68,15 @@ fn dir_entry_sort_key(
         }
         if matches!(
             name_low.as_str(),
-            "src" | "app" | "config" | "packages" | "modules" | "services"
+            "src"
+                | "app"
+                | "config"
+                | "packages"
+                | "modules"
+                | "services"
+                | "cmd"
+                | "internal"
+                | "pkg"
         ) {
             return (2, name_low);
         }
@@ -155,6 +165,8 @@ pub(super) fn build_directory_tree(
                     "pyproject.toml" | "requirements.txt" | "manage.py"
                 ) {
                     Some(crate::i18n::tr("Python 配置", "Python Config").to_string())
+                } else if matches!(name_low.as_str(), "go.mod" | "go.work") {
+                    Some(crate::i18n::tr("Go 配置", "Go Config").to_string())
                 } else {
                     None
                 };

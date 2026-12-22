@@ -3,8 +3,8 @@
   <h1>StackDock</h1>
   <p><strong>面向本地全栈开发的轻量桌面服务控制台</strong></p>
   <p>
-    一站式托管 <strong>Node.js 前端</strong> · <strong>Java 多模块后端（Maven / Gradle / JAR）</strong> · <strong>Python 服务</strong><br />
-    零侵入配置 · 多版本 JDK / Python 切换 · Windows x64 与 macOS Apple Silicon
+    一站式托管 <strong>Node.js 前端</strong> · <strong>Java 多模块后端（Maven / Gradle / JAR）</strong> · <strong>Python / Go 服务</strong><br />
+    零侵入配置 · 多版本 JDK / Python / Go 切换 · Windows x64 与 macOS Apple Silicon
   </p>
   <p>
     <strong>简体中文</strong> · <a href="README_en.md">English</a>
@@ -89,10 +89,11 @@ StackDock 不替代代码编辑器，也不替代 Docker 运行数据库与中�
 - **Java 多模块**：原生支持 **Maven 多模块**（`-pl <module>` / `mvnw.cmd` / `./mvnw`）、**Gradle 多项目**（`:<module>:bootRun` / `gradlew.bat` / `./gradlew`）与可执行 JAR；自动识别 `spring.application.name`、启动类、COLA / DDD 分层模块与库模块，过滤不可启动的子库。
 - **Node.js 前端**：自动识别 `pnpm` / `yarn` / `npm` / `bun` 脚本与常见开发端口。
 - **Python 服务**：一等支持 **FastAPI / Uvicorn、Django、Flask、Streamlit 与自定义 Python 脚本**；启动时自动激活项目 `.venv` / `venv` / `.conda` 虚拟环境，注入 `PYTHONUNBUFFERED=1`、`PYTHONUTF8=1` 与彩色输出，并修正 Uvicorn `stderr` 的 `INFO:` 日志级别归类。
+- **Go 服务**：读取 `go.mod` / `go.work`，为每个 `package main` 生成 `go run` 启动项，识别 Gin、Echo、Fiber、Kratos、go-zero 等框架和常见端口配置；源码或 `go.mod` 变更后提示重启，并正确归类标准库 `log`、`slog`、zap 写到 `stderr` 的日志级别。
 - **目录一键导入、增量重扫与配置包迁移**：选择项目根目录即可自动扫描全部候选服务并推荐启动项；支持目录增量重扫差异对比，以及脱敏后的项目配置包导入/导出。
 
 ### 2. 多版本工具链按需隔离（不污染系统环境变量）
-- 自动发现本机 **JDK（8 / 11 / 17 / 21+）**、**Maven**、**Gradle**、**Node.js** 与 **Python（系统 / `uv` / `pyenv` / Conda，自动跳过 Windows Store 占位别名）**。
+- 自动发现本机 **JDK（8 / 11 / 17 / 21+）**、**Maven**、**Gradle**、**Node.js**、**Python（系统 / `uv` / `pyenv` / Conda，自动跳过 Windows Store 占位别名）** 与 **Go**。
 - **三级优先级解析**：`服务级覆盖 > 项目级默认 > 全局默认 > 系统 PATH`，仅向目标子进程注入 `JAVA_HOME` / `PATH`，绝不改动全局系统环境变量。
 
 ### 3. 可靠的进程树与构建编排
@@ -231,7 +232,7 @@ StackDock/
 │       ├── process/                # 进程树、启停编排、日志管线、资源采样、变更检测与回归测试
 │       ├── workflow.rs             # 启动集合、依赖拓扑排序与环境覆盖
 │       ├── workflow_commands.rs    # 编排与一键诊断 IPC
-│       ├── scanner/                # 目录扫描：Maven / Gradle / Node / Python / JAR，按构建工具分文件
+│       ├── scanner/                # 目录扫描：Maven / Gradle / Node / Python / Go / JAR，按构建工具分文件
 │       ├── rescan.rs               # 已有项目增量重扫描与差异对比
 │       ├── bundle/                 # .stackdock.json 项目配置包脱敏导出与重锚导入
 │       ├── toolchain/              # 工具链发现与三级优先级解析，按工具链类型列出候选目录

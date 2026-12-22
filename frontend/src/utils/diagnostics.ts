@@ -2,10 +2,12 @@ import type { LogEntry, ServiceStatus } from '../api';
 
 // Prefer specific root causes over generic build failures and connection errors.
 const rules = [
-  ['port', /EADDRINUSE|address already in use|port \d+ (?:is |was )?already in use|端口.{0,10}被占用|WinError 10048/i],
+  ['port', /EADDRINUSE|address already in use|port \d+ (?:is |was )?already in use|端口.{0,10}被占用|WinError 10048|Only one usage of each socket address/i],
+  ['antivirus', /contains a virus or potentially unwanted software|文件包含病毒或潜在的垃圾软件/i],
   ['jdk', /UnsupportedClassVersionError|invalid (?:target |source )?release|release version .{1,16} not supported|class file (?:major )?version|JAVA_HOME.{0,80}(?:invalid|not set|not defined)|未找到.{0,10}JDK/i],
   ['secret', /missing secret|secret .{1,64} not found|缺少凭据|凭据.{0,64}不存在|could not resolve placeholder|(?:required|missing) (?:environment variable|env var)/i],
   ['python', /ModuleNotFoundError|No module named|ImportError:|No matching distribution found|未找到 Python/i],
+  ['go', /missing go\.sum entry|no required module provides package|cannot find module providing package|go\.mod file not found|go\.mod requires go >=|build constraints exclude all Go files|\S\.go:\d+:\d+: /i],
   ['node', /ERR_MODULE_NOT_FOUND|Cannot find (?:module|package)|ERR_PNPM_OUTDATED_LOCKFILE|npm (?:err!|error) (?:code ERESOLVE|missing script)|ERR_REQUIRE_ESM/i],
   ['redis', /RedisConnectionFailureException|Unable to connect to Redis|JedisConnectionException|redis.{0,100}(?:refused|timed? ?out|NOAUTH)|NOAUTH Authentication required/i],
   ['nacos', /NacosException|nacos.{0,120}(?:fail|refused|unavailable|not connected|timeout)|failed to connect to nacos/i],

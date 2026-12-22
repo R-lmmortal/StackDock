@@ -30,6 +30,8 @@ function kindLabel(kind: ServiceKind): string {
       return 'JAR';
     case 'python':
       return 'Python';
+    case 'go':
+      return 'Go';
     default:
       return 'Custom';
   }
@@ -37,7 +39,7 @@ function kindLabel(kind: ServiceKind): string {
 
 function kindTone(kind: ServiceKind): 'ok' | 'accent' | 'warn' {
   if (kind === 'node') return 'ok';
-  if (kind === 'python' || kind === 'java_jar') return 'accent';
+  if (kind === 'python' || kind === 'go' || kind === 'java_jar') return 'accent';
   return 'warn';
 }
 

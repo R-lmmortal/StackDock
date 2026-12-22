@@ -35,8 +35,8 @@ fn validate_toolchain_kind(raw: &str) -> AppResult<String> {
         Ok(trimmed)
     } else {
         Err(AppError::BadRequest(crate::tf!(
-            "不支持的工具链类型：{raw}（仅允许 jdk / maven / gradle / node / python）",
-            "Unsupported toolchain kind: {raw} (allowed: jdk / maven / gradle / node / python)"
+            "不支持的工具链类型：{raw}（仅允许 jdk / maven / gradle / node / python / go）",
+            "Unsupported toolchain kind: {raw} (allowed: jdk / maven / gradle / node / python / go)"
         )))
     }
 }
@@ -47,8 +47,8 @@ fn validate_service_kind(raw: &str) -> AppResult<String> {
         Ok(trimmed)
     } else {
         Err(AppError::BadRequest(crate::tf!(
-            "不支持的服务类型：{raw}（仅允许 node / java_maven / java_gradle / java_jar / python / custom）",
-            "Unsupported service kind: {raw} (allowed: node / java_maven / java_gradle / java_jar / python / custom)"
+            "不支持的服务类型：{raw}（仅允许 node / java_maven / java_gradle / java_jar / python / go / custom）",
+            "Unsupported service kind: {raw} (allowed: node / java_maven / java_gradle / java_jar / python / go / custom)"
         )))
     }
 }

@@ -1,5 +1,17 @@
 # 版本记录 · Changelog
 
+## 未发布 · Unreleased
+
+- 新增 Go 服务类型。扫描 `go.mod` 和 `go.work` 时为每个 `package main` 生成启动项，识别常见框架与端口。迁移、代码生成等一次性命令会列出，但默认不勾选。
+- 自动探测本机 Go 工具链，支持编译检查、下载依赖和编译到 `bin/`。源码或依赖变更后提示重启。
+- 结构化日志（`level=info`、`"level":"info"`）按自身级别显示，不再因写入 `stderr` 而归为警告。
+
+### English
+
+- Added Go services. Scanning `go.mod` and `go.work` offers a launch command for each `package main` and detects common frameworks and ports. One-off commands such as migrations and code generators are listed but not preselected.
+- Go toolchains are detected automatically. Build actions check compilation, download modules or compile to `bin/`. StackDock suggests a restart when sources or dependencies change.
+- Structured logs (`level=info`, `"level":"info"`) keep their own level instead of showing as warnings because they were written to `stderr`.
+
 ## 0.3.0 · 2026-12-20
 
 ### 启动与排错

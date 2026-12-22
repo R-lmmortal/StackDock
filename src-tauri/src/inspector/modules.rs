@@ -88,7 +88,13 @@ pub(super) fn scan_module_source_stats(
 ) -> (u32, bool, Option<SystemTime>) {
     let mut roots = Vec::new();
     let mut visited_dirs: HashSet<String> = HashSet::new();
-    for rel in ["src/main", "src", "app", "pages"] {
+    // Go keeps packages anywhere in the module, so `app/` or `src/` is never the whole source tree.
+    let source_roots: &[&str] = if mod_dir.join("go.mod").is_file() {
+        &[]
+    } else {
+        &["src/main", "src", "app", "pages"]
+    };
+    for &rel in source_roots {
         let p = mod_dir.join(rel);
         if p.is_dir() && visited_dirs.insert(normalize_path_key(&p)) {
             roots.push(p);
@@ -144,6 +150,7 @@ pub(super) fn scan_module_source_stats(
                     | "jsx"
                     | "vue"
                     | "py"
+                    | "go"
                     | "svelte"
                     | "yml"
                     | "yaml"
@@ -163,6 +170,7 @@ pub(super) fn scan_module_source_stats(
                         | "vue"
                         | "svelte"
                         | "py"
+                        | "go"
                 ) {
                     count += 1;
                 }
@@ -231,6 +239,29 @@ pub(super) fn find_latest_artifact(
                     if let Ok(mtime) = meta.modified() {
                         best = Some((mtime, p, meta.len()));
                     }
+                }
+            }
+        }
+    }
+
+    // The "package" build action writes Go binaries to `bin/` under the working directory.
+    if service.kind == "go" {
+        for entry in fs::read_dir(Path::new(&service.working_dir).join("bin"))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let path = entry.path();
+            let is_binary = match path.extension().and_then(|e| e.to_str()) {
+                Some(ext) => ext.eq_ignore_ascii_case("exe"),
+                None => cfg!(not(windows)),
+            };
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            if let Ok(mtime) = meta.modified() {
+                if is_binary && meta.is_file() && best.as_ref().is_none_or(|(b, _, _)| mtime > *b) {
+                    best = Some((mtime, path, meta.len()));
                 }
             }
         }

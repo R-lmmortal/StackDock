@@ -19,7 +19,9 @@ export const inspection: PreviewHandlers = {
             ? 'Node.js (pnpm)'
             : svc?.kind === 'python'
               ? 'Python (uv)'
-              : 'Executable JAR';
+              : svc?.kind === 'go'
+                ? 'Go Modules'
+                : 'Executable JAR';
 
     const fixture = { sid, svc, now, buildTool };
     if (isNode) return nodeArchitecture(fixture);
@@ -65,7 +67,13 @@ export const inspection: PreviewHandlers = {
       : [];
     const logs = previewState.serviceLogs.get(sid) ?? [];
     const procName =
-      svc?.kind === 'node' ? 'node.exe' : svc?.kind === 'python' ? 'python.exe' : 'java.exe';
+      svc?.kind === 'node'
+        ? 'node.exe'
+        : svc?.kind === 'python'
+          ? 'python.exe'
+          : svc?.kind === 'go'
+            ? `${svc.name}.exe`
+            : 'java.exe';
     const activePort = svc?.expected_port ?? snap.detected_ports[0];
     const livePorts: PortEntry[] =
       running && activePort
@@ -81,7 +89,9 @@ export const inspection: PreviewHandlers = {
                   ? 'C:\\Program Files\\nodejs\\node.exe'
                   : svc?.kind === 'python'
                     ? 'C:\\Users\\dev\\AppData\\Local\\Programs\\Python\\Python312\\python.exe'
-                    : 'C:\\Users\\dev\\.jdks\\temurin-21.0.5\\bin\\java.exe',
+                    : svc?.kind === 'go'
+                      ? `C:\\Users\\dev\\AppData\\Local\\Temp\\go-build\\${svc.name}.exe`
+                      : 'C:\\Users\\dev\\.jdks\\temurin-21.0.5\\bin\\java.exe',
               managed_service_id: sid,
               managed_service_name: svc?.name ?? sid,
               expected_by_services: svc ? [svc.name] : [],

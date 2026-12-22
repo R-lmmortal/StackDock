@@ -34,7 +34,7 @@ Look for `StackDock_0.3.0_aarch64.dmg: OK`. If there is no output, a file is mis
 
 ![StackDock’s first-run screen on macOS with a directory picker, JDK detection and manual project creation](assets/macos-first-run-en.jpg)
 
-1. Press `⌘4` to open **Toolchains** and run auto-detection. You can add missing runtimes manually. StackDock itself does not need Rust installed. Your project may need a JDK, Node.js or Python.
+1. Press `⌘4` to open **Toolchains** and run auto-detection. You can add missing runtimes manually. StackDock itself does not need Rust installed. Your project may need a JDK, Node.js, Python or Go.
 2. Press `⌘O` to scan a trusted project directory and import the services you need. Review the working directory, startup and pre-build commands, and port before starting a service.
 3. Inspect the live logs. Use `⌘3` to check listeners in Port Radar, `⌘1` to return to the service dock and `⌘K` to search for services.
 4. Closing the window keeps services running by default. Reopen it from the Dock or menu bar. Choose **Stop All** to stop services, or press `⌘Q` to quit StackDock and stop its managed services.

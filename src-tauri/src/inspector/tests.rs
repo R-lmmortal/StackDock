@@ -340,3 +340,54 @@ fn inspector_handles_symlink_cycles_without_looping_or_duplicate_counts() {
         "cyclic symlink directory must not recursively expand its children"
     );
 }
+
+#[test]
+fn inspects_go_module_name_middleware_and_sources() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("shop");
+    fs::create_dir_all(root.join("cmd/server")).unwrap();
+    fs::create_dir_all(root.join("app/user")).unwrap();
+    fs::write(
+        root.join("go.mod"),
+        "module acme.dev/shop\n\nrequire (\n\tgithub.com/labstack/echo/v4 v4.12.0\n\tgithub.com/jackc/pgx/v5 v5.6.0\n\tgithub.com/redis/go-redis/v9 v9.5.0\n\tgithub.com/segmentio/kafka-go v0.4.47 // indirect\n)\n",
+    )
+    .unwrap();
+    fs::write(root.join("cmd/server/main.go"), "package main\n").unwrap();
+    fs::write(root.join("app/user/user.go"), "package user\n").unwrap();
+
+    let dir = root.to_string_lossy().to_string();
+    let mut svc = Service {
+        id: "svc-go".into(),
+        project_id: "p".into(),
+        name: "shop".into(),
+        kind: "go".into(),
+        root_dir: dir.clone(),
+        working_dir: dir,
+        module_name: "cmd/server".into(),
+        command: "go run ./cmd/server".into(),
+        pre_command: String::new(),
+        jdk_id: None,
+        jvm_args: String::new(),
+        spring_profile: String::new(),
+        env_json: "{}".into(),
+        expected_port: Some(8080),
+        auto_start_order: 0,
+        auto_build_before_start: false,
+        sort_order: 0,
+        created_at: String::new(),
+        updated_at: String::new(),
+    };
+    let arch = inspect_service_architecture(&svc, None, &[], None).unwrap();
+    assert_eq!(arch.detected_app_name.as_deref(), Some("shop-server"));
+    assert_eq!(arch.build_tool_label, "Go Modules");
+    assert!(arch.architecture_pattern.contains("Echo"));
+    assert_eq!(arch.modules[0].source_files, 2);
+    assert!(arch.modules[0].rel_path.ends_with("cmd/server"));
+    let names: Vec<_> = arch.external_components.iter().map(|c| &c.name).collect();
+    assert_eq!(names, ["PostgreSQL", "Redis"]);
+
+    // The main package is unknown behind another launcher, so no rename is suggested.
+    svc.command = "air".into();
+    let arch = inspect_service_architecture(&svc, None, &[], None).unwrap();
+    assert_eq!(arch.detected_app_name, None);
+}

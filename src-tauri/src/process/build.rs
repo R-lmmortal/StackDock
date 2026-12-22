@@ -54,7 +54,7 @@ fn quote_if_whitespace(arg: &str) -> String {
     }
 }
 
-/// Derives the concrete shell command for multi-module Java / Node build actions.
+/// Derives the concrete shell command for Java / Node / Python / Go build actions.
 pub fn derive_build_command(service: &Service, action: &str) -> Option<String> {
     if action == "prebuild" && !service.pre_command.trim().is_empty() {
         return Some(service.pre_command.trim().to_string());
@@ -142,6 +142,35 @@ pub fn derive_build_command(service: &Service, action: &str) -> Option<String> {
                     "package" => Some(format!("{py_bin} -m build")),
                     _ => None,
                 }
+            }
+        }
+        "go" => {
+            let run = parse_go_run(&service.command);
+            let go = if run.is_some() {
+                extract_tool_prefix(&service.command, "go")
+            } else {
+                "go"
+            };
+            // Other launchers (`air`, `make run`) hide the package, so cover the whole module.
+            let target = run
+                .map(|r| {
+                    r.flags
+                        .iter()
+                        .chain(&r.packages)
+                        .map(|arg| quote_if_whitespace(arg))
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                })
+                .unwrap_or_else(|| "./...".into());
+            // Go treats the null device as "compile and link, keep nothing": it reports errors and
+            // warms the build cache without leaving a binary in the user's repository.
+            let discard = if cfg!(windows) { "NUL" } else { "/dev/null" };
+            match action {
+                "prebuild" => Some(format!("{go} build -o {discard} {target}")),
+                "clean" => Some(format!("{go} build -a -o {discard} {target}")),
+                "refresh_deps" => Some(format!("{go} mod download")),
+                "package" => Some(format!("{go} build -o bin/ {target}")),
+                _ => None,
             }
         }
         _ => {
