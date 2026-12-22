@@ -53,6 +53,9 @@ pub struct Project {
     pub default_jdk_id: Option<String>,
     pub default_maven_id: Option<String>,
     pub default_gradle_id: Option<String>,
+    pub default_node_id: Option<String>,
+    pub default_python_id: Option<String>,
+    pub default_go_id: Option<String>,
     pub wait_for_port_ready: bool,
     pub notes: String,
     pub sort_order: i64,
@@ -72,6 +75,12 @@ pub struct ProjectCreateIn {
     #[serde(default)]
     pub default_gradle_id: Option<String>,
     #[serde(default)]
+    pub default_node_id: Option<String>,
+    #[serde(default)]
+    pub default_python_id: Option<String>,
+    #[serde(default)]
+    pub default_go_id: Option<String>,
+    #[serde(default)]
     pub wait_for_port_ready: bool,
     #[serde(default)]
     pub notes: String,
@@ -89,6 +98,12 @@ pub struct ProjectUpdateIn {
     pub default_maven_id: Option<Option<String>>,
     #[serde(default, deserialize_with = "deserialize_double_option")]
     pub default_gradle_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub default_node_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub default_python_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub default_go_id: Option<Option<String>>,
     pub wait_for_port_ready: Option<bool>,
     pub notes: Option<String>,
     pub sort_order: Option<i64>,
@@ -106,6 +121,8 @@ pub struct Service {
     pub command: String,
     pub pre_command: String,
     pub jdk_id: Option<String>,
+    /// Chosen Node.js, Python or Go toolchain. Ignored unless its kind matches the service.
+    pub runtime_id: Option<String>,
     pub jvm_args: String,
     pub spring_profile: String,
     pub env_json: String,
@@ -132,6 +149,8 @@ pub struct ServiceCreateIn {
     pub pre_command: String,
     #[serde(default)]
     pub jdk_id: Option<String>,
+    #[serde(default)]
+    pub runtime_id: Option<String>,
     #[serde(default)]
     pub jvm_args: String,
     #[serde(default)]
@@ -164,6 +183,8 @@ pub struct ServiceUpdateIn {
     pub pre_command: Option<String>,
     #[serde(default, deserialize_with = "deserialize_double_option")]
     pub jdk_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub runtime_id: Option<Option<String>>,
     pub jvm_args: Option<String>,
     pub spring_profile: Option<String>,
     pub env_json: Option<String>,
@@ -186,6 +207,9 @@ pub struct ScannedServiceCandidate {
     pub expected_port: Option<u16>,
     pub description: String,
     pub recommended: bool,
+    /// Registered toolchain the project asks for, such as the conda environment it names.
+    #[serde(default)]
+    pub runtime_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -52,7 +52,10 @@ impl ProcessManager {
         let launch_script = gradle_launch_script(&self.support_dir, &service.id);
         remove_gradle_launch_files(&launch_script)?;
 
-        let mut cmd = platform::build_shell_command(&prepared.command_line);
+        let mut cmd = platform::build_shell_command(&format!(
+            "{}{}",
+            prepared.shell_setup, prepared.command_line
+        ));
         cmd.current_dir(&prepared.working_dir);
         cmd.stdin(Stdio::null());
         cmd.stdout(Stdio::piped());
@@ -163,10 +166,11 @@ impl ProcessManager {
             .as_ref()
             .map(|(_, lbl)| *lbl)
             .unwrap_or_else(|| crate::i18n::tr("启动", "Start"));
-        let jdk_banner = prepared
+        let runtime_banner = prepared
             .resolved_jdk_label
             .as_ref()
             .map(|j| format!(" | JDK: {j}"))
+            .or_else(|| prepared.runtime_label.as_ref().map(|r| format!(" | {r}")))
             .unwrap_or_default();
         let git_banner = git_branch
             .map(|b| format!(" | Git: {b}"))
@@ -175,8 +179,8 @@ impl ProcessManager {
             &service.id,
             "system",
             crate::tf!(
-                "▶ {action_label}「{}」(PID: {}){jdk_banner}{git_banner}",
-                "▶ {action_label} \"{}\" (PID: {}){jdk_banner}{git_banner}",
+                "▶ {action_label}「{}」(PID: {}){runtime_banner}{git_banner}",
+                "▶ {action_label} \"{}\" (PID: {}){runtime_banner}{git_banner}",
                 service.name,
                 pid.map(|p| p.to_string()).unwrap_or_else(|| "-".into())
             ),
@@ -207,8 +211,8 @@ impl ProcessManager {
             "info",
             "service",
             &crate::tf!(
-                "{action_label}「{}」{jdk_banner}",
-                "{action_label} \"{}\"{jdk_banner}",
+                "{action_label}「{}」{runtime_banner}",
+                "{action_label} \"{}\"{runtime_banner}",
                 service.name
             ),
         );

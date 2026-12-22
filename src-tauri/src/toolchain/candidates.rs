@@ -312,7 +312,7 @@ pub(super) fn node_candidates() -> Vec<PathBuf> {
     node_candidates
 }
 
-/// Python discovery (system installs, uv, pyenv, conda, scoop — skipping WindowsApps stub).
+/// Python discovery (system installs, pyenv, scoop — skipping WindowsApps stub).
 pub(super) fn python_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
     let mut python_candidates: Vec<PathBuf> = Vec::new();
     #[cfg(windows)]
@@ -336,11 +336,6 @@ pub(super) fn python_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
                     .join("python")
                     .join("current"),
             );
-            for conda_dir in ["miniconda3", "anaconda3", "miniforge3"] {
-                let c = home.join(conda_dir);
-                python_candidates.push(c.clone());
-                push_subdirs(&c.join("envs"), &mut python_candidates);
-            }
         }
         for root in [r"C:\Program Files", r"C:\", r"D:\"] {
             if let Ok(entries) = fs::read_dir(root) {
@@ -358,11 +353,6 @@ pub(super) fn python_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
         python_candidates.extend(find_in_path(&["python3", "python"]));
         if let Some(ref home) = user_home {
             push_subdirs(&home.join(".pyenv/versions"), &mut python_candidates);
-            for conda_dir in ["miniconda3", "anaconda3", "miniforge3", "mambaforge"] {
-                let c = home.join(conda_dir);
-                python_candidates.push(c.clone());
-                push_subdirs(&c.join("envs"), &mut python_candidates);
-            }
         }
         #[cfg(target_os = "macos")]
         {
@@ -380,18 +370,6 @@ pub(super) fn python_candidates(user_home: &Option<PathBuf>) -> Vec<PathBuf> {
                     Some("libexec"),
                     &mut python_candidates,
                 );
-            }
-            for sys_conda in [
-                "/opt/homebrew/Caskroom/miniforge/base",
-                "/opt/homebrew/Caskroom/miniconda/base",
-                "/usr/local/Caskroom/miniforge/base",
-                "/usr/local/Caskroom/miniconda/base",
-                "/opt/miniconda3",
-                "/opt/anaconda3",
-            ] {
-                let c = PathBuf::from(sys_conda);
-                python_candidates.push(c.clone());
-                push_subdirs(&c.join("envs"), &mut python_candidates);
             }
         }
     }

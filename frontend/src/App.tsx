@@ -583,7 +583,7 @@ export function App() {
           <NewServiceDrawer
             open={newServiceDrawerOpen}
             projects={projects}
-            jdks={jdks}
+            toolchains={toolchains}
             initialProjectId={newServiceProjectId}
             onClose={() => setNewServiceDrawerOpen(false)}
             onCreated={(sid) => {

@@ -179,6 +179,7 @@ fn derives_multi_module_build_commands_and_detects_jar_and_source_staleness() {
         command: "gradlew.bat :start:bootRun".into(),
         pre_command: "gradlew.bat :start:assemble -x test".into(),
         jdk_id: None,
+        runtime_id: None,
         jvm_args: String::new(),
         spring_profile: String::new(),
         env_json: "{}".into(),
@@ -255,6 +256,7 @@ fn python_launcher_activates_venv_sets_utf8_and_classifies_uvicorn_stderr() {
         command: "uv run uvicorn app.main:app --reload --port 8000".into(),
         pre_command: String::new(),
         jdk_id: None,
+        runtime_id: None,
         jvm_args: String::new(),
         spring_profile: String::new(),
         env_json: "{}".into(),
@@ -418,6 +420,7 @@ fn prepare_launch_assembles_maven_jar_jdk_secrets_and_handles_malformed_env() {
         command: "\"./my tools/mvnw\" spring-boot:run".into(),
         pre_command: String::new(),
         jdk_id: Some("jdk21".into()),
+        runtime_id: None,
         jvm_args: "-Xmx512m".into(),
         spring_profile: "dev".into(),
         env_json: r#"{"DB_PASS":"{{secret:DB_PASS}}","MISSING":"{{secret:NONE}}","PORT_NUM":8080}"#
@@ -594,6 +597,7 @@ fn prepare_launch_escapes_shell_args_normalizes_homes_and_preserves_valid_path_e
         command: "mvn spring-boot:run".into(),
         pre_command: String::new(),
         jdk_id: Some("jdk-21".into()),
+        runtime_id: None,
         jvm_args: r#"-Xmx512m -Dapp.dir="my dir" -Dtag=$HOME"#.into(),
         spring_profile: "dev,local".into(),
         env_json: "{}".into(),
@@ -848,6 +852,7 @@ fn windows_cmd_injected_percent_values_are_passed_through_environment() {
         command: "mvn spring-boot:run".into(),
         pre_command: String::new(),
         jdk_id: None,
+        runtime_id: None,
         jvm_args: "-Dtoken=p%TEMP%ss -Dapp.home=%PATH%".into(),
         spring_profile: "dev%OS%".into(),
         env_json: r#"{"DB_PASS":"s3%TEMP%cret"}"#.into(),
@@ -917,6 +922,7 @@ fn windows_cmd_injected_percent_values_are_passed_through_environment() {
 }
 
 mod branch;
+mod conda;
 mod go;
 mod graceful;
 mod jobs;

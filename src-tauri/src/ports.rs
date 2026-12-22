@@ -698,6 +698,7 @@ mod tests {
             command: "mvnw.cmd spring-boot:run".into(),
             pre_command: String::new(),
             jdk_id: None,
+            runtime_id: None,
             jvm_args: String::new(),
             spring_profile: String::new(),
             env_json: "{}".into(),

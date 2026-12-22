@@ -1,5 +1,6 @@
 import type { Service } from '../../api';
 import { t } from '../../i18n/core.ts';
+import { runtimeKind } from '../../utils/runtimes.ts';
 
 interface EnvRow {
   id: number;
@@ -44,6 +45,7 @@ export function configFields(service: Service) {
     command: service.command,
     preCommand: service.pre_command,
     jdkId: service.jdk_id ?? '',
+    runtimeId: service.runtime_id ?? '',
     jvmArgs: service.jvm_args,
     springProfile: service.spring_profile,
     expectedPort: String(service.expected_port ?? ''),
@@ -96,6 +98,7 @@ export function configUpdate(draft: Fields) {
     command: command.trim(),
     pre_command: draft.preCommand.trim(),
     jdk_id: draft.kind.startsWith('java_') ? draft.jdkId || null : null,
+    runtime_id: runtimeKind(draft.kind) ? draft.runtimeId || null : null,
     jvm_args: draft.jvmArgs.trim(),
     spring_profile: draft.springProfile.trim(),
     env_json: serializeEnvRows(draft.envRows),

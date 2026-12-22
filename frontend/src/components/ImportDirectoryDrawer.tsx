@@ -310,6 +310,7 @@ export function ImportDirectoryDrawer({
         command: c.command,
         pre_command: c.pre_command,
         expected_port: c.expected_port,
+        runtime_id: c.runtime_id,
         auto_start_order: c.kind.startsWith('java_') ? idx : idx + 10,
         sort_order: idx,
       }));
@@ -351,6 +352,7 @@ export function ImportDirectoryDrawer({
           command: c.command,
           pre_command: c.pre_command,
           expected_port: c.expected_port,
+          runtime_id: c.runtime_id,
           auto_start_order: c.kind.startsWith('java_') ? idx : idx + 10,
           sort_order: baseSort + idx,
         }));

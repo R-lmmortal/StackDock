@@ -105,6 +105,8 @@ pub fn detect_service_staleness(
                     "uv.lock",
                     "poetry.lock",
                     "Pipfile.lock",
+                    "environment.yml",
+                    "environment.yaml",
                 ] {
                     let p = dir.join(manifest);
                     if p.is_file() && is_file_newer_than(&p, threshold) {

@@ -20,6 +20,7 @@ export function Detail({
   logBufferLimit,
   onToast,
   jdks,
+  toolchains,
   selectedService,
   selectedProject,
   selectedSnap,
@@ -135,6 +136,7 @@ export function Detail({
           service={selectedService}
           project={selectedProject}
           jdks={jdks}
+          toolchains={toolchains}
           secrets={secrets}
           isRunning={isSelectedRunning}
           onDelete={() => handleDeleteService(selectedService)}

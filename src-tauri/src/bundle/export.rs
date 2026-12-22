@@ -90,6 +90,7 @@ pub fn build_project_bundle(
             command: svc.command.clone(),
             pre_command: svc.pre_command.clone(),
             jdk: make_toolchain_hint(svc.jdk_id.as_deref(), &toolchains),
+            runtime: make_toolchain_hint(svc.runtime_id.as_deref(), &toolchains),
             jvm_args: svc.jvm_args.clone(),
             spring_profile: svc.spring_profile.clone(),
             env,
@@ -162,6 +163,9 @@ pub fn build_project_bundle(
             default_jdk: make_toolchain_hint(project.default_jdk_id.as_deref(), &toolchains),
             default_maven: make_toolchain_hint(project.default_maven_id.as_deref(), &toolchains),
             default_gradle: make_toolchain_hint(project.default_gradle_id.as_deref(), &toolchains),
+            default_node: make_toolchain_hint(project.default_node_id.as_deref(), &toolchains),
+            default_python: make_toolchain_hint(project.default_python_id.as_deref(), &toolchains),
+            default_go: make_toolchain_hint(project.default_go_id.as_deref(), &toolchains),
         },
         services: bundle_services,
         workflow: BundleWorkflow {

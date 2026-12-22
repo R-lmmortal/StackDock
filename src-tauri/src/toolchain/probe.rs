@@ -266,7 +266,7 @@ pub fn probe_toolchain_path(kind: &str, raw_path: &Path) -> Option<ToolchainUpse
                 .unwrap_or_default();
             let flavor = detect_python_flavor(&home);
             let name = match (version.is_empty(), flavor) {
-                (false, Some(f)) => format!("Python {version} ({f})"),
+                (false, Some(ref f)) => format!("Python {version} ({f})"),
                 (false, None) => format!("Python {version}"),
                 (true, Some(f)) => format!("Python ({f})"),
                 (true, None) => "Python".to_string(),

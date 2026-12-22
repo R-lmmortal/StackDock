@@ -124,7 +124,11 @@ struct ResolvedToolchains {
     proj_jdk: Option<String>,
     proj_maven: Option<String>,
     proj_gradle: Option<String>,
+    proj_node: Option<String>,
+    proj_python: Option<String>,
+    proj_go: Option<String>,
     svc_jdks: HashMap<String, Option<String>>,
+    svc_runtimes: HashMap<String, Option<String>>,
     warnings: Vec<String>,
 }
 
@@ -164,11 +168,20 @@ fn resolve_toolchain_matches(
         "project.gradle".into(),
         bundle.project.default_gradle.as_ref(),
     );
+    let proj_node = resolve_one("project.node".into(), bundle.project.default_node.as_ref());
+    let proj_python = resolve_one(
+        "project.python".into(),
+        bundle.project.default_python.as_ref(),
+    );
+    let proj_go = resolve_one("project.go".into(), bundle.project.default_go.as_ref());
 
     let mut svc_jdks = HashMap::new();
+    let mut svc_runtimes = HashMap::new();
     for svc in &bundle.services {
         let matched = resolve_one(format!("service:{}", svc.name), svc.jdk.as_ref());
         svc_jdks.insert(svc.key.clone(), matched);
+        let matched = resolve_one(format!("service:{}", svc.name), svc.runtime.as_ref());
+        svc_runtimes.insert(svc.key.clone(), matched);
     }
 
     ResolvedToolchains {
@@ -176,7 +189,11 @@ fn resolve_toolchain_matches(
         proj_jdk,
         proj_maven,
         proj_gradle,
+        proj_node,
+        proj_python,
+        proj_go,
         svc_jdks,
+        svc_runtimes,
         warnings,
     }
 }
@@ -244,6 +261,7 @@ pub fn import_project_bundle(
     let resolved = resolve_toolchain_matches(&bundle, &toolchains);
     let mut warnings = resolved.warnings;
     let svc_jdks = resolved.svc_jdks;
+    let svc_runtimes = resolved.svc_runtimes;
     let missing_secrets = collect_missing_secrets(&bundle, secrets);
 
     let project_name = project_name_override
@@ -258,6 +276,9 @@ pub fn import_project_bundle(
         default_jdk_id: resolved.proj_jdk,
         default_maven_id: resolved.proj_maven,
         default_gradle_id: resolved.proj_gradle,
+        default_node_id: resolved.proj_node,
+        default_python_id: resolved.proj_python,
+        default_go_id: resolved.proj_go,
         wait_for_port_ready: bundle.project.wait_for_port_ready,
         notes: bundle.project.notes.clone(),
         sort_order: 0,
@@ -287,6 +308,7 @@ pub fn import_project_bundle(
             command: svc.command.clone(),
             pre_command: svc.pre_command.clone(),
             jdk_id: svc_jdks.get(&svc.key).cloned().flatten(),
+            runtime_id: svc_runtimes.get(&svc.key).cloned().flatten(),
             jvm_args: svc.jvm_args.clone(),
             spring_profile: svc.spring_profile.clone(),
             env_json: serde_json::to_string(&svc.env)?,

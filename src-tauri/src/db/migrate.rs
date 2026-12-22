@@ -124,6 +124,31 @@ impl Database {
             )?;
         }
 
+        // Node.js, Python and Go can be chosen per project and per service since 0.5.0
+        for (table, column) in [
+            ("projects", "default_node_id"),
+            ("projects", "default_python_id"),
+            ("projects", "default_go_id"),
+            ("services", "runtime_id"),
+        ] {
+            let exists = {
+                let mut stmt = tx.prepare(&format!("PRAGMA table_info({table})"))?;
+                let cols = stmt
+                    .query_map([], |row| row.get::<_, String>(1))?
+                    .collect::<Result<Vec<_>, _>>()?;
+                cols.iter().any(|c| c == column)
+            };
+            if !exists {
+                tx.execute(
+                    &format!(
+                        "ALTER TABLE {table} ADD COLUMN {column} TEXT
+                         REFERENCES toolchains(id) ON DELETE SET NULL"
+                    ),
+                    [],
+                )?;
+            }
+        }
+
         // Seed default preferences once
         let defaults = [
             ("theme", "dark"),

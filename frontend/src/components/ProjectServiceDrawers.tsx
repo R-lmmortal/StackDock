@@ -22,6 +22,8 @@ import {
 } from './UiPrimitives';
 import { useI18n } from '../i18n';
 import { IS_MAC } from '../utils/platform';
+import { runtimeKind } from '../utils/runtimes';
+import { ToolchainSelect } from './ToolchainSelect';
 
 export function ProjectDrawer({
   open,
@@ -48,6 +50,9 @@ export function ProjectDrawer({
   const [defaultJdkId, setDefaultJdkId] = React.useState('');
   const [defaultMavenId, setDefaultMavenId] = React.useState('');
   const [defaultGradleId, setDefaultGradleId] = React.useState('');
+  const [defaultNodeId, setDefaultNodeId] = React.useState('');
+  const [defaultPythonId, setDefaultPythonId] = React.useState('');
+  const [defaultGoId, setDefaultGoId] = React.useState('');
   const [waitForPortReady, setWaitForPortReady] = React.useState(false);
   const [orderMap, setOrderMap] = React.useState<Record<string, number>>({});
   const [notes, setNotes] = React.useState('');
@@ -80,6 +85,9 @@ export function ProjectDrawer({
       setDefaultJdkId(currentProj.default_jdk_id ?? '');
       setDefaultMavenId(currentProj.default_maven_id ?? '');
       setDefaultGradleId(currentProj.default_gradle_id ?? '');
+      setDefaultNodeId(currentProj.default_node_id ?? '');
+      setDefaultPythonId(currentProj.default_python_id ?? '');
+      setDefaultGoId(currentProj.default_go_id ?? '');
       setWaitForPortReady(currentProj.wait_for_port_ready);
       setNotes(currentProj.notes);
       const map: Record<string, number> = {};
@@ -93,6 +101,9 @@ export function ProjectDrawer({
       setDefaultJdkId('');
       setDefaultMavenId('');
       setDefaultGradleId('');
+      setDefaultNodeId('');
+      setDefaultPythonId('');
+      setDefaultGoId('');
       setWaitForPortReady(false);
       setOrderMap({});
       setNotes('');
@@ -141,6 +152,9 @@ export function ProjectDrawer({
         default_jdk_id: defaultJdkId || null,
         default_maven_id: defaultMavenId || null,
         default_gradle_id: defaultGradleId || null,
+        default_node_id: defaultNodeId || null,
+        default_python_id: defaultPythonId || null,
+        default_go_id: defaultGoId || null,
         wait_for_port_ready: waitForPortReady,
         notes,
       };
@@ -288,6 +302,35 @@ export function ProjectDrawer({
                 </option>
               ))}
             </SelectField>
+          </FieldLabel>
+        </div>
+
+        <FieldLabel label={t('projectDrawer.runtimeLabel', { name: 'Python' })} hint={t('projectDrawer.pythonHint')}>
+          <ToolchainSelect
+            value={defaultPythonId}
+            onChange={setDefaultPythonId}
+            toolchains={toolchains.filter((tc) => tc.kind === 'python')}
+            inherit={t('projectDrawer.inheritGlobal')}
+          />
+        </FieldLabel>
+
+        <div className="grid grid-cols-2 gap-3">
+          <FieldLabel label={t('projectDrawer.runtimeLabel', { name: 'Node.js' })}>
+            <ToolchainSelect
+              value={defaultNodeId}
+              onChange={setDefaultNodeId}
+              toolchains={toolchains.filter((tc) => tc.kind === 'node')}
+              inherit={t('projectDrawer.inheritGlobal')}
+            />
+          </FieldLabel>
+
+          <FieldLabel label={t('projectDrawer.runtimeLabel', { name: 'Go' })}>
+            <ToolchainSelect
+              value={defaultGoId}
+              onChange={setDefaultGoId}
+              toolchains={toolchains.filter((tc) => tc.kind === 'go')}
+              inherit={t('projectDrawer.inheritGlobal')}
+            />
           </FieldLabel>
         </div>
 
@@ -477,7 +520,7 @@ export function ProjectDrawer({
 export function NewServiceDrawer({
   open,
   projects,
-  jdks,
+  toolchains,
   initialProjectId,
   onClose,
   onCreated,
@@ -485,7 +528,7 @@ export function NewServiceDrawer({
 }: {
   open: boolean;
   projects: Project[];
-  jdks: Toolchain[];
+  toolchains: Toolchain[];
   initialProjectId?: string | null;
   onClose: () => void;
   onCreated: (serviceId: string) => void;
@@ -501,6 +544,7 @@ export function NewServiceDrawer({
   const [command, setCommand] = React.useState('');
   const [preCommand, setPreCommand] = React.useState('');
   const [jdkId, setJdkId] = React.useState('');
+  const [runtimeId, setRuntimeId] = React.useState('');
   const [jvmArgs, setJvmArgs] = React.useState('');
   const [springProfile, setSpringProfile] = React.useState('');
   const [expectedPort, setExpectedPort] = React.useState('');
@@ -522,10 +566,14 @@ export function NewServiceDrawer({
     setCommand('');
     setPreCommand('');
     setJdkId('');
+    setRuntimeId('');
     setJvmArgs('');
     setSpringProfile('');
     setExpectedPort('');
   }, [open, initialProjectId, projects]);
+
+  const runtime = runtimeKind(kind);
+  const jdks = toolchains.filter((tc) => tc.kind === 'jdk');
 
   async function handlePickDir(target: 'root' | 'working') {
     const dir = await pickDirectory(
@@ -568,6 +616,7 @@ export function NewServiceDrawer({
         command: command.trim(),
         pre_command: preCommand.trim(),
         jdk_id: kind.startsWith('java_') && jdkId ? jdkId : null,
+        runtime_id: runtime && runtimeId ? runtimeId : null,
         jvm_args: jvmArgs.trim(),
         spring_profile: springProfile.trim(),
         expected_port: portNum,
@@ -609,7 +658,10 @@ export function NewServiceDrawer({
           <FieldLabel label={t('config.serviceKind')}>
             <SelectField
               value={kind}
-              onChange={(e) => setKind(e.target.value as ServiceKind)}
+              onChange={(e) => {
+                setKind(e.target.value as ServiceKind);
+                setRuntimeId('');
+              }}
             >
               <option value="node">{t('kind.node')}</option>
               <option value="java_maven">{t('kind.java_maven')}</option>
@@ -713,6 +765,21 @@ export function NewServiceDrawer({
             className={`${inputClass} font-mono-code`}
           />
         </FieldLabel>
+
+        {runtime && (
+          <FieldLabel label={t(`runtime.${runtime}`)} hint={t('common.optional')}>
+            <ToolchainSelect
+              value={runtimeId}
+              onChange={setRuntimeId}
+              toolchains={toolchains.filter((tc) => tc.kind === runtime)}
+              inherit={
+                runtime === 'python'
+                  ? t('serviceDrawer.autoPython')
+                  : t('serviceDrawer.inheritDefault')
+              }
+            />
+          </FieldLabel>
+        )}
 
         {isJava && (
           <div className="space-y-3 rounded-md border border-[var(--ds-hairline)] bg-[var(--ds-surface)]/45 p-3">

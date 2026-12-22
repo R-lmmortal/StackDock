@@ -1,12 +1,12 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
 use crate::db::Database;
 use crate::error::{AppError, AppResult};
-use crate::models::{ScannedServiceCandidate, Service};
+use crate::models::{ScanResult, ScannedServiceCandidate, Service};
 use crate::process::ProcessManager;
 use crate::scanner;
 
@@ -321,6 +321,19 @@ pub fn diff_project_services(
     }
 }
 
+/// Scans a directory and preselects the registered runtimes its projects ask for.
+pub fn scan(db: &Database, dir: &Path) -> AppResult<ScanResult> {
+    let mut result = scanner::scan_directory(dir)?;
+    let toolchains = db.list_toolchains(Some("python"))?;
+    for name in crate::toolchain::link_conda_envs(&mut result.candidates, &toolchains) {
+        result.warnings.push(crate::tf!(
+            "environment.yml 使用的 conda 环境「{name}」尚未登记。创建环境后，在「工具链」中重新探测，再到服务配置中选择",
+            "The conda environment \"{name}\" from environment.yml is not registered. Create it, detect toolchains again, then choose it in the service settings"
+        ));
+    }
+    Ok(result)
+}
+
 pub fn rescan_project(
     db: &Database,
     processes: &ProcessManager,
@@ -344,7 +357,7 @@ pub fn rescan_project(
         ));
     }
 
-    let scan = scanner::scan_directory(&PathBuf::from(target_dir))?;
+    let scan = scan(db, Path::new(target_dir))?;
     let services = db.list_services(Some(project_id))?;
     let running_ids: HashSet<String> = processes
         .get_snapshots()
@@ -391,6 +404,7 @@ mod tests {
             command: command.into(),
             pre_command: pre_command.into(),
             jdk_id: Some("jdk-21".into()),
+            runtime_id: None,
             jvm_args: "-Xmx512m".into(),
             spring_profile: "dev".into(),
             env_json: r#"{"FOO":"bar"}"#.into(),
@@ -425,6 +439,7 @@ mod tests {
             expected_port,
             description: String::new(),
             recommended: true,
+            runtime_id: None,
         }
     }
 
@@ -641,5 +656,53 @@ mod tests {
         assert!(res.changed.is_empty());
         assert_eq!(res.unchanged.len(), 1);
         assert!(res.missing.is_empty());
+    }
+
+    #[test]
+    fn scan_preselects_the_conda_environment_a_project_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = |name: &str, env: &str| {
+            let app = dir.path().join("work").join(name);
+            fs::create_dir_all(&app).unwrap();
+            fs::write(
+                app.join("main.py"),
+                "from fastapi import FastAPI\napp = FastAPI()\n",
+            )
+            .unwrap();
+            fs::write(
+                app.join("environment.yml"),
+                format!("name: {env} # shared\ndependencies:\n  - python=3.11\n  - fastapi\n"),
+            )
+            .unwrap();
+        };
+        project("orders", "shop");
+        project("reports", "missing-env");
+        let env = dir.path().join("envs").join("shop");
+        fs::create_dir_all(env.join("conda-meta")).unwrap();
+        let db = Database::open_in_memory().unwrap();
+        let saved = db
+            .upsert_toolchain(crate::models::ToolchainUpsertIn {
+                id: None,
+                kind: "python".into(),
+                name: "Python 3.11 (Conda: shop)".into(),
+                version: "3.11".into(),
+                home_path: env.to_string_lossy().into_owned(),
+                is_default: None,
+            })
+            .unwrap();
+
+        let result = scan(&db, &dir.path().join("work")).unwrap();
+        let runtime = |name: &str| {
+            let found = result.candidates.iter().find(|c| c.name == name);
+            found.unwrap().runtime_id.clone()
+        };
+        assert_eq!(runtime("orders"), Some(saved.id));
+        assert_eq!(runtime("reports"), None);
+        assert!(result
+            .candidates
+            .iter()
+            .all(|c| c.description.contains("(Conda: ")));
+        assert!(result.warnings.iter().any(|w| w.contains("missing-env")));
+        assert!(!result.warnings.iter().any(|w| w.contains("shop")));
     }
 }

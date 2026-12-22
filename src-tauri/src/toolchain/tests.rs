@@ -22,6 +22,9 @@ fn mk_project(default_jdk_id: Option<&str>) -> Project {
         default_jdk_id: default_jdk_id.map(str::to_string),
         default_maven_id: None,
         default_gradle_id: None,
+        default_node_id: None,
+        default_python_id: None,
+        default_go_id: None,
         wait_for_port_ready: false,
         notes: String::new(),
         sort_order: 0,
@@ -42,6 +45,7 @@ fn mk_service(jdk_id: Option<&str>) -> Service {
         command: "mvnw.cmd spring-boot:run".into(),
         pre_command: String::new(),
         jdk_id: jdk_id.map(str::to_string),
+        runtime_id: None,
         jvm_args: String::new(),
         spring_profile: String::new(),
         env_json: "{}".into(),
@@ -361,4 +365,172 @@ fn homebrew_opt_go_link_stays_stable_over_cellar_bin_in_path() {
         Vec::new(),
     );
     assert_eq!(homes, [opt_libexec]);
+}
+
+/// A directory that looks like a conda environment with an interpreter.
+fn make_conda_env(root: &Path, rel: &str) -> PathBuf {
+    let home = make_dir(root, rel);
+    make_dir(root, &format!("{rel}/conda-meta"));
+    if cfg!(windows) {
+        fs::write(home.join("python.exe"), b"").unwrap();
+    } else {
+        make_dir(root, &format!("{rel}/bin"));
+        fs::write(home.join("bin/python3"), b"").unwrap();
+    }
+    home
+}
+
+#[test]
+fn finds_conda_envs_recorded_configured_and_next_to_the_base() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (home, other) = (tmp.path().join("home"), tmp.path().join("other"));
+    let base = make_conda_env(&home, "miniforge3");
+    make_dir(&home, "miniforge3/condabin");
+    let shop = make_conda_env(&home, "miniforge3/envs/shop");
+    let recorded = make_conda_env(&other, "project/env");
+    let configured = make_conda_env(&other, "conda-envs/ml");
+    let inline = make_conda_env(&other, "more-envs/etl");
+    let by_exe = make_conda_env(&other, "tools/conda");
+    // Not environments: a plain directory next to them and one that was deleted.
+    make_dir(&home, "miniforge3/envs/.trash");
+    make_dir(&home, ".conda");
+    fs::write(
+        home.join(".conda/environments.txt"),
+        format!(
+            "{}\n{}\n",
+            recorded.display(),
+            other.join("deleted").display()
+        ),
+    )
+    .unwrap();
+    fs::write(
+        home.join(".condarc"),
+        format!(
+            "channels:\n  - conda-forge\nenvs_dirs:\n  - {} # shared\nauto_activate_base: false\n",
+            other.join("conda-envs").display()
+        ),
+    )
+    .unwrap();
+    fs::write(
+        base.join(".condarc"),
+        format!("envs_dirs: ['{}']\n", other.join("more-envs").display()),
+    )
+    .unwrap();
+
+    let exe = by_exe.join("condabin").join("conda.bat");
+    let found = managed("python", &home, &[("CONDA_EXE", &exe)]);
+    let count = |home: &Path| found.iter().filter(|p| p.as_path() == home).count();
+    for expected in [&base, &shop, &recorded, &configured, &inline, &by_exe] {
+        assert_eq!(count(expected), 1, "{}: {found:?}", expected.display());
+    }
+    assert_eq!(found.len(), 6, "{found:?}");
+
+    assert_eq!(conda_env_name(&base).as_deref(), Some("base"));
+    assert_eq!(conda_env_name(&shop).as_deref(), Some("shop"));
+    assert_eq!(conda_env_name(&recorded).as_deref(), Some("env"));
+    assert_eq!(conda_env_name(&other), None);
+    // `conda` stays available inside its environments.
+    let condabin = base.join("condabin");
+    assert_eq!(conda::conda_path_dirs(&shop).last(), Some(&condabin));
+    assert_eq!(conda::conda_path_dirs(&base).last(), Some(&condabin));
+    assert!(!conda::conda_path_dirs(&recorded).contains(&condabin));
+    assert_eq!(detect_python_flavor(&shop).as_deref(), Some("Conda: shop"));
+}
+
+#[test]
+fn conda_variables_include_the_saved_ones() {
+    let tmp = tempfile::tempdir().unwrap();
+    let named = make_conda_env(tmp.path(), "envs/shop");
+    let by_path = make_conda_env(tmp.path(), "project/env");
+    fs::write(
+        named.join("conda-meta/state"),
+        r#"{"version": 1, "env_vars": {"API_MODE": "dev", "OLD": "***unset***"}}"#,
+    )
+    .unwrap();
+    let vars = conda_env_vars(&named);
+    assert_eq!(vars["CONDA_PREFIX"], named.to_string_lossy());
+    assert_eq!(vars["CONDA_DEFAULT_ENV"], "shop");
+    assert_eq!(vars["API_MODE"], "dev");
+    assert!(!vars.contains_key("OLD"));
+    // Like `conda activate <path>`.
+    assert_eq!(
+        conda_env_vars(&by_path)["CONDA_DEFAULT_ENV"],
+        by_path.to_string_lossy()
+    );
+}
+
+#[test]
+fn runtimes_resolve_from_service_then_project_then_global() {
+    let mut service = mk_service(None);
+    let mut project = mk_project(None);
+    for kind in ["node", "go"] {
+        let tools = [
+            mk_tc("global", kind, "Global", "", true),
+            mk_tc("project", kind, "Project", "", false),
+            mk_tc("service", kind, "Service", "", false),
+            mk_tc("other", "python", "Other kind", "", false),
+        ];
+        let id = |service: &Service, project: &Project| {
+            resolve_runtime(kind, service, Some(project), &tools)
+                .toolchain
+                .map(|tc| tc.id)
+        };
+        service.runtime_id = None;
+        project.default_node_id = None;
+        project.default_go_id = None;
+        assert_eq!(id(&service, &project).as_deref(), Some("global"));
+        project.default_node_id = Some("project".into());
+        project.default_go_id = Some("project".into());
+        assert_eq!(id(&service, &project).as_deref(), Some("project"));
+        service.runtime_id = Some("service".into());
+        assert_eq!(id(&service, &project).as_deref(), Some("service"));
+        // Left over from before the service changed its kind.
+        service.runtime_id = Some("other".into());
+        assert_eq!(id(&service, &project).as_deref(), Some("project"));
+    }
+}
+
+#[test]
+fn python_prefers_the_service_choice_then_the_project_venv() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app = make_dir(tmp.path(), "app");
+    let mut service = mk_service(None);
+    service.kind = "python".into();
+    service.root_dir = app.to_string_lossy().into_owned();
+    service.working_dir = service.root_dir.clone();
+    let mut project = mk_project(None);
+    project.default_python_id = Some("project".into());
+    let tools: Vec<Toolchain> = ["global", "project", "service"]
+        .iter()
+        .map(|id| {
+            let mut tc = mk_tc(id, "python", id, "", *id == "global");
+            tc.home_path = make_conda_env(tmp.path(), &format!("envs/{id}"))
+                .to_string_lossy()
+                .into_owned();
+            tc
+        })
+        .collect();
+    let labels = |service: &Service, project: &Project| -> Vec<(String, bool)> {
+        resolve_python_homes(service, Some(project), &tools)
+            .into_iter()
+            .map(|python| (python.label, python.chosen))
+            .collect()
+    };
+    assert_eq!(labels(&service, &project), [("project".to_string(), true)]);
+    let scripts = if cfg!(windows) { "Scripts" } else { "bin" };
+    let exe = if cfg!(windows) {
+        "python.exe"
+    } else {
+        "python3"
+    };
+    fs::write(make_dir(&app, &format!(".venv/{scripts}")).join(exe), b"").unwrap();
+    assert_eq!(
+        labels(&service, &project),
+        [
+            ("Python (.venv)".to_string(), false),
+            ("project".to_string(), true)
+        ]
+    );
+    service.runtime_id = Some("service".into());
+    assert_eq!(labels(&service, &project), [("service".to_string(), true)]);
 }

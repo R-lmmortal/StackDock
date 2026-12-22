@@ -1,6 +1,7 @@
 import { EnvFields } from './EnvFields';
 import { LeaveDialog } from './ConfigGuard';
 import { FolderOpen } from 'lucide-react';
+import { ToolchainSelect } from '../../components/ToolchainSelect';
 import { isTauriRuntime, type ServiceKind } from '../../api';
 import {
   AppleSwitch,
@@ -26,6 +27,11 @@ export function ServiceConfigEditor(props: Parameters<typeof useServiceConfig>[0
     dirty,
     inheritedLabel,
     jdks,
+    toolchains,
+    runtime,
+    inheritedRuntimeLabel,
+    runtimeId,
+    setRuntimeId,
     isRunning,
     onDelete,
     name,
@@ -237,6 +243,29 @@ export function ServiceConfigEditor(props: Parameters<typeof useServiceConfig>[0
                     onChange={(e) => setJvmArgs(e.target.value)}
                     placeholder="-Xms256m -Xmx512m"
                     className={`${inputClass} font-mono-code`}
+                  />
+                </FieldLabel>
+              </div>
+            )}
+
+            {runtime && (
+              <div className="rounded-xl bg-[var(--ds-surface)]/55 p-5 ring-1 ring-inset ring-[var(--ds-hairline)] space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="shrink-0 text-sm font-semibold text-[var(--ds-fg)]">
+                    {t('config.sectionRuntime')}
+                  </h3>
+                  <span className="text-right text-2xs text-[var(--ds-fg-3)]">
+                    {runtime === 'python'
+                      ? t('config.pythonPriorityHint')
+                      : t('config.javaPriorityHint')}
+                  </span>
+                </div>
+                <FieldLabel label={t(`runtime.${runtime}`)}>
+                  <ToolchainSelect
+                    value={runtimeId}
+                    onChange={setRuntimeId}
+                    toolchains={toolchains.filter((tc) => tc.kind === runtime)}
+                    inherit={inheritedRuntimeLabel}
                   />
                 </FieldLabel>
               </div>

@@ -13,6 +13,7 @@ import {
 import { BranchLabel } from './BranchLabel';
 import { serviceBranch } from '../../utils/branches';
 import { isPending } from '../../utils/launch';
+import { chosenRuntime } from '../../utils/runtimes';
 import { HealthLabel } from '../../components/HealthLabel';
 import { useI18n } from '../../i18n';
 
@@ -26,6 +27,7 @@ export function ServiceRow({
   onSelectService,
   onShowFailure,
   jdks,
+  toolchains,
   selectedService,
   handleStart,
   handleStop,
@@ -38,6 +40,7 @@ export function ServiceRow({
   const isSelected = selectedService?.id === svc.id;
   const isJava = svc.kind.startsWith('java_');
   const jdkInfo = isJava ? resolveJdkForDisplay(svc, project, jdks) : null;
+  const runtime = chosenRuntime(svc, project, toolchains);
   const activePort = snap?.detected_ports?.[0];
   const shownPort = activePort ?? svc.expected_port;
   // Already shown on the project line unless this service differs from it.
@@ -152,7 +155,16 @@ export function ServiceRow({
           {!phase && !jdkInfo?.tc && shownPort && (
             <>
               <span className="shrink-0">·</span>
-              <span className="shrink-0">{shortKindLabel(svc.kind)}</span>
+              {runtime ? (
+                <span
+                  title={runtime.name}
+                  className={`truncate font-mono-code ${runtime.own ? 'text-[var(--ds-warn-text)]' : ''}`}
+                >
+                  {runtime.badge}
+                </span>
+              ) : (
+                <span className="shrink-0">{shortKindLabel(svc.kind)}</span>
+              )}
             </>
           )}
           {memText && (

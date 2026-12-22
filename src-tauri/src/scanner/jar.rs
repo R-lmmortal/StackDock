@@ -64,6 +64,7 @@ pub(super) fn scan_jars_in_dir(
                     "Executable JAR ({rel_sub}/{fname})"
                 ),
                 recommended: recommend_by_default,
+                runtime_id: None,
             });
         }
     }

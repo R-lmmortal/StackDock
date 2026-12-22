@@ -62,12 +62,81 @@ pub fn python_executable_in_dir(home: &Path) -> Option<PathBuf> {
     })
 }
 
-pub(super) fn detect_python_flavor(home_path: &Path) -> Option<&'static str> {
+/// Directories to put on PATH so that `home`'s interpreter and its scripts are found first.
+pub fn python_path_dirs(home: &Path) -> Vec<PathBuf> {
+    if is_conda_env(home) {
+        return conda::conda_path_dirs(home);
+    }
+    let scripts = home.join("Scripts");
+    let bin = if cfg!(windows) && scripts.is_dir() {
+        scripts
+    } else {
+        home.join("bin")
+    };
+    [bin, home.to_path_buf()]
+        .into_iter()
+        .filter(|dir| dir.is_dir())
+        .collect()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PythonHome {
+    pub home: PathBuf,
+    pub label: String,
+    /// Picked for this service or project, so falling back to another interpreter is a mistake.
+    pub chosen: bool,
+    pub is_venv: bool,
+}
+
+/// Python installs a service uses, best first: `service.runtime_id` > virtual environment inside
+/// the project > project default > global default. The defaults stay available behind a virtual
+/// environment because they often hold tools such as `uv` and `poetry`.
+pub fn resolve_python_homes(
+    service: &Service,
+    project: Option<&Project>,
+    toolchains: &[Toolchain],
+) -> Vec<PythonHome> {
+    let resolved = resolve_runtime("python", service, project, toolchains);
+    let label = resolved.display_label().unwrap_or_default();
+    let overridden = resolved.source == ResolutionSource::ServiceOverride;
+    let chosen = overridden || resolved.source == ResolutionSource::ProjectDefault;
+    let selected = resolved.toolchain.map(|tc| {
+        // Collecting the components drops a trailing separator.
+        let home: PathBuf = Path::new(tc.home_path.trim()).components().collect();
+        PythonHome {
+            is_venv: home.join("pyvenv.cfg").is_file(),
+            home,
+            label,
+            chosen,
+        }
+    });
+    let local = if overridden {
+        None
+    } else {
+        find_local_python_venv(
+            Path::new(&service.working_dir),
+            Path::new(&service.root_dir),
+        )
+    };
+    let local = local.map(|home| PythonHome {
+        label: format!(
+            "Python ({})",
+            home.file_name().unwrap_or_default().to_string_lossy()
+        ),
+        is_venv: !is_conda_env(&home),
+        home,
+        chosen: false,
+    });
+    local.into_iter().chain(selected).collect()
+}
+
+pub(super) fn detect_python_flavor(home_path: &Path) -> Option<String> {
+    if let Some(name) = conda_env_name(home_path) {
+        return Some(format!("Conda: {name}"));
+    }
     let lower = home_path.to_string_lossy().to_ascii_lowercase();
-    if lower.contains("uv") {
+    let flavor = if lower.contains("uv") {
         Some("uv")
-    } else if lower.contains("conda") || lower.contains("mamba") {
-        Some("Conda")
     } else if lower.contains("pyenv") {
         Some("pyenv")
     } else if lower.contains("/homebrew/") || lower.contains("/cellar/") {
@@ -76,5 +145,6 @@ pub(super) fn detect_python_flavor(home_path: &Path) -> Option<&'static str> {
         Some("venv")
     } else {
         None
-    }
+    };
+    flavor.map(str::to_string)
 }

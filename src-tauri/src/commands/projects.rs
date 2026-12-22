@@ -74,9 +74,13 @@ pub async fn delete_project(
 // Directory scans, rescans and project bundles
 
 #[tauri::command]
-pub async fn scan_directory(path: String) -> AppResult<ScanResult> {
+pub async fn scan_directory(
+    state: State<'_, Arc<AppState>>,
+    path: String,
+) -> AppResult<ScanResult> {
     let pb = PathBuf::from(path.trim());
-    tokio::task::spawn_blocking(move || scanner::scan_directory(&pb))
+    let shared = state.inner().clone();
+    tokio::task::spawn_blocking(move || rescan::scan(&shared.db, &pb))
         .await
         .map_err(|e| AppError::Internal(crate::tf!("扫描任务异常：{e}", "Scan task failed: {e}")))?
 }

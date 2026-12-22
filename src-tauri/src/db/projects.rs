@@ -5,12 +5,9 @@ use super::*;
 impl Database {
     pub fn list_projects(&self) -> AppResult<Vec<Project>> {
         let conn = self.lock_conn();
-        let mut stmt = conn.prepare(
-            "SELECT id, name, root_dir, default_jdk_id, default_maven_id, default_gradle_id,
-                    wait_for_port_ready, notes, sort_order, created_at, updated_at
-             FROM projects
-             ORDER BY sort_order ASC, created_at ASC",
-        )?;
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {PROJECT_COLUMNS} FROM projects ORDER BY sort_order ASC, created_at ASC"
+        ))?;
         let rows = stmt
             .query_map([], row_to_project)?
             .collect::<Result<Vec<_>, _>>()?;
@@ -21,9 +18,7 @@ impl Database {
         let conn = self.lock_conn();
         let row = conn
             .query_row(
-                "SELECT id, name, root_dir, default_jdk_id, default_maven_id, default_gradle_id,
-                        wait_for_port_ready, notes, sort_order, created_at, updated_at
-                 FROM projects WHERE id = ?1",
+                &format!("SELECT {PROJECT_COLUMNS} FROM projects WHERE id = ?1"),
                 params![id],
                 row_to_project,
             )
@@ -46,6 +41,9 @@ impl Database {
             default_jdk_id: normalize_opt_id(input.default_jdk_id),
             default_maven_id: normalize_opt_id(input.default_maven_id),
             default_gradle_id: normalize_opt_id(input.default_gradle_id),
+            default_node_id: normalize_opt_id(input.default_node_id),
+            default_python_id: normalize_opt_id(input.default_python_id),
+            default_go_id: normalize_opt_id(input.default_go_id),
             wait_for_port_ready: input.wait_for_port_ready,
             notes: input.notes,
             sort_order: input.sort_order,
@@ -53,25 +51,7 @@ impl Database {
             updated_at: now,
         };
         let conn = self.lock_conn();
-        conn.execute(
-            "INSERT INTO projects (
-                id, name, root_dir, default_jdk_id, default_maven_id, default_gradle_id,
-                wait_for_port_ready, notes, sort_order, created_at, updated_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-            params![
-                project.id,
-                project.name,
-                project.root_dir,
-                project.default_jdk_id,
-                project.default_maven_id,
-                project.default_gradle_id,
-                if project.wait_for_port_ready { 1 } else { 0 },
-                project.notes,
-                project.sort_order,
-                project.created_at,
-                project.updated_at
-            ],
-        )?;
+        insert_project(&conn, &project)?;
         Ok(project)
     }
 
@@ -79,9 +59,7 @@ impl Database {
         let conn = self.lock_conn();
         let mut existing = conn
             .query_row(
-                "SELECT id, name, root_dir, default_jdk_id, default_maven_id, default_gradle_id,
-                        wait_for_port_ready, notes, sort_order, created_at, updated_at
-                 FROM projects WHERE id = ?1",
+                &format!("SELECT {PROJECT_COLUMNS} FROM projects WHERE id = ?1"),
                 params![id],
                 row_to_project,
             )
@@ -111,6 +89,15 @@ impl Database {
         if let Some(gradle_id) = input.default_gradle_id {
             existing.default_gradle_id = normalize_opt_id(gradle_id);
         }
+        if let Some(node_id) = input.default_node_id {
+            existing.default_node_id = normalize_opt_id(node_id);
+        }
+        if let Some(python_id) = input.default_python_id {
+            existing.default_python_id = normalize_opt_id(python_id);
+        }
+        if let Some(go_id) = input.default_go_id {
+            existing.default_go_id = normalize_opt_id(go_id);
+        }
         if let Some(wait) = input.wait_for_port_ready {
             existing.wait_for_port_ready = wait;
         }
@@ -126,8 +113,9 @@ impl Database {
             "UPDATE projects
              SET name = ?1, root_dir = ?2, default_jdk_id = ?3, default_maven_id = ?4,
                  default_gradle_id = ?5, wait_for_port_ready = ?6, notes = ?7,
-                 sort_order = ?8, updated_at = ?9
-             WHERE id = ?10",
+                 sort_order = ?8, updated_at = ?9, default_node_id = ?10,
+                 default_python_id = ?11, default_go_id = ?12
+             WHERE id = ?13",
             params![
                 existing.name,
                 existing.root_dir,
@@ -138,6 +126,9 @@ impl Database {
                 existing.notes,
                 existing.sort_order,
                 existing.updated_at,
+                existing.default_node_id,
+                existing.default_python_id,
+                existing.default_go_id,
                 existing.id
             ],
         )?;

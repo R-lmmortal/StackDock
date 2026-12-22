@@ -126,6 +126,75 @@ fn row_to_toolchain(r: &Row<'_>) -> rusqlite::Result<Toolchain> {
     })
 }
 
+/// Column order expected by `row_to_project`.
+const PROJECT_COLUMNS: &str = "id, name, root_dir, default_jdk_id, default_maven_id,
+    default_gradle_id, wait_for_port_ready, notes, sort_order, created_at, updated_at,
+    default_node_id, default_python_id, default_go_id";
+
+/// Column order expected by `row_to_service`.
+const SERVICE_COLUMNS: &str = "id, project_id, name, kind, root_dir, working_dir, module_name,
+    command, pre_command, jdk_id, jvm_args, spring_profile, env_json, expected_port,
+    auto_start_order, auto_build_before_start, sort_order, created_at, updated_at, runtime_id";
+
+fn insert_project(conn: &Connection, project: &Project) -> AppResult<()> {
+    conn.execute(
+        &format!(
+            "INSERT INTO projects ({PROJECT_COLUMNS})
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)"
+        ),
+        params![
+            project.id,
+            project.name,
+            project.root_dir,
+            project.default_jdk_id,
+            project.default_maven_id,
+            project.default_gradle_id,
+            i64::from(project.wait_for_port_ready),
+            project.notes,
+            project.sort_order,
+            project.created_at,
+            project.updated_at,
+            project.default_node_id,
+            project.default_python_id,
+            project.default_go_id,
+        ],
+    )?;
+    Ok(())
+}
+
+fn insert_service(conn: &Connection, svc: &Service) -> AppResult<()> {
+    conn.execute(
+        &format!(
+            "INSERT INTO services ({SERVICE_COLUMNS})
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
+                     ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)"
+        ),
+        params![
+            svc.id,
+            svc.project_id,
+            svc.name,
+            svc.kind,
+            svc.root_dir,
+            svc.working_dir,
+            svc.module_name,
+            svc.command,
+            svc.pre_command,
+            svc.jdk_id,
+            svc.jvm_args,
+            svc.spring_profile,
+            svc.env_json,
+            svc.expected_port.map(i64::from),
+            svc.auto_start_order,
+            i64::from(svc.auto_build_before_start),
+            svc.sort_order,
+            svc.created_at,
+            svc.updated_at,
+            svc.runtime_id,
+        ],
+    )?;
+    Ok(())
+}
+
 fn row_to_project(r: &Row<'_>) -> rusqlite::Result<Project> {
     Ok(Project {
         id: r.get(0)?,
@@ -139,6 +208,9 @@ fn row_to_project(r: &Row<'_>) -> rusqlite::Result<Project> {
         sort_order: r.get(8)?,
         created_at: r.get(9)?,
         updated_at: r.get(10)?,
+        default_node_id: r.get(11)?,
+        default_python_id: r.get(12)?,
+        default_go_id: r.get(13)?,
     })
 }
 
@@ -164,6 +236,7 @@ fn row_to_service(r: &Row<'_>) -> rusqlite::Result<Service> {
         sort_order: r.get(16)?,
         created_at: r.get(17)?,
         updated_at: r.get(18)?,
+        runtime_id: r.get(19)?,
     })
 }
 

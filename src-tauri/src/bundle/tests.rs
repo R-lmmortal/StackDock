@@ -80,6 +80,9 @@ fn bundle_export_redacts_secrets_and_roundtrips_into_new_root_with_toolchain_mat
             default_jdk_id: Some(jdk21.id.clone()),
             default_maven_id: None,
             default_gradle_id: None,
+            default_node_id: None,
+            default_python_id: None,
+            default_go_id: None,
             wait_for_port_ready: true,
             notes: "Local stack".into(),
             sort_order: 0,
@@ -337,4 +340,33 @@ fn relativize_path_handles_multibyte_paths_without_panicking_and_redacts_jdbc_qu
         "CALLBACK_URL",
         "https://example.com?email=a:b@example.com"
     ));
+}
+
+#[test]
+fn conda_environments_match_by_name_and_not_by_python_version() {
+    let tool = |id: &str, name: &str, version: &str| Toolchain {
+        id: id.into(),
+        kind: "python".into(),
+        name: name.into(),
+        version: version.into(),
+        home_path: String::new(),
+        is_default: false,
+        created_at: String::new(),
+        updated_at: String::new(),
+    };
+    let local = [
+        tool("etl", "Python 3.11.9 (Conda: etl)", "3.11.9"),
+        tool("shop", "Python 3.11.4 (Conda: shop)", "3.11.4"),
+    ];
+    let wanted = |name: &str| {
+        let hint = BundleToolchainHint {
+            kind: "python".into(),
+            name: name.into(),
+            version: "3.11.9".into(),
+        };
+        match_local_toolchain(&hint, &local).map(|tc| tc.id.as_str())
+    };
+    assert_eq!(wanted("Python 3.11.9 (Conda: shop)"), Some("shop"));
+    assert_eq!(wanted("Python 3.11.9 (Conda: gone)"), None);
+    assert_eq!(wanted("Python 3.11.9"), Some("etl"));
 }

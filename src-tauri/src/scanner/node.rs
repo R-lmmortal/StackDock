@@ -260,5 +260,6 @@ pub(super) fn scan_node_package(
             "Node.js App / Service ({pm} · {script_name})"
         ),
         recommended: true,
+        runtime_id: None,
     });
 }

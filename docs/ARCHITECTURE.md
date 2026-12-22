@@ -43,7 +43,7 @@ Windows 通过 [Job Object](../src-tauri/src/process/windows.rs) 管理子进程
 
 ## 工具链与数据
 
-- [JDK 选择](../src-tauri/src/toolchain.rs)依次检查服务覆盖、项目默认、全局默认和系统环境。启动器只为子进程配置 `JAVA_HOME` 和 `PATH`。Python 服务优先查找工作目录或项目根目录下的本地虚拟环境。Go 服务使用默认 Go 工具链，并为子进程设置对应的 `GOROOT`。预构建执行 `go build -o NUL`（macOS 为 `/dev/null`），只检查编译并预热缓存，不在项目目录留下产物。macOS 作为 `.app` 从 Finder / Dock 启动时会自动补充登录 Shell 与 Homebrew / nvm / pyenv / uv / mise 等常用路径。
+- [JDK 选择](../src-tauri/src/toolchain.rs)依次检查服务覆盖、项目默认、全局默认和系统环境。启动器只为子进程配置 `JAVA_HOME` 和 `PATH`。Node.js、Python 和 Go 使用同样的顺序，服务的选择保存在 `runtime_id`，项目默认保存在 `default_node_id`、`default_python_id` 和 `default_go_id`。Python 服务未指定环境时，工作目录或项目根目录下的本地虚拟环境排在项目默认之前。[Conda 适配](../src-tauri/src/toolchain/conda.rs)从 conda 自己的记录中查找环境，启动时设置激活变量，并在服务命令之前运行 `activate.d` 脚本，不依赖 `conda` 命令。Go 服务为子进程设置所选工具链的 `GOROOT`。预构建执行 `go build -o NUL`（macOS 为 `/dev/null`），只检查编译并预热缓存，不在项目目录留下产物。macOS 作为 `.app` 从 Finder / Dock 启动时会自动补充登录 Shell 与 Homebrew / nvm / pyenv / uv / mise 等常用路径。
 - [版本管理器扫描](../src-tauri/src/toolchain/version_managers.rs)直接列出 vfox、nvm、fnm、Volta、mise、asdf、SDKMAN! 和 jabba 的安装目录，不运行这些工具。vfox 的安装目录依次取自 `VFOX_HOME`、`~/.version-fox` 和 `~/.vfox`，并读取其中 `config.yaml` 的 `storage.sdkPath`。`JAVA_HOME` 等路径若是这些目录下某个版本的链接，保存版本的实际目录。
 - [应用状态](../src-tauri/src/state.rs)在数据目录打开 `data.db`。[SQLite](../src-tauri/src/db.rs) 使用 WAL，保存项目、服务、工具链、设置、编排和操作记录。可在系统设置查看实际目录，测试时可通过 `STACKDOCK_DATA_DIR` 指定独立目录。
 - 普通环境变量以明文保存在配置中。`{{secret:KEY}}` 在启动时从[凭据存储](../src-tauri/src/secrets.rs)解析。请先检查项目脚本和工具链来源，再向子进程提供凭据。

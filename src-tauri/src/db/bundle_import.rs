@@ -24,6 +24,9 @@ impl Database {
             default_jdk_id: normalize_opt_id(project_input.default_jdk_id),
             default_maven_id: normalize_opt_id(project_input.default_maven_id),
             default_gradle_id: normalize_opt_id(project_input.default_gradle_id),
+            default_node_id: normalize_opt_id(project_input.default_node_id),
+            default_python_id: normalize_opt_id(project_input.default_python_id),
+            default_go_id: normalize_opt_id(project_input.default_go_id),
             wait_for_port_ready: project_input.wait_for_port_ready,
             notes: project_input.notes,
             sort_order: project_input.sort_order,
@@ -41,59 +44,9 @@ impl Database {
 
         let mut conn = self.lock_conn();
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        tx.execute(
-            "INSERT INTO projects (
-                id, name, root_dir, default_jdk_id, default_maven_id, default_gradle_id,
-                wait_for_port_ready, notes, sort_order, created_at, updated_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-            params![
-                project.id,
-                project.name,
-                project.root_dir,
-                project.default_jdk_id,
-                project.default_maven_id,
-                project.default_gradle_id,
-                if project.wait_for_port_ready { 1 } else { 0 },
-                project.notes,
-                project.sort_order,
-                project.created_at,
-                project.updated_at
-            ],
-        )?;
+        insert_project(&tx, &project)?;
         for svc in &records {
-            tx.execute(
-                "INSERT INTO services (
-                    id, project_id, name, kind, root_dir, working_dir, module_name,
-                    command, pre_command, jdk_id, jvm_args, spring_profile, env_json,
-                    expected_port, auto_start_order, auto_build_before_start, sort_order,
-                    created_at, updated_at
-                 ) VALUES (
-                    ?1, ?2, ?3, ?4, ?5, ?6, ?7,
-                    ?8, ?9, ?10, ?11, ?12, ?13,
-                    ?14, ?15, ?16, ?17, ?18, ?19
-                 )",
-                params![
-                    svc.id,
-                    svc.project_id,
-                    svc.name,
-                    svc.kind,
-                    svc.root_dir,
-                    svc.working_dir,
-                    svc.module_name,
-                    svc.command,
-                    svc.pre_command,
-                    svc.jdk_id,
-                    svc.jvm_args,
-                    svc.spring_profile,
-                    svc.env_json,
-                    svc.expected_port.map(i64::from),
-                    svc.auto_start_order,
-                    if svc.auto_build_before_start { 1 } else { 0 },
-                    svc.sort_order,
-                    svc.created_at,
-                    svc.updated_at,
-                ],
-            )?;
+            insert_service(&tx, svc)?;
         }
         if let Some(wf) = workflow_json {
             let wf_key = crate::workflow::key(&project.id);

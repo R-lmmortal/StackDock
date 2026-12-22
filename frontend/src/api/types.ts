@@ -47,6 +47,9 @@ export interface Project {
   default_jdk_id: string | null;
   default_maven_id: string | null;
   default_gradle_id: string | null;
+  default_node_id: string | null;
+  default_python_id: string | null;
+  default_go_id: string | null;
   wait_for_port_ready: boolean;
   notes: string;
   sort_order: number;
@@ -60,6 +63,9 @@ export interface ProjectCreateIn {
   default_jdk_id?: string | null;
   default_maven_id?: string | null;
   default_gradle_id?: string | null;
+  default_node_id?: string | null;
+  default_python_id?: string | null;
+  default_go_id?: string | null;
   wait_for_port_ready?: boolean;
   notes?: string;
   sort_order?: number;
@@ -71,6 +77,9 @@ export interface ProjectUpdateIn {
   default_jdk_id?: string | null;
   default_maven_id?: string | null;
   default_gradle_id?: string | null;
+  default_node_id?: string | null;
+  default_python_id?: string | null;
+  default_go_id?: string | null;
   wait_for_port_ready?: boolean;
   notes?: string;
   sort_order?: number;
@@ -87,6 +96,8 @@ export interface Service {
   command: string;
   pre_command: string;
   jdk_id: string | null;
+  /** Chosen Node.js, Python or Go toolchain. */
+  runtime_id: string | null;
   jvm_args: string;
   spring_profile: string;
   env_json: string;
@@ -108,6 +119,7 @@ export interface ServiceCreateIn {
   command: string;
   pre_command?: string;
   jdk_id?: string | null;
+  runtime_id?: string | null;
   jvm_args?: string;
   spring_profile?: string;
   env_json?: string;
@@ -127,6 +139,7 @@ export interface ServiceUpdateIn {
   command?: string;
   pre_command?: string;
   jdk_id?: string | null;
+  runtime_id?: string | null;
   jvm_args?: string;
   spring_profile?: string;
   env_json?: string;
@@ -147,6 +160,7 @@ export interface ScannedServiceCandidate {
   expected_port: number | null;
   description: string;
   recommended: boolean;
+  runtime_id: string | null;
 }
 
 export interface ScanResult {

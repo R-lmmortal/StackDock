@@ -9,6 +9,8 @@ pub(super) fn has_python_project_markers(dir: &Path) -> bool {
         "manage.py",
         "Pipfile",
         "setup.py",
+        "environment.yml",
+        "environment.yaml",
     ]
     .iter()
     .any(|f| dir.join(f).is_file())
@@ -118,10 +120,17 @@ pub(super) fn scan_python_project(
 
     let pyproject = fs::read_to_string(py_dir.join("pyproject.toml")).unwrap_or_default();
     let requirements = fs::read_to_string(py_dir.join("requirements.txt")).unwrap_or_default();
+    let conda_file = ["environment.yml", "environment.yaml"]
+        .iter()
+        .find_map(|name| fs::read_to_string(py_dir.join(name)).ok());
     let deps_low = format!(
-        "{}\n{}",
+        "{}\n{}\n{}",
         pyproject.to_ascii_lowercase(),
-        requirements.to_ascii_lowercase()
+        requirements.to_ascii_lowercase(),
+        conda_file
+            .as_deref()
+            .unwrap_or_default()
+            .to_ascii_lowercase()
     );
 
     let has_uv = py_dir.join("uv.lock").is_file()
@@ -138,6 +147,8 @@ pub(super) fn scan_python_project(
         "Poetry"
     } else if has_venv {
         ".venv"
+    } else if conda_file.is_some() {
+        "Conda"
     } else {
         "Python"
     };
@@ -293,5 +304,6 @@ pub(super) fn scan_python_project(
         expected_port,
         description: framework_desc,
         recommended: true,
+        runtime_id: None,
     });
 }

@@ -402,6 +402,7 @@ mod tests {
             command: "mvn spring-boot:run".into(),
             pre_command: String::new(),
             jdk_id: None,
+            runtime_id: None,
             jvm_args: String::new(),
             spring_profile: "dev".into(),
             env_json: "   ".into(),

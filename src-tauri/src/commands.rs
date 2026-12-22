@@ -21,7 +21,6 @@ use crate::models::{
 };
 use crate::ports;
 use crate::rescan::{self, ProjectRescanResult};
-use crate::scanner;
 use crate::state::AppState;
 use crate::toolchain;
 

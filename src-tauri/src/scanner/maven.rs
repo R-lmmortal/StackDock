@@ -222,6 +222,7 @@ pub(super) fn scan_maven_root(
                 expected_port: port,
                 description: desc,
                 recommended: is_runnable,
+                runtime_id: None,
             });
         }
         scan_jars_in_dir(maven_root, maven_root, false, candidates, visited_jars);
@@ -357,6 +358,7 @@ pub(super) fn scan_maven_root(
             expected_port: port,
             description: desc,
             recommended: is_runnable,
+            runtime_id: None,
         });
 
         scan_jars_in_dir(&mod_dir, maven_root, false, candidates, visited_jars);

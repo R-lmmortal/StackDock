@@ -131,6 +131,9 @@ export const projects: PreviewHandlers = {
       default_jdk_id: input.default_jdk_id ?? null,
       default_maven_id: input.default_maven_id ?? null,
       default_gradle_id: input.default_gradle_id ?? null,
+      default_node_id: input.default_node_id ?? null,
+      default_python_id: input.default_python_id ?? null,
+      default_go_id: input.default_go_id ?? null,
       wait_for_port_ready: input.wait_for_port_ready ?? false,
       notes: input.notes ?? '',
       sort_order: input.sort_order ?? previewState.projects.length,
@@ -177,6 +180,7 @@ export const projects: PreviewHandlers = {
       command: input.command,
       pre_command: input.pre_command ?? '',
       jdk_id: input.jdk_id ?? null,
+      runtime_id: input.runtime_id ?? null,
       jvm_args: input.jvm_args ?? '',
       spring_profile: input.spring_profile ?? '',
       env_json: input.env_json ?? '{}',
@@ -232,6 +236,7 @@ export const projects: PreviewHandlers = {
           expected_port: 5173,
           description: 'Node.js (pnpm · script: dev)',
           recommended: true,
+          runtime_id: null,
         },
         {
           name: 'demo-gateway',
@@ -247,6 +252,7 @@ export const projects: PreviewHandlers = {
             'Maven multi-module · Spring Boot (gateway)',
           ),
           recommended: true,
+          runtime_id: null,
         },
       ],
       warnings: [],
@@ -273,8 +279,9 @@ export const projects: PreviewHandlers = {
           command: 'uvicorn app.main:app --reload --port 8092',
           pre_command: '',
           expected_port: 8092,
-          description: 'Python · FastAPI / Uvicorn',
+          description: 'Python · FastAPI / Uvicorn (Conda: shop)',
           recommended: true,
+          runtime_id: null,
         },
         {
           name: 'notify-api',
@@ -287,6 +294,7 @@ export const projects: PreviewHandlers = {
           expected_port: 8093,
           description: 'Go · Gin (go run ./cmd/api)',
           recommended: true,
+          runtime_id: null,
         },
       ],
       changed: existing.slice(0, 1).map((svc) => ({
@@ -303,6 +311,7 @@ export const projects: PreviewHandlers = {
           expected_port: (svc.expected_port ?? 8080) + 1,
           description: svc.kind,
           recommended: true,
+          runtime_id: null,
         },
         diffs: [
           {
@@ -326,6 +335,7 @@ export const projects: PreviewHandlers = {
           expected_port: svc.expected_port,
           description: svc.kind,
           recommended: true,
+          runtime_id: null,
         },
       })),
       missing: [],

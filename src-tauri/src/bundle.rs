@@ -52,6 +52,12 @@ pub struct BundleProject {
     pub default_maven: Option<BundleToolchainHint>,
     #[serde(default)]
     pub default_gradle: Option<BundleToolchainHint>,
+    #[serde(default)]
+    pub default_node: Option<BundleToolchainHint>,
+    #[serde(default)]
+    pub default_python: Option<BundleToolchainHint>,
+    #[serde(default)]
+    pub default_go: Option<BundleToolchainHint>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -70,6 +76,8 @@ pub struct BundleService {
     pub pre_command: String,
     #[serde(default)]
     pub jdk: Option<BundleToolchainHint>,
+    #[serde(default)]
+    pub runtime: Option<BundleToolchainHint>,
     #[serde(default)]
     pub jvm_args: String,
     #[serde(default)]

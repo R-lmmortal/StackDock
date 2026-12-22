@@ -139,7 +139,7 @@ fn check_tools(svc: &Service, project: &Project, tools: &[Toolchain], issues: &m
         "go" if matches!(first_shell_token(&svc.command), "go" | "go.exe" | "air") => ("go", "go"),
         _ => return,
     };
-    let selected = crate::toolchain::resolve_build_toolchain(kind, Some(project), tools).toolchain;
+    let selected = crate::toolchain::resolve_runtime(kind, svc, Some(project), tools).toolchain;
     let first = first_shell_token(&svc.command);
     if first.contains("mvnw") || first.contains("gradlew") {
         let wrapper_path = Path::new(first);
@@ -152,32 +152,26 @@ fn check_tools(svc: &Service, project: &Project, tools: &[Toolchain], issues: &m
             issues.push(tf!("项目缺少 {first}", "Missing wrapper script {first}"));
         }
     } else if kind == "python" {
-        let local_venv = crate::toolchain::find_local_python_venv(dir, Path::new(&svc.root_dir));
-        let has_venv = local_venv.is_some();
-        let has_tc = selected.as_ref().is_some_and(|t| {
-            crate::toolchain::python_executable_in_dir(Path::new(&t.home_path)).is_some()
-        });
+        let homes = crate::toolchain::resolve_python_homes(svc, Some(project), tools);
+        let has_python = |home: &Path| crate::toolchain::python_executable_in_dir(home).is_some();
+        if let Some(missing) = homes.first().filter(|p| p.chosen && !has_python(&p.home)) {
+            issues.push(tf!(
+                "所选 Python 环境中没有解释器：{}",
+                "The chosen Python environment has no interpreter: {}",
+                missing.home.display()
+            ));
+            return;
+        }
+        let has_env = homes.iter().any(|python| has_python(&python.home));
         let runner_in_env = |name: &str| {
             available(dir, name)
-                || local_venv.as_ref().is_some_and(|venv| {
-                    available(&venv.join("bin"), name)
-                        || available(&venv.join("Scripts"), name)
-                        || available(venv, name)
-                })
-                || selected.as_ref().is_some_and(|t| {
-                    let home = Path::new(&t.home_path);
-                    available(&home.join("bin"), name)
-                        || available(&home.join("Scripts"), name)
-                        || available(home, name)
-                })
+                || homes
+                    .iter()
+                    .flat_map(|python| crate::toolchain::python_path_dirs(&python.home))
+                    .any(|dir| available(&dir, name))
         };
         let has_runner = matches!(first, "uv" | "poetry") && runner_in_env(first);
-        if !has_venv
-            && !has_tc
-            && !has_runner
-            && !available(dir, "python")
-            && !available(dir, "python3")
-        {
+        if !has_env && !has_runner && !available(dir, "python") && !available(dir, "python3") {
             issues.push(
                 tr(
                     "未找到 Python 解释器或项目 .venv，请检查工具链",
@@ -503,6 +497,9 @@ mod tests {
             default_jdk_id: None,
             default_maven_id: None,
             default_gradle_id: None,
+            default_node_id: None,
+            default_python_id: None,
+            default_go_id: None,
             wait_for_port_ready: false,
             notes: String::new(),
             sort_order: 0,
@@ -520,6 +517,7 @@ mod tests {
             command: format!("\"{}\" bootRun", wrapper.display()),
             pre_command: String::new(),
             jdk_id: None,
+            runtime_id: None,
             jvm_args: String::new(),
             spring_profile: String::new(),
             env_json: "{}".into(),

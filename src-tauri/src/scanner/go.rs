@@ -439,6 +439,7 @@ fn scan_go_module(
             expected_port,
             description,
             recommended: main.recommended,
+            runtime_id: None,
         });
     }
 

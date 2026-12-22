@@ -11,6 +11,14 @@
 - 主题新增「跟随系统」。设置修改后立即生效，不再需要保存。
 - 移除服务和停止全部需要再点一次确认。部分服务运行时，项目可以「启动其余」或停止整组。
 - 收起导航的按钮移到顶栏最左侧，快捷键 `Ctrl+B`。项目折叠状态、列表宽度和日志换行设置在重启后保留。
+- Python、Node.js 和 Go 可以按项目设置默认版本，也可以为单个服务指定。未指定时使用全局默认。Python 服务未指定时仍优先使用项目自带的 `.venv`。
+- 自动探测读取 conda 的环境记录、`.condarc` 中的 `envs_dirs` 和各安装的 `envs` 目录，列出全部环境并以环境名区分。
+- 使用 conda 环境启动服务时，会设置 `CONDA_PREFIX`、`CONDA_DEFAULT_ENV` 和完整 `PATH`，加入 `conda env config vars` 保存的变量，并运行环境的 `activate.d` 脚本。
+- 导入项目时识别 `environment.yml`，自动选中同名的已登记环境，未登记时给出提示。
+- 所选 Python 环境中没有解释器时，服务不会启动，并提示重新选择。
+- 配置包保存所选工具链的类型、名称和版本。导入时 conda 环境按名称匹配，不会换成版本相同的其他环境。
+
+限制：conda 的 `activate.d` 脚本在服务环境变量之后运行，可能覆盖同名变量。
 
 ### English
 
@@ -23,6 +31,14 @@
 - Added a "System" theme. Settings apply at once, without a save button.
 - Removing a service and stopping everything ask for a second click. A partly running project can start the rest or stop as a whole.
 - The button that collapses the navigation moved to the far left of the top bar, with `Ctrl+B` as its shortcut. Collapsed projects, list width and log wrapping are remembered.
+- Python, Node.js and Go can be set per project and chosen for a single service; otherwise the global default applies. A Python service without a choice still prefers the project's own `.venv`.
+- Detection reads conda's list of environments, `envs_dirs` from `.condarc` and the `envs` directory of each installation, and labels every environment with its name.
+- Services in a conda environment start with `CONDA_PREFIX`, `CONDA_DEFAULT_ENV`, the full `PATH` and the variables saved by `conda env config vars`, after the environment's `activate.d` scripts have run.
+- Importing a project reads `environment.yml` and preselects the registered environment of that name, or says that it is not registered.
+- A service does not start when the chosen Python environment has no interpreter, and the message asks for another choice.
+- Project bundles store the kind, name and version of the chosen toolchains. Conda environments are matched by name on import, never replaced by another one with the same Python version.
+
+Limitation: conda `activate.d` scripts run after the service's own variables are set and can override them.
 
 ## 0.4.0 · 2026-12-22
 

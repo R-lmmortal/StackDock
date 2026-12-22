@@ -44,6 +44,9 @@ fn crud_cascade_delete_and_foreign_key_set_null() {
             default_jdk_id: Some(jdk21.id.clone()),
             default_maven_id: None,
             default_gradle_id: None,
+            default_node_id: None,
+            default_python_id: None,
+            default_go_id: None,
             wait_for_port_ready: true,
             notes: "多模块微服务".into(),
             sort_order: 0,
@@ -65,6 +68,7 @@ fn crud_cascade_delete_and_foreign_key_set_null() {
                 command: "mvnw.cmd -pl legacy-order spring-boot:run".into(),
                 pre_command: "mvnw.cmd -pl legacy-order -am install -DskipTests".into(),
                 jdk_id: Some(jdk8.id.clone()),
+                runtime_id: None,
                 jvm_args: "-Xmx512m".into(),
                 spring_profile: "dev".into(),
                 env_json: r#"{"SERVER_PORT":"8081"}"#.into(),
@@ -83,6 +87,7 @@ fn crud_cascade_delete_and_foreign_key_set_null() {
                 command: "pnpm run dev".into(),
                 pre_command: String::new(),
                 jdk_id: None,
+                runtime_id: None,
                 jvm_args: String::new(),
                 spring_profile: String::new(),
                 env_json: "{}".into(),
@@ -121,6 +126,9 @@ fn delete_service_recovers_from_corrupted_workflow_json() {
             default_jdk_id: None,
             default_maven_id: None,
             default_gradle_id: None,
+            default_node_id: None,
+            default_python_id: None,
+            default_go_id: None,
             wait_for_port_ready: false,
             notes: String::new(),
             sort_order: 0,
@@ -137,6 +145,7 @@ fn delete_service_recovers_from_corrupted_workflow_json() {
             command: "echo ok".into(),
             pre_command: String::new(),
             jdk_id: None,
+            runtime_id: None,
             jvm_args: String::new(),
             spring_profile: String::new(),
             env_json: "{}".into(),
@@ -193,6 +202,9 @@ fn open_quarantines_corrupt_database_and_sidecars_then_recovers() {
             default_jdk_id: None,
             default_maven_id: None,
             default_gradle_id: None,
+            default_node_id: None,
+            default_python_id: None,
+            default_go_id: None,
             wait_for_port_ready: false,
             notes: String::new(),
             sort_order: 0,
@@ -265,6 +277,9 @@ fn concurrent_immediate_transactions_across_connections_succeed_without_busy_err
             default_jdk_id: None,
             default_maven_id: None,
             default_gradle_id: None,
+            default_node_id: None,
+            default_python_id: None,
+            default_go_id: None,
             wait_for_port_ready: false,
             notes: String::new(),
             sort_order: 0,
@@ -289,6 +304,7 @@ fn concurrent_immediate_transactions_across_connections_succeed_without_busy_err
                         command: "echo ok".into(),
                         pre_command: String::new(),
                         jdk_id: None,
+                        runtime_id: None,
                         jvm_args: String::new(),
                         spring_profile: String::new(),
                         env_json: "{}".into(),
@@ -305,4 +321,55 @@ fn concurrent_immediate_transactions_across_connections_succeed_without_busy_err
         handle.join().unwrap();
     }
     assert_eq!(seed_db.list_services(Some(&project.id)).unwrap().len(), 32);
+}
+
+#[test]
+fn runtime_choices_survive_a_restart_and_clear_with_their_toolchain() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("data.db");
+    let (python, project, service) = {
+        let db = Database::open(&path).unwrap();
+        let python = db
+            .upsert_toolchain(ToolchainUpsertIn {
+                id: None,
+                kind: "python".into(),
+                name: "Python 3.11 (Conda: shop)".into(),
+                version: "3.11".into(),
+                home_path: "/envs/shop".into(),
+                is_default: None,
+            })
+            .unwrap();
+        let project = db
+            .create_project(serde_json::from_str(r#"{"name":"Shop"}"#).unwrap())
+            .unwrap();
+        assert_eq!(project.default_python_id, None);
+        let service = db
+            .create_service(
+                serde_json::from_value(serde_json::json!({
+                    "project_id": project.id, "name": "api", "kind": "python",
+                    "root_dir": ".", "command": "python app.py", "runtime_id": python.id,
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        let choice = serde_json::json!({ "default_python_id": python.id });
+        db.update_project(&project.id, serde_json::from_value(choice).unwrap())
+            .unwrap();
+        (python.id, project.id, service.id)
+    };
+
+    // Opening again runs the migration on a database that already has the columns.
+    let db = Database::open(&path).unwrap();
+    let project_choice = || db.get_project(&project).unwrap().unwrap().default_python_id;
+    let service_choice = || db.get_service(&service).unwrap().unwrap().runtime_id;
+    assert_eq!(project_choice().as_ref(), Some(&python));
+    assert_eq!(service_choice().as_ref(), Some(&python));
+    // Changing something else keeps the choice.
+    db.update_service(&service, serde_json::from_str(r#"{"name":"web"}"#).unwrap())
+        .unwrap();
+    assert_eq!(service_choice().as_ref(), Some(&python));
+
+    db.delete_toolchain(&python).unwrap();
+    assert_eq!(project_choice(), None);
+    assert_eq!(service_choice(), None);
 }

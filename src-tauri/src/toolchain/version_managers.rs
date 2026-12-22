@@ -72,6 +72,7 @@ pub(super) fn managed_candidates(kind: &str, env: &ManagerEnv) -> Vec<PathBuf> {
             ) {
                 out.extend(versions(&root));
             }
+            out.extend(conda::conda_candidates(env));
         }
         _ => {}
     }
@@ -131,7 +132,7 @@ fn vfox_runtimes(env: &ManagerEnv) -> Vec<PathBuf> {
 
 /// Subdirectories in name order, links last: aliases such as `current` or `21` must not hide the
 /// real directory they point to.
-fn versions(parent: &Path) -> Vec<PathBuf> {
+pub(super) fn versions(parent: &Path) -> Vec<PathBuf> {
     // Rebuilt from components so saved paths never mix `/` and `\` on Windows.
     let parent: PathBuf = parent.components().collect();
     let Ok(entries) = fs::read_dir(parent) else {

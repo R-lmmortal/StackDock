@@ -337,6 +337,7 @@ export function useDockState({
     onClearServiceLogs,
     onToast,
     jdks,
+    toolchains,
     selectedService,
     selectedProject,
     selectedSnap,

@@ -88,14 +88,14 @@ This v0.2.0 session on Apple Silicon runs two Node.js services, one Python servi
 ### 1. Full-Stack Project Discovery & Multi-Module Hosting
 - **Java Multi-Module**: First-class support for **Maven multi-module** (`-pl <module>` / `mvnw.cmd` / `./mvnw`), **Gradle multi-project** (`:<module>:bootRun` / `gradlew.bat` / `./gradlew`), and executable JARs. Automatically extracts `spring.application.name`, main entry classes, COLA / DDD layers, and filters out non-runnable library modules.
 - **Node.js Frontends**: Detects `pnpm` / `yarn` / `npm` / `bun` dev scripts and expected ports automatically.
-- **Python Services**: First-class support for **FastAPI / Uvicorn, Django, Flask, Streamlit, and custom Python scripts**. Automatically activates `.venv` / `venv` / `.conda`, injects `PYTHONUNBUFFERED=1`, `PYTHONUTF8=1`, and ANSI color output, and fixes Uvicorn `stderr` `INFO:` log classification.
+- **Python Services**: First-class support for **FastAPI / Uvicorn, Django, Flask, Streamlit, and custom Python scripts**. Automatically activates `.venv` / `venv` / `.conda`, or a Conda environment chosen for the project or service including its activation scripts. Injects `PYTHONUNBUFFERED=1`, `PYTHONUTF8=1`, and ANSI color output, and fixes Uvicorn `stderr` `INFO:` log classification.
 - **Go Services**: Reads `go.mod` / `go.work` and offers a `go run` command for every `package main`. Detects Gin, Echo, Fiber, Kratos, go-zero and other frameworks, along with common port settings. Suggests a restart when sources or `go.mod` change, and assigns the right level to standard `log`, `slog` and zap output on `stderr`.
 - **Directory Import, Incremental Rescan & Portable Bundles**: Point StackDock at any repo root to discover runnable services with smart recommendations, diff incremental changes via project rescan, or export/import redacted project bundles.
 
 ### 2. Per-Service Toolchain Isolation (Zero System Env Pollution)
 - Auto-discovers installed **JDKs (8 / 11 / 17 / 21+)**, **Maven**, **Gradle**, **Node.js**, **Go**, and **Python** (system / `uv` / `pyenv` / Conda, automatically skipping Windows Store stub aliases).
 - Lists every version installed by a version manager, not only the active one. Supports **vfox**, nvm / nvm-windows, fnm, Volta, mise, asdf, SDKMAN! and jabba, including custom install directories set in vfox and nvm-windows.
-- **3-Tier Resolution Priority**: `Service Override > Project Default > Global Default > System PATH` — applied strictly via child-process `JAVA_HOME` / `PATH` injection without touching system environment variables.
+- **3-Tier Resolution Priority**: `Service Override > Project Default > Global Default > System PATH` for JDKs, Python, Node.js and Go (a Python service's own `.venv` comes before the project default) — applied strictly via child-process `JAVA_HOME` / `PATH` injection without touching system environment variables.
 
 ### 3. Reliable Process-Tree Teardown & Workflow Orchestration
 - **Windows process trees**: StackDock attaches services to individual **Win32 Job Objects** (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) before execution to clean up managed descendants on Stop, Stop All or Exit.

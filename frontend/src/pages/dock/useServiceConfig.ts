@@ -11,6 +11,7 @@ import {
 import { configFields, isDirty, refreshDraft, configUpdate } from './configDraft';
 import { useLeaveConfig } from './ConfigGuard';
 import { t, useI18n } from '../../i18n';
+import { inheritedRuntime, runtimeKind } from '../../utils/runtimes';
 
 type Fields = ReturnType<typeof configFields>;
 
@@ -65,6 +66,7 @@ type ConfigProps = {
   service: Service;
   project?: Project;
   jdks: Toolchain[];
+  toolchains: Toolchain[];
   secrets: SecretEntryMeta[];
   isRunning: boolean;
   onDelete: () => void;
@@ -104,13 +106,20 @@ function useConfigFields(fields: ReturnType<typeof useFields>) {
     updateEnvRow,
     removeEnvRow,
     setName: setter('name'),
-    setKind: setter('kind'),
+    setKind: (kind: Fields['kind']) => {
+      setter('kind')(kind);
+      // A Python environment means nothing to a Node.js service.
+      if (kind !== fields.draft.kind) {
+        setter('runtimeId')(kind === fields.base.kind ? fields.base.runtimeId : '');
+      }
+    },
     setRootDir: setter('rootDir'),
     setWorkingDir: setter('workingDir'),
     setModuleName: setter('moduleName'),
     setCommand: setter('command'),
     setPreCommand: setter('preCommand'),
     setJdkId: setter('jdkId'),
+    setRuntimeId: setter('runtimeId'),
     setJvmArgs: setter('jvmArgs'),
     setSpringProfile: setter('springProfile'),
     setExpectedPort: setter('expectedPort'),
@@ -121,7 +130,7 @@ function useConfigFields(fields: ReturnType<typeof useFields>) {
 
 export function useServiceConfig(props: ConfigProps) {
   const { t: tr } = useI18n();
-  const { service, jdks, project } = props;
+  const { service, jdks, project, toolchains } = props;
   const fields = useFields(service);
   const { draft, base } = fields;
   const { saving, save, isJava } = useSaveConfig(props, fields);
@@ -136,6 +145,21 @@ export function useServiceConfig(props: ConfigProps) {
       ? tr('config.inheritGlobalJdk', { name: def.name })
       : tr('config.inheritSystemPath');
 
+  const runtime = runtimeKind(draft.kind);
+  const inheritedTc = runtime && inheritedRuntime(runtime, project, toolchains);
+  const inheritedName = inheritedTc?.tc.name ?? tr('jdk.systemPath');
+  const inheritedRuntimeLabel =
+    runtime === 'python'
+      ? tr('config.autoPython', { name: inheritedName })
+      : inheritedTc
+        ? tr(
+            inheritedTc.source === 'project'
+              ? 'config.inheritProjectJdk'
+              : 'config.inheritGlobalJdk',
+            { name: inheritedName },
+          )
+        : tr('config.inheritSystemPath');
+
   return {
     ...props,
     ...draft,
@@ -146,5 +170,7 @@ export function useServiceConfig(props: ConfigProps) {
     isJava,
     dirty,
     inheritedLabel,
+    runtime,
+    inheritedRuntimeLabel,
   };
 }

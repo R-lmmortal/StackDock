@@ -8,6 +8,10 @@ pub struct PreparedLaunch {
     pub working_dir: PathBuf,
     pub env_overrides: Vec<(String, String)>,
     pub resolved_jdk_label: Option<String>,
+    /// Node.js, Python or Go in use, shown when the service starts.
+    pub runtime_label: Option<String>,
+    /// Runs before `command_line` in the same shell.
+    pub shell_setup: String,
 }
 
 fn normalize_home_dir(raw: &str) -> String {
@@ -188,6 +192,8 @@ pub fn prepare_service_launch(
     let mut env_map: BTreeMap<String, String> = BTreeMap::new();
     let mut prepend_paths: Vec<PathBuf> = Vec::new();
     let mut resolved_jdk_label: Option<String> = None;
+    let mut runtime_label: Option<String> = None;
+    let mut shell_setup = String::new();
 
     // 1. Resolve JDK (3-tier priority: service > project > global default > system PATH)
     if is_java {
@@ -230,7 +236,8 @@ pub fn prepare_service_launch(
             }
         }
         "node" => {
-            let node_res = resolve_build_toolchain("node", project, toolchains);
+            let node_res = resolve_runtime("node", service, project, toolchains);
+            runtime_label = node_res.display_label();
             if let Some(ref tc) = node_res.toolchain {
                 let home = PathBuf::from(normalize_home_dir(&tc.home_path));
                 let bin = home.join("bin");
@@ -242,59 +249,37 @@ pub fn prepare_service_launch(
             }
         }
         "python" => {
-            let mut has_virtual_env = false;
-            // 1) Project-local virtualenv (.venv / venv / .conda) takes highest priority.
-            if let Some(venv) =
-                crate::toolchain::find_local_python_venv(&working_dir, Path::new(&service.root_dir))
-            {
-                let venv_norm = normalize_home_dir(&venv.to_string_lossy());
-                insert_env(&mut env_map, "VIRTUAL_ENV", venv_norm);
-                has_virtual_env = true;
-                #[cfg(windows)]
-                let venv_bin = {
-                    let scripts = venv.join("Scripts");
-                    if scripts.is_dir() {
-                        scripts
-                    } else {
-                        venv.join("bin")
-                    }
-                };
-                #[cfg(not(windows))]
-                let venv_bin = venv.join("bin");
-                if venv_bin.is_dir() {
-                    prepend_paths.push(venv_bin);
-                }
-                prepend_paths.push(venv);
+            let homes = crate::toolchain::resolve_python_homes(service, project, toolchains);
+            for python in &homes {
+                prepend_paths.extend(crate::toolchain::python_path_dirs(&python.home));
             }
-            // 2) Global default registered Python toolchain follows after any local venv.
-            let py_res = resolve_build_toolchain("python", project, toolchains);
-            if let Some(ref tc) = py_res.toolchain {
-                let normalized = normalize_home_dir(&tc.home_path);
-                let home = PathBuf::from(&normalized);
-                if !has_virtual_env && home.join("pyvenv.cfg").is_file() {
-                    insert_env(&mut env_map, "VIRTUAL_ENV", normalized);
+            if let Some(python) = homes.first() {
+                let home = &python.home;
+                if python.chosen && crate::toolchain::python_executable_in_dir(home).is_none() {
+                    return Err(AppError::BadRequest(crate::tf!(
+                        "未找到 Python 解释器：{}。请为服务或项目重新选择 Python 环境",
+                        "Python interpreter not found in {}. Choose another Python environment for the service or project",
+                        home.display()
+                    )));
                 }
-                #[cfg(windows)]
-                let scripts = {
-                    let s = home.join("Scripts");
-                    if s.is_dir() {
-                        s
-                    } else {
-                        home.join("bin")
+                runtime_label = Some(python.label.clone());
+                if crate::toolchain::is_conda_env(home) {
+                    for (key, value) in crate::toolchain::conda_env_vars(home) {
+                        insert_env(&mut env_map, key, value);
                     }
-                };
-                #[cfg(not(windows))]
-                let scripts = home.join("bin");
-                if scripts.is_dir() {
-                    prepend_paths.push(scripts);
-                }
-                if home.is_dir() {
-                    prepend_paths.push(home);
+                    shell_setup = crate::toolchain::conda_activation(home);
+                } else if python.is_venv {
+                    insert_env(
+                        &mut env_map,
+                        "VIRTUAL_ENV",
+                        home.to_string_lossy().into_owned(),
+                    );
                 }
             }
         }
         "go" => {
-            let go_res = resolve_build_toolchain("go", project, toolchains);
+            let go_res = resolve_runtime("go", service, project, toolchains);
+            runtime_label = go_res.display_label();
             if let Some(ref tc) = go_res.toolchain {
                 let home = PathBuf::from(normalize_home_dir(&tc.home_path));
                 if let Some(goroot) = crate::toolchain::go_root_env(&home) {
@@ -606,5 +591,7 @@ pub fn prepare_service_launch(
         working_dir,
         env_overrides: env_map.into_iter().collect(),
         resolved_jdk_label,
+        runtime_label,
+        shell_setup,
     })
 }

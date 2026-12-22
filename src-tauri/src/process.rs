@@ -23,7 +23,7 @@ use crate::models::{
     Toolchain,
 };
 use crate::secrets::SecretStore;
-use crate::toolchain::{resolve_build_toolchain, resolve_effective_jdk};
+use crate::toolchain::{resolve_build_toolchain, resolve_effective_jdk, resolve_runtime};
 
 pub type SharedEmitter = Arc<dyn Fn(&str, Value) + Send + Sync>;
 

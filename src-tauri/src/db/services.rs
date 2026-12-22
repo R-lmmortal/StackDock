@@ -7,12 +7,7 @@ impl Database {
         let conn = self.lock_conn();
         if let Some(pid) = project_id {
             let mut stmt = conn.prepare(
-                "SELECT id, project_id, name, kind, root_dir, working_dir, module_name,
-                        command, pre_command, jdk_id, jvm_args, spring_profile, env_json,
-                        expected_port, auto_start_order, auto_build_before_start, sort_order,
-                        created_at, updated_at
-                 FROM services WHERE project_id = ?1
-                 ORDER BY sort_order ASC, auto_start_order ASC, created_at ASC",
+                &format!("SELECT {SERVICE_COLUMNS} FROM services WHERE project_id = ?1 ORDER BY sort_order ASC, auto_start_order ASC, created_at ASC"),
             )?;
             let rows = stmt
                 .query_map(params![pid], row_to_service)?
@@ -20,12 +15,7 @@ impl Database {
             Ok(rows)
         } else {
             let mut stmt = conn.prepare(
-                "SELECT id, project_id, name, kind, root_dir, working_dir, module_name,
-                        command, pre_command, jdk_id, jvm_args, spring_profile, env_json,
-                        expected_port, auto_start_order, auto_build_before_start, sort_order,
-                        created_at, updated_at
-                 FROM services
-                 ORDER BY project_id ASC, sort_order ASC, auto_start_order ASC, created_at ASC",
+                &format!("SELECT {SERVICE_COLUMNS} FROM services ORDER BY project_id ASC, sort_order ASC, auto_start_order ASC, created_at ASC"),
             )?;
             let rows = stmt
                 .query_map([], row_to_service)?
@@ -38,11 +28,7 @@ impl Database {
         let conn = self.lock_conn();
         let row = conn
             .query_row(
-                "SELECT id, project_id, name, kind, root_dir, working_dir, module_name,
-                        command, pre_command, jdk_id, jvm_args, spring_profile, env_json,
-                        expected_port, auto_start_order, auto_build_before_start, sort_order,
-                        created_at, updated_at
-                 FROM services WHERE id = ?1",
+                &format!("SELECT {SERVICE_COLUMNS} FROM services WHERE id = ?1"),
                 params![id],
                 row_to_service,
             )
@@ -99,6 +85,7 @@ impl Database {
             command,
             pre_command: input.pre_command.trim().to_string(),
             jdk_id: normalize_opt_id(input.jdk_id),
+            runtime_id: normalize_opt_id(input.runtime_id),
             jvm_args: input.jvm_args.trim().to_string(),
             spring_profile: input.spring_profile.trim().to_string(),
             env_json,
@@ -114,39 +101,7 @@ impl Database {
     pub fn create_service(&self, input: ServiceCreateIn) -> AppResult<Service> {
         let svc = Self::build_service_record(input)?;
         let conn = self.lock_conn();
-        conn.execute(
-            "INSERT INTO services (
-                id, project_id, name, kind, root_dir, working_dir, module_name,
-                command, pre_command, jdk_id, jvm_args, spring_profile, env_json,
-                expected_port, auto_start_order, auto_build_before_start, sort_order,
-                created_at, updated_at
-             ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7,
-                ?8, ?9, ?10, ?11, ?12, ?13,
-                ?14, ?15, ?16, ?17, ?18, ?19
-             )",
-            params![
-                svc.id,
-                svc.project_id,
-                svc.name,
-                svc.kind,
-                svc.root_dir,
-                svc.working_dir,
-                svc.module_name,
-                svc.command,
-                svc.pre_command,
-                svc.jdk_id,
-                svc.jvm_args,
-                svc.spring_profile,
-                svc.env_json,
-                svc.expected_port.map(i64::from),
-                svc.auto_start_order,
-                if svc.auto_build_before_start { 1 } else { 0 },
-                svc.sort_order,
-                svc.created_at,
-                svc.updated_at,
-            ],
-        )?;
+        insert_service(&conn, &svc)?;
         Ok(svc)
     }
 
@@ -162,39 +117,7 @@ impl Database {
         let mut conn = self.lock_conn();
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         for svc in &records {
-            tx.execute(
-                "INSERT INTO services (
-                    id, project_id, name, kind, root_dir, working_dir, module_name,
-                    command, pre_command, jdk_id, jvm_args, spring_profile, env_json,
-                    expected_port, auto_start_order, auto_build_before_start, sort_order,
-                    created_at, updated_at
-                 ) VALUES (
-                    ?1, ?2, ?3, ?4, ?5, ?6, ?7,
-                    ?8, ?9, ?10, ?11, ?12, ?13,
-                    ?14, ?15, ?16, ?17, ?18, ?19
-                 )",
-                params![
-                    svc.id,
-                    svc.project_id,
-                    svc.name,
-                    svc.kind,
-                    svc.root_dir,
-                    svc.working_dir,
-                    svc.module_name,
-                    svc.command,
-                    svc.pre_command,
-                    svc.jdk_id,
-                    svc.jvm_args,
-                    svc.spring_profile,
-                    svc.env_json,
-                    svc.expected_port.map(i64::from),
-                    svc.auto_start_order,
-                    if svc.auto_build_before_start { 1 } else { 0 },
-                    svc.sort_order,
-                    svc.created_at,
-                    svc.updated_at,
-                ],
-            )?;
+            insert_service(&tx, svc)?;
         }
         tx.commit()?;
         Ok(records)
@@ -204,11 +127,7 @@ impl Database {
         let conn = self.lock_conn();
         let mut existing = conn
             .query_row(
-                "SELECT id, project_id, name, kind, root_dir, working_dir, module_name,
-                        command, pre_command, jdk_id, jvm_args, spring_profile, env_json,
-                        expected_port, auto_start_order, auto_build_before_start, sort_order,
-                        created_at, updated_at
-                 FROM services WHERE id = ?1",
+                &format!("SELECT {SERVICE_COLUMNS} FROM services WHERE id = ?1"),
                 params![id],
                 row_to_service,
             )
@@ -273,6 +192,9 @@ impl Database {
         if let Some(jdk_id) = input.jdk_id {
             existing.jdk_id = normalize_opt_id(jdk_id);
         }
+        if let Some(runtime_id) = input.runtime_id {
+            existing.runtime_id = normalize_opt_id(runtime_id);
+        }
         if let Some(jvm_args) = input.jvm_args {
             existing.jvm_args = jvm_args.trim().to_string();
         }
@@ -302,8 +224,8 @@ impl Database {
                  module_name = ?6, command = ?7, pre_command = ?8, jdk_id = ?9, jvm_args = ?10,
                  spring_profile = ?11, env_json = ?12, expected_port = ?13,
                  auto_start_order = ?14, auto_build_before_start = ?15, sort_order = ?16,
-                 updated_at = ?17
-             WHERE id = ?18",
+                 updated_at = ?17, runtime_id = ?18
+             WHERE id = ?19",
             params![
                 existing.project_id,
                 existing.name,
@@ -326,6 +248,7 @@ impl Database {
                 },
                 existing.sort_order,
                 existing.updated_at,
+                existing.runtime_id,
                 existing.id,
             ],
         )?;

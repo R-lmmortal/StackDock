@@ -33,6 +33,12 @@ fn major_version(kind: &str, raw: &str) -> Option<u32> {
     Some(first)
 }
 
+/// `shop` from `Python 3.11.9 (Conda: shop)`.
+fn conda_env(name: &str) -> Option<&str> {
+    let (_, rest) = name.split_once("(Conda: ")?;
+    rest.strip_suffix(')')
+}
+
 pub(super) fn match_local_toolchain<'a>(
     hint: &BundleToolchainHint,
     toolchains: &'a [Toolchain],
@@ -43,6 +49,13 @@ pub(super) fn match_local_toolchain<'a>(
         .collect();
     if same_kind.is_empty() {
         return None;
+    }
+    // A conda environment is identified by its name. Another one with the same Python version has
+    // different packages.
+    if let Some(wanted) = conda_env(&hint.name) {
+        return same_kind
+            .into_iter()
+            .find(|tc| conda_env(&tc.name) == Some(wanted));
     }
     let want_ver = hint.version.trim();
     if !want_ver.is_empty() {

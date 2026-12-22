@@ -257,6 +257,7 @@ pub(super) fn scan_gradle_root(
                     expected_port: spring_meta.server_port,
                     description: desc,
                     recommended: is_runnable,
+                    runtime_id: None,
                 });
             }
         }
@@ -372,6 +373,7 @@ pub(super) fn scan_gradle_root(
             expected_port: spring_meta.server_port,
             description: desc,
             recommended: is_runnable,
+            runtime_id: None,
         });
 
         scan_jars_in_dir(&mod_dir, gradle_root, false, candidates, visited_jars);
