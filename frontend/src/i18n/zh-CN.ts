@@ -214,7 +214,7 @@ export const zhCN = {
   'settings.autoStartHint': '登录系统后自动启动 StackDock；重复打开程序时会自动唤醒已有实例，不重复开启多进程。',
   'settings.startMinimizedTitle': '开机自启时静默驻留托盘',
   'settings.startMinimizedHintPre': '开机自启（或带 ',
-  'settings.startMinimizedHintPost': ' 参数）启动时不创建主窗口，仅以约 4.5 MB 驻留系统托盘；手动双击图标仍正常打开窗口。',
+  'settings.startMinimizedHintPost': ' 参数）启动时不创建主窗口，仅以约 5 MB 驻留系统托盘；手动双击图标仍正常打开窗口。',
 
   'settings.groupFonts': '字体',
   'settings.resetDefaults': '恢复默认',

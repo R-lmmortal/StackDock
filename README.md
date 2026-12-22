@@ -38,9 +38,9 @@
 | 测试环境 | 正常启动 30 秒后 | 关窗驻留约 60 秒后 | 统计口径 |
 | --- | ---: | ---: | --- |
 | Apple M4 · macOS 27.2.1 · v0.2.0 | 92.91 MiB | **36.36 MiB** | 宿主与 WebKit 物理内存占用，三轮中位数 |
-| Windows 11 x64 · 200% 缩放 · 早期发布构建 | 132.22 MiB | **4.51 MiB** | 宿主与 WebView2 私有工作集，单轮采样 |
+| Windows 11 x64 · 200% 缩放 · 9a0886f | 180.64 MiB | **5.14 MiB** | 宿主与 WebView2 私有工作集，三轮中位数 |
 
-两组测试均为空项目，未启动服务。系统计数器不同，请在同一平台内比较两种状态。[实测数据与复测方法](docs/PERFORMANCE.md) · [应用架构](docs/ARCHITECTURE.md)
+两组测试均为空项目，未启动服务。系统计数器不同，请在同一平台内比较两种状态。Windows 开窗后的数字主要随 WebView2 GPU 进程波动，约 2 分钟后稳定在 135–142 MiB。[实测数据与复测方法](docs/PERFORMANCE.md) · [应用架构](docs/ARCHITECTURE.md)
 
 ### 与常见方式的差异
 
@@ -48,7 +48,7 @@ StackDock 不替代代码编辑器，也不替代 Docker 运行数据库与中�
 
 | 维度 | StackDock | 重型 IDE Services 面板 | 命令行脚本 / 终端复用 | Docker Compose |
 | --- | --- | --- | --- | --- |
-| Windows 11 空载内存 | 托盘 4.51 MiB，开窗约 132 MiB | 同时跑多模块常占数 GB | 极低，但缺少图形化视图 | 需常驻容器引擎与虚拟机 |
+| Windows 11 空载内存 | 托盘约 5 MiB，开窗稳定后约 135–142 MiB | 同时跑多模块常占数 GB | 极低，但缺少图形化视图 | 需常驻容器引擎与虚拟机 |
 | 多模块与多 JDK | 自动扫描 Maven / Gradle，按服务隔离 JDK 8/17/21 | 支持完整，但绑定重型工程索引 | 需手动维护环境变量脚本 | 需为各服务维护镜像与卷挂载 |
 | 进程清理 | Windows 使用 Job Object，macOS 使用进程组 | 偶发残留子进程或守护进程 | 强制关闭终端常残留孤儿进程 | 随容器生命周期统一回收 |
 | 业务仓库侵入 | 零侵入，配置只存本机 SQLite | 依赖 `.idea/` 等工程目录 | 常需在仓库放启动脚本或配置 | 需维护 `compose.yml` 与 `Dockerfile` |
@@ -177,6 +177,9 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D w
 # 4. 打包并核对便携版、NSIS 安装包和第三方许可
 .\scripts\build-release.ps1 -OutputDirectory .release
 .\scripts\test-release.ps1 -OutputDirectory .release
+
+# 5. 可选：测量开窗、最小化、托盘等状态的内存（会自动开关窗口，先退出其他 StackDock 实例）
+.\scripts\measure-memory-windows.ps1 -Exe .\.release\stackdock.exe -OutCsv .\mem-states.csv -Mode states
 ```
 
 ### 常用命令（macOS zsh / bash）
@@ -214,6 +217,7 @@ StackDock/
 │   ├── ARCHITECTURE.md             # 应用架构、服务生命周期与日志流
 │   ├── MACOS.md / MACOS_en.md      # macOS 安装与首次运行
 │   ├── PERFORMANCE.md              # Windows 与 macOS 空载内存实测
+│   ├── measurements/               # 内存实测逐进程原始数据（CSV）
 │   └── assets/                     # README 展示截图
 ├── src-tauri/                      # Rust 桌面后端（纯 Tauri IPC，无 HTTP 服务）
 │   ├── Cargo.toml                  # Release 瘦身配置 (LTO + strip + opt-level="s")
@@ -241,7 +245,8 @@ StackDock/
 ├── frontend/                       # React 19 + TypeScript + Vite 6 + Tailwind v4
 └── scripts/
     ├── build-release.ps1           # Windows 一键发布打包脚本
-    └── build-release-macos.sh      # macOS DMG 一键发布打包脚本
+    ├── build-release-macos.sh      # macOS DMG 一键发布打包脚本
+    └── measure-memory-windows.ps1  # Windows 发布版与 WebView2 进程内存测量
 ```
 
 ---

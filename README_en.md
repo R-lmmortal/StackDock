@@ -38,9 +38,9 @@ Built with **Rust + Tauri v2 + React 19 + SQLite WAL**, **StackDock** focuses st
 | Test environment | 30 s after launch | About 60 s after closing the window | Metric |
 | --- | ---: | ---: | --- |
 | Apple M4 · macOS 27.2.1 · v0.2.0 | 92.91 MiB | **36.36 MiB** | Host and WebKit physical footprint, median of three runs |
-| Windows 11 x64 · 200% scaling · Earlier release build | 132.22 MiB | **4.51 MiB** | Host and WebView2 private working set, one run |
+| Windows 11 x64 · 200% scaling · 9a0886f | 180.64 MiB | **5.14 MiB** | Host and WebView2 private working set, median of three runs |
 
-Both tests used an empty project list with no running services. The counters differ across systems, so compare the two states within each platform. [Measurements and methodology](docs/PERFORMANCE.md) · [Architecture](docs/ARCHITECTURE.md)
+Both tests used an empty project list with no running services. The counters differ across systems, so compare the two states within each platform. On Windows the open-window figure moves mostly with the WebView2 GPU process and settles at 135–142 MiB after about 2 minutes. [Measurements and methodology](docs/PERFORMANCE.md) · [Architecture](docs/ARCHITECTURE.md)
 
 ### Where StackDock Fits
 
@@ -48,7 +48,7 @@ StackDock does not replace your code editor or Docker for databases and middlewa
 
 | Aspect | StackDock | IDE Services Panel | Shell Scripts / Terminal Multiplexers | Docker Compose |
 | --- | --- | --- | --- | --- |
-| Windows 11 idle memory | 4.51 MiB in tray (~132 MiB with window open) | Often several GB across multi-module workspaces | Minimal, with no dedicated GUI | Requires container daemon and VM |
+| Windows 11 idle memory | ~5 MiB in tray (~135–142 MiB once the open window settles) | Often several GB across multi-module workspaces | Minimal, with no dedicated GUI | Requires container daemon and VM |
 | Multi-module & JDKs | Auto-scans Maven/Gradle; per-service JDK 8/17/21 | Full support, tied to heavy IDE indexing | Manual env scripts per service | Requires images and volume mounts |
 | Process cleanup | Job Objects on Windows and process groups on macOS | Occasional lingering daemons or child processes | Closing terminals often leaves orphan processes | Managed cleanly by container lifecycle |
 | Repo intrusion | None; config stays in local SQLite | Uses `.idea/` or workspace files | Often adds scripts or Procfiles to repos | Requires `compose.yml` and Dockerfiles |
@@ -177,6 +177,9 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D w
 # 4. Build and verify the portable exe, NSIS installer and license bundle
 .\scripts\build-release.ps1 -OutputDirectory .release
 .\scripts\test-release.ps1 -OutputDirectory .release
+
+# 5. Optional: measure memory while open, minimized and in the tray (opens and closes windows; quit other StackDock instances first)
+.\scripts\measure-memory-windows.ps1 -Exe .\.release\stackdock.exe -OutCsv .\mem-states.csv -Mode states
 ```
 
 ### Commands (macOS zsh / bash)
@@ -214,6 +217,7 @@ StackDock/
 │   ├── ARCHITECTURE.md             # App architecture, service lifecycle and log delivery
 │   ├── MACOS.md / MACOS_en.md      # Installing and opening StackDock on macOS
 │   ├── PERFORMANCE.md              # Windows and macOS idle memory measurements
+│   ├── measurements/               # Per-process raw memory samples (CSV)
 │   └── assets/                     # README screenshots
 ├── src-tauri/                      # Rust desktop backend (pure Tauri IPC, no HTTP server)
 │   ├── Cargo.toml                  # Release size optimization (LTO + strip + opt-level="s")
@@ -241,7 +245,8 @@ StackDock/
 ├── frontend/                       # React 19 + TypeScript + Vite 6 + Tailwind v4
 └── scripts/
     ├── build-release.ps1           # Windows release packaging script
-    └── build-release-macos.sh      # macOS DMG release packaging script
+    ├── build-release-macos.sh      # macOS DMG release packaging script
+    └── measure-memory-windows.ps1  # Memory sampling for the Windows release and its WebView2 processes
 ```
 
 ---

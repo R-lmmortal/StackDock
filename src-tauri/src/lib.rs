@@ -217,7 +217,7 @@ pub fn run() {
             let start_minimized = st.db.get_setting("start_minimized", "true") != "false";
             if should_start_silently(std::env::args().skip(1), start_minimized) {
                 // Silent boot: skip creating the WebView2 window so StackDock starts directly in
-                // the system tray at ~4.5 MiB until clicked or woken by a second launch.
+                // the system tray at ~5 MiB until clicked or woken by a second launch.
                 st.processes.pause_logs(true);
             } else {
                 tray::create_main_window(&handle, false)?;
